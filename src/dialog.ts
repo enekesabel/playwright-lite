@@ -7,7 +7,7 @@ import { Error, TypeError } from "virtual:playwright-lite-globals";
 type DialogType = "alert" | "confirm" | "prompt";
 
 type Settlement = { accepted: boolean; value?: string };
-type SettlementBox = { result?: Settlement };
+type SettlementBox = { result?: Settlement; closed: (() => void)[] };
 
 /** One `alert`/`confirm`/`prompt` call, built per subscribed page around a settlement its siblings share. */
 export class Dialog {
@@ -126,11 +126,13 @@ export class DialogObservation {
       return Reflect.apply(original, thisArg, args);
     const message = stringArg(args[0]);
     const defaultValue = type === "prompt" ? stringArg(args[1]) : "";
-    const box: SettlementBox = {};
+    const box: SettlementBox = { closed: [] };
     // Synchronous dispatch: a listener calling accept()/dismiss() while this
     // runs settles the dialog before the auto-dismiss below ever applies.
     this.host.report(type, message, defaultValue, box);
     box.result ??= { accepted: false };
+    // Every subscribed page shares the decision, so finish dispatching openings before reporting closure.
+    for (const close of box.closed.splice(0)) close();
     return nativeReturnValue(type, defaultValue, box.result);
   }
 }

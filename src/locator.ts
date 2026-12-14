@@ -104,6 +104,7 @@ const LOCATOR_LIFETIME_CALLS: Record<
   allInnerTexts: true,
   allTextContents: true,
   ariaSnapshot: true,
+  ariaSnapshotJSON: true,
   blur: true,
   boundingBox: true,
   check: true,
@@ -295,6 +296,14 @@ export class LocatorImpl {
     );
   }
 
+  within(locator: LocatorImpl): LocatorImpl {
+    return locator.locator(this);
+  }
+
+  visible() {
+    return this.filter({ visible: true });
+  }
+
   filter(options?: LocatorOptions) {
     return new LocatorImpl(
       this.ownerPage,
@@ -376,14 +385,12 @@ export class LocatorImpl {
   }
 
   async elementHandle(
-    options: { timeout?: number } = {}
+    options: LocatorQueryOptions = {}
   ): Promise<AdapterElementHandle> {
-    rejectUnsupportedOptions("elementHandle", options, ["timeout"]);
-    const handle = await this.ownerPage.waitForSelector(this.selector, {
-      strict: true,
-      state: "attached",
-      timeout: options.timeout,
-    });
+    rejectUnsupportedOptions("elementHandle", options, ["timeout", "signal"]);
+    const handle = await withAbortPrefix("locator.elementHandle", () =>
+      this.ownerPage.locatorElementHandle(this.selector, options)
+    );
     if (!handle)
       throw new Error(`Could not resolve ${this.selector} to DOM Element`);
     return handle;
@@ -488,9 +495,25 @@ export class LocatorImpl {
    * method intentionally resolves within the one controlled document and does
    * not add frame traversal or browser-process behavior.
    */
-  async ariaSnapshot(options: AriaSnapshotOptions = {}): Promise<string> {
+  async ariaSnapshot(options: AriaSnapshotOptions = {}) {
     return withAbortPrefix("locator.ariaSnapshot", () =>
-      this.ownerPage.locatorAriaSnapshot(this.selector, this.label, options)
+      this.ownerPage.locatorAriaSnapshot(
+        this.selector,
+        this.label,
+        options,
+        "ariaSnapshot"
+      )
+    );
+  }
+
+  async ariaSnapshotJSON(options: AriaSnapshotOptions = {}) {
+    return withAbortPrefix("locator.ariaSnapshotJSON", () =>
+      this.ownerPage.locatorAriaSnapshot(
+        this.selector,
+        this.label,
+        options,
+        "ariaSnapshotJSON"
+      )
     );
   }
 

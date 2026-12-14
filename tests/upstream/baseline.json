@@ -3,7 +3,7 @@
     "repository": "microsoft/playwright",
     "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4"
   },
-  "selectedTestCount": 2261,
+  "selectedTestCount": 2272,
   "reviewed": [
     {
       "id": "elementhandle-bounding-box.spec.ts > EH-007 should force a layout",
@@ -6380,6 +6380,61 @@
       "id": "page-select-option.spec.ts > SO-034 should wait for select to become non-inert",
       "method": "Locator.selectOption",
       "evidence": "The value changes only after inert is removed and restoring inert causes a timeout."
+    },
+    {
+      "id": "locator-misc-2.spec.ts > LO-152 should support visible()",
+      "method": "Locator.visible",
+      "evidence": "Counting, indexing and chaining exclude the hidden items."
+    },
+    {
+      "id": "locator-query.spec.ts > LO-177 should support locator.within",
+      "method": "Locator.within",
+      "evidence": "The inner nth and last locators run separately in each outer row, and a final nth indexes the combined result."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-097 should snapshot flags as properties",
+      "method": "Page.ariaSnapshotJSON",
+      "evidence": "Required, checked and disabled state appear as properties on the corresponding controls."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-098 should snapshot link url and textbox value",
+      "method": "Page.ariaSnapshotJSON",
+      "evidence": "The link URL and textbox value are distinct from their accessible names."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-099 should snapshot text fragments in children",
+      "method": "Page.ariaSnapshotJSON",
+      "evidence": "A paragraph keeps both text fragments in order around its link child."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-100 should snapshot top-level text fragments as text nodes",
+      "method": "Page.ariaSnapshotJSON",
+      "evidence": "Top-level text fragments become separate text nodes around a button."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-101 should generate refs in ai mode",
+      "method": "Page.getByRef",
+      "evidence": "The AI snapshot assigns e2 to the first button and looking it up by that reference yields its text."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-102 should mark clickable elements with cursor in ai mode",
+      "method": "Page.ariaSnapshotJSON",
+      "evidence": "The button has a pointer cursor annotation in AI mode."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-104 should limit depth",
+      "method": "Page.ariaSnapshotJSON",
+      "evidence": "Depth one keeps the list item and omits the nested button."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-105 should include boxes when requested",
+      "method": "Page.ariaSnapshotJSON",
+      "evidence": "The requested button box has numeric coordinates and positive width and height."
+    },
+    {
+      "id": "page-aria-snapshot-json.spec.ts > AR-106 should snapshot a locator",
+      "method": "Locator.ariaSnapshotJSON",
+      "evidence": "The locator snapshot contains the list and both items and excludes the adjacent heading."
     }
   ]
 }

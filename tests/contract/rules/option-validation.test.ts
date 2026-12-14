@@ -93,6 +93,22 @@ describe("option-validation", () => {
       /^screenshot signal must be an AbortSignal/,
     ],
     [
+      "locator.elementHandle",
+      (page, options) => page.locator("#button").elementHandle(options as any),
+      /elementHandle signal must be an AbortSignal/,
+    ],
+    [
+      "locator.ariaSnapshotJSON",
+      (page, options) =>
+        page.locator("#button").ariaSnapshotJSON(options as any),
+      /ARIA snapshot signal must be an AbortSignal/,
+    ],
+    [
+      "page.ariaSnapshotJSON",
+      (page, options) => page.ariaSnapshotJSON(options as any),
+      /ARIA snapshot signal must be an AbortSignal/,
+    ],
+    [
       "elementHandle.waitForElementState",
       async (page, options) =>
         (await page.$("#input"))!.waitForElementState(
@@ -140,6 +156,39 @@ describe("option-validation", () => {
         run(page, { exposeFunctions: "yes" }),
         apiName
       ).rejects.toThrow("exposeFunctions must be a boolean");
+    }
+  );
+
+  const snapshots: [string, (page: Page, options: any) => Promise<unknown>][] =
+    [
+      ["page.ariaSnapshot", (page, options) => page.ariaSnapshot(options)],
+      [
+        "page.ariaSnapshotJSON",
+        (page, options) => page.ariaSnapshotJSON(options),
+      ],
+      [
+        "locator.ariaSnapshot",
+        (page, options) => page.locator("body").ariaSnapshot(options),
+      ],
+      [
+        "locator.ariaSnapshotJSON",
+        (page, options) => page.locator("body").ariaSnapshotJSON(options),
+      ],
+    ];
+
+  it.each(snapshots)(
+    "%s validates snapshot rendering options",
+    async (_, run) => {
+      const page = createPage();
+      await expect(run(page, { mode: "raw" })).rejects.toThrow(
+        "mode: expected one of (ai|default)"
+      );
+      await expect(run(page, { depth: 1.5 })).rejects.toThrow(
+        "depth: expected integer"
+      );
+      await expect(run(page, { boxes: "yes" })).rejects.toThrow(
+        "boxes: expected boolean"
+      );
     }
   );
 

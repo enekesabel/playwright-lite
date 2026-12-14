@@ -140,6 +140,8 @@ function queries(
     ["page.isEnabled", (o) => page.isEnabled("#never", o)],
     ["page.textContent", (o) => page.textContent("#never", o)],
     ["locator.ariaSnapshot", (o) => locator().ariaSnapshot(o)],
+    ["locator.ariaSnapshotJSON", (o) => locator().ariaSnapshotJSON(o)],
+    ["locator.elementHandle", (o) => locator().elementHandle(o)],
     ["locator.blur", (o) => locator().blur(o)],
     ["locator.boundingBox", (o) => locator().boundingBox(o)],
     [

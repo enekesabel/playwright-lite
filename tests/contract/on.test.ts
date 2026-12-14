@@ -624,6 +624,29 @@ describe("Page.on", () => {
     expect(window.prompt).not.toBe(prompt);
   });
 
+  it("reports closure once per page after all listeners share the decision", async () => {
+    const observer = dialogPage();
+    const handler = dialogPage();
+    const events: string[] = [];
+    const closed = vi.fn();
+    observer.on("dialogclosed", closed);
+    handler.on("dialog", (dialog) => {
+      events.push("opening");
+      void dialog.accept("answer");
+      handler.once("dialogclosed", (result) => {
+        expect(result).toBe(dialog);
+        events.push("closed");
+      });
+    });
+
+    expect(window.prompt("question")).toBe("answer");
+    expect(events).toEqual(["opening", "closed"]);
+    expect(closed).toHaveBeenCalledTimes(1);
+    const dialog = closed.mock.calls[0][0];
+    expect(dialog.page()).toBe(observer);
+    await expect(dialog.dismiss()).rejects.toThrow("already handled");
+  });
+
   it("dismisses a dialog no listener settles synchronously", () => {
     dialogPage().on("dialog", () => {
       // Never calls accept()/dismiss(): the wrapped call must still resolve,

@@ -6,6 +6,15 @@ import { report, restoreURL } from "./pageEvents";
 restoreURL();
 
 describe("Page.waitForEvent", () => {
+  it("reports an automatically dismissed dialog to a lone closure listener", async () => {
+    const page = createPage();
+    const closed = page.waitForEvent("dialogclosed");
+    expect(window.confirm("continue?")).toBe(false);
+    const dialog = await closed;
+    expect(dialog.message()).toBe("continue?");
+    await expect(dialog.accept()).rejects.toThrow("already handled");
+  });
+
   it("accepts an unknown event name silently", async () => {
     await expect(
       createPage().waitForEvent("unknown" as "load", { timeout: 5 })
