@@ -6435,6 +6435,99 @@
       "id": "page-aria-snapshot-json.spec.ts > AR-106 should snapshot a locator",
       "method": "Locator.ariaSnapshotJSON",
       "evidence": "The locator snapshot contains the list and both items and excludes the adjacent heading."
+    },
+    {
+      "id": "jshandle-properties.spec.ts > JH-016 getProperties should return own enumerable properties only",
+      "method": "JSHandle.getProperties",
+      "evidence": "Only the own enumerable key and the numeric children of an HTMLCollection are returned."
+    },
+    {
+      "id": "locator-is-visible.spec.ts > LO-119 isVisible and isHidden should work with nested details",
+      "method": "Locator._expect",
+      "matcher": "Locator.toBeHidden",
+      "evidence": "The closed outer details hides the nested summary and button while its own summary remains visible."
+    },
+    {
+      "id": "locator-is-visible.spec.ts > LO-120 isVisible and isHidden should work with unslotted content",
+      "method": "Locator._expect",
+      "matcher": "Locator.toBeHidden",
+      "evidence": "Unslotted descendants are hidden while the corresponding slotted span is visible."
+    },
+    {
+      "id": "locator-is-visible.spec.ts > LO-121 isVisible and isHidden should work with list box options",
+      "method": "Locator._expect",
+      "matcher": "Locator.toBeVisible",
+      "evidence": "Options render in multiple and sized selects, except when the option, group or select is hidden."
+    },
+    {
+      "id": "page-aria-snapshot-ai.spec.ts > AR-174 should shorten links without changing their targets in ai mode",
+      "method": "Page.ariaSnapshot",
+      "evidence": "AI links retain their destinations across changes to the base URL, query, fragment and origin."
+    },
+    {
+      "id": "page-aria-snapshot.spec.ts > AR-004 should quote names that look like regexes",
+      "method": "Locator.ariaSnapshot",
+      "evidence": "Navigation links with slash-delimited names are quoted as literal strings."
+    },
+    {
+      "id": "page-aria-snapshot.spec.ts > AR-008 should not snapshot text directly inside closed details",
+      "method": "Locator.ariaSnapshot",
+      "evidence": "The details text first appears after the closed element opens."
+    },
+    {
+      "id": "page-aria-snapshot.spec.ts > AR-009 should not snapshot text that is not assigned to a slot",
+      "method": "Locator.ariaSnapshot",
+      "evidence": "The button name and paragraph use shadow content and exclude unslotted light text."
+    },
+    {
+      "id": "page-aria-snapshot.spec.ts > AR-171 should include inert elements and elements outside of a modal dialog",
+      "method": "Locator.ariaSnapshot",
+      "evidence": "The tree includes inert buttons and buttons outside the modal dialog."
+    },
+    {
+      "id": "page-evaluate.spec.ts > EV-138 should pass a deeply nested argument",
+      "method": "Page.evaluate",
+      "evidence": "A hundred nested object and array pairs arrive in the callback with the original JSON structure."
+    },
+    {
+      "id": "page-keyboard.spec.ts > KB-022 should specify numpad location on keyup",
+      "method": "Keyboard.press",
+      "evidence": "NumpadSubtract reports numpad location on keydown, keypress and keyup."
+    },
+    {
+      "id": "page-keyboard.spec.ts > KB-023 should press NumpadDecimal as Delete",
+      "method": "Locator.press",
+      "evidence": "NumpadDecimal sends Delete with location 3 and inserts no text."
+    },
+    {
+      "id": "page-keyboard.spec.ts > KB-024 should type numpad digits with Shift",
+      "method": "Locator.press",
+      "evidence": "Shift with keypad digits and decimal inserts 1.9."
+    },
+    {
+      "id": "selectors-get-by.spec.ts > SE-097 locators should not be affected by global and sticky regex flags",
+      "method": "Page.getByText",
+      "evidence": "Plain, global and sticky regexes match the same nine text targets."
+    },
+    {
+      "id": "locator-wait-for-function.spec.ts > LO-200 should throw when predicate rejects",
+      "method": "Locator.waitForFunction",
+      "evidence": "A rejected async predicate propagates its own error message."
+    },
+    {
+      "id": "page-aria-snapshot-ai.spec.ts > AR-091 should annotate aria-hidden elements",
+      "method": "Page.ariaSnapshot",
+      "evidence": "AI mode annotates the hidden subtree and preserves text that the default snapshot omits."
+    },
+    {
+      "id": "page-aria-snapshot-ai.spec.ts > AR-092 should only annotate the top element in a hidden subtree",
+      "method": "Page.ariaSnapshot",
+      "evidence": "Only the root of the hidden subtree receives the aria-hidden annotation."
+    },
+    {
+      "id": "page-aria-snapshot.spec.ts > AR-173 should snapshot option and optgroup with label attribute",
+      "method": "Locator.ariaSnapshot",
+      "evidence": "The group and option use their labels, with an empty label falling back to the option text."
     }
   ]
 }
