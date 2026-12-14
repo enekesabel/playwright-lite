@@ -55,10 +55,10 @@ const injectedScripts = new WeakMap<
  * `customEngines`.
  */
 export function injectedScriptFor(
-  root: Element,
+  root: Document | Element,
   testIdAttributeName = DEFAULT_TEST_ID_ATTRIBUTE
 ) {
-  const browserWindow = root.ownerDocument.defaultView;
+  const browserWindow = (root.ownerDocument ?? root).defaultView;
   if (!browserWindow)
     throw new Error("Cannot capture ARIA state without a browser Window.");
   let byTestId = injectedScripts.get(browserWindow);

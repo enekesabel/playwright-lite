@@ -3,19 +3,19 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
-const expectedArtifactBytes = 334871;
+const expectedArtifactBytes = 342674;
 const expectedArtifactSha256 =
-  "5d7c38b462843d6d496abeb936a8429f79b6f491cee216ecb9cfcee89a1d538b";
+  "eb6b56f29cd229539bdb6281bd4d9ae1ae83515e143d6969c751744b4b65febc";
 const injectedId = "virtual:playwright-lite-injected";
 const resolvedInjectedId = `\0${injectedId}`;
 const evaluationId = "virtual:playwright-lite-evaluation";
 const resolvedEvaluationId = `\0${evaluationId}`;
 const expectedUtilitySha256 =
-  "2fb69a612599d5fddb55f22bfe191f7f7c3e9044eb6cfbfc0849c7270b7422c3";
-const expectedUtilityBytes = 11373;
-const expectedProtocolBytes = 7268;
+  "e9ec27f488dabd2f61228ffab0c549fd440e7822ca9155b2bf747e516d9901c9";
+const expectedUtilityBytes = 13402;
+const expectedProtocolBytes = 7709;
 const expectedProtocolSha256 =
-  "04db394dbb46a317b529271a013d034a82db1babfbd642a9be23c21adbe2ad2e";
+  "4fb41bac369fe1202927bf0afb21bc558e6cc123166626d60f21fafd82e58949";
 const mimeId = "virtual:playwright-lite-mime";
 const resolvedMimeId = `\0${mimeId}`;
 const expectedMimeTypesSha256 =

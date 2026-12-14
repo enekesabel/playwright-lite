@@ -519,7 +519,7 @@ export const pageLedger = {
     `Disposes the \`Page\` object, not the document, and rejects \`runBeforeUnload: true\`; ${closingLink}.`
   ),
   consoleMessages: partial(consoleMessagesNote),
-  content: implemented("Serializes the current controlled document."),
+  content: implemented(),
   context: outOfScope(
     "Refers to the owning browser context, which does not exist in this adapter."
   ),
@@ -547,6 +547,7 @@ export const pageLedger = {
   getByAltText: implemented(),
   getByLabel: implemented(),
   getByPlaceholder: implemented(),
+  getByRef: implemented(),
   getByRole: implemented(),
   getByTestId: implemented(),
   getByText: implemented(),
@@ -660,6 +661,7 @@ export const pageLedger = {
   waitForSelector: partial(elementHandleNote),
   waitForTimeout: implemented(),
   waitForURL: partial(networkIdleNote),
+  webmcp: undecided(),
   workers: outOfScope(
     "Worker realms are outside the single-document boundary."
   ),
@@ -691,7 +693,7 @@ export const locatorLedger = {
   drop: partial(
     "Accepts only in-memory `{ name, mimeType, buffer }` file payloads; file paths are unsupported."
   ),
-  elementHandle: partial(elementHandleNote),
+  elementHandle: partial(`Does not accept \`signal\`. ${elementHandleNote}`),
   elementHandles: partial(elementHandleNote),
   evaluate: implemented(byValueNote),
   evaluateAll: implemented(byValueNote),
@@ -755,6 +757,7 @@ export const locatorLedger = {
   waitForFunction: partial(
     "A promise returned by the page function is awaited before its value is judged; Playwright treats the returned promise object itself as truthy and stops waiting."
   ),
+  within: planned(),
 } as const satisfies Ledger<Locator>;
 
 export const keyboardLedger = {
