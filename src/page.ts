@@ -283,6 +283,8 @@ type CurrentDocumentObservation =
   | { aborted: Error }
   | { error: unknown };
 
+type SnapshotMethod = "ariaSnapshot" | "ariaSnapshotJSON";
+
 export type AriaSnapshotOptions = {
   boxes?: boolean;
   depth?: number;
@@ -441,6 +443,7 @@ const PAGE_LIFETIME_CALLS: Record<
   addScriptTag: true,
   addStyleTag: true,
   ariaSnapshot: true,
+  ariaSnapshotJSON: true,
   check: true,
   clearConsoleMessages: true,
   clearPageErrors: true,
@@ -607,16 +610,15 @@ export class PageImpl {
       this.network.subscribe(reportNetwork)
     );
     const reportDialog: DialogReport = (type, message, defaultValue, box) => {
-      this.emit(
-        "dialog",
-        new Dialog(
-          type,
-          message,
-          defaultValue,
-          box,
-          () => this as unknown as Page
-        )
+      const dialog = new Dialog(
+        type,
+        message,
+        defaultValue,
+        box,
+        () => this as unknown as Page
       );
+      box.closed.push(() => this.emit("dialogclosed", dialog));
+      this.emit("dialog", dialog);
     };
     this.dialogFeed = new PageFeed(() => this.dialogs.subscribe(reportDialog));
     // Pinned server/page.ts `_onFileChooserOpened`: `isMultiple` is the
@@ -892,6 +894,20 @@ export class PageImpl {
           withoutLegacyWaitForSelectorOptions(options)
         )
       )
+    );
+  }
+
+  async locatorElementHandle(selector: string, options: LocatorQueryOptions) {
+    return this.waitForSelectorInRoot(
+      this.document,
+      selector,
+      {
+        strict: true,
+        state: "attached",
+        signal: options.signal,
+        timeout: options.timeout,
+      },
+      "locator.elementHandle"
     );
   }
 
@@ -2509,7 +2525,7 @@ export class PageImpl {
   private observeHost() {
     this.navigationFeed.listen(this.isListened("framenavigated"));
     this.networkFeed.listen(this.isListened(...NETWORK_EVENTS));
-    this.dialogFeed.listen(this.isListened("dialog"));
+    this.dialogFeed.listen(this.isListened("dialog", "dialogclosed"));
     this.fileChooserFeed.listen(this.isListened("filechooser"));
     this.consoleFeed.listen(this.isListened(CONSOLE_EVENT));
   }
@@ -3281,43 +3297,51 @@ export class PageImpl {
 
   // ── Accessibility ───────────────────────────────────────────────
 
-  /**
-   * Captures the accessibility snapshot for the controlled document.
-   *
-   * Pinned `Page.ariaSnapshot` delegates to the main frame. The
-   * single-document adapter has that frame in-process, so it delegates
-   * directly to the compiled InjectedScript which owns ARIA-tree generation
-   * and rendering. There is no frame traversal or protocol transport here.
-   */
-  async ariaSnapshot(options: AriaSnapshotOptions = {}): Promise<string> {
-    return withAbortPrefix("page.ariaSnapshot", async () => {
-      assertAriaSnapshotOptions(options);
-      if (options.signal?.aborted) throw actionAborted(options.signal, false);
-      // Protocol evaluation naturally waits for a parser-blocking resource to
-      // yield. An in-process adapter call does not cross that task boundary.
-      await this.waitForDocumentParser(options);
+  async ariaSnapshot(options: AriaSnapshotOptions = {}) {
+    return this.documentSnapshot("ariaSnapshot", options);
+  }
 
-      // Pinned `ariaSnapshotForFrame` resolves `body,frameset`, rather than
-      // documentElement, so the document wrapper itself is not rendered.
+  async ariaSnapshotJSON(options: AriaSnapshotOptions = {}) {
+    return this.documentSnapshot("ariaSnapshotJSON", options);
+  }
+
+  private documentSnapshot(
+    method: SnapshotMethod,
+    options: AriaSnapshotOptions
+  ) {
+    const apiName = "page." + method;
+    return withAbortPrefix(apiName, async () => {
+      options = validatedAriaSnapshotOptions(options);
+      if (options.signal?.aborted) throw actionAborted(options.signal, false);
+      // A direct call can precede parser-blocking resources that a protocol round trip would wait for.
+      await this.waitForDocumentParser(options, apiName);
       return this.injectedAriaSnapshot(
         this.document.body ?? this.document.documentElement,
-        options
+        options,
+        method
       );
     });
   }
 
-  injectedAriaSnapshot(
+  private injectedAriaSnapshot(
     element: Element,
-    options: AriaSnapshotOptions = {}
-  ): string {
-    return this.injected.ariaSnapshot(element, {
+    options: AriaSnapshotOptions,
+    method: SnapshotMethod
+  ) {
+    const parameters = {
       mode: options.mode ?? "default",
       depth: options.depth,
       boxes: options.boxes,
-    });
+    };
+    return method === "ariaSnapshotJSON"
+      ? this.injected.ariaSnapshotJSON(element, parameters).json
+      : this.injected.ariaSnapshot(element, parameters);
   }
 
-  private async waitForDocumentParser(options: AriaSnapshotOptions) {
+  private async waitForDocumentParser(
+    options: AriaSnapshotOptions,
+    apiName: string
+  ) {
     if (this.document.readyState !== "loading") return;
 
     const timeout = this.resolveTimeout(options.timeout, DEFAULT_QUERY_TIMEOUT);
@@ -3341,7 +3365,7 @@ export class PageImpl {
           () =>
             settle(
               new AdapterTimeoutError(
-                `page.ariaSnapshot: Timeout ${timeout}ms exceeded.`
+                `${apiName}: Timeout ${timeout}ms exceeded.`
               )
             ),
           timeout
@@ -4426,9 +4450,10 @@ export class PageImpl {
   async locatorAriaSnapshot(
     selector: string,
     label: string,
-    options: AriaSnapshotOptions = {}
-  ): Promise<string> {
-    assertAriaSnapshotOptions(options);
+    options: AriaSnapshotOptions,
+    method: SnapshotMethod
+  ) {
+    options = validatedAriaSnapshotOptions(options);
     if (options.signal?.aborted) throw actionAborted(options.signal, false);
 
     // The pinned server only auto-waits for the default locator snapshot.
@@ -4436,7 +4461,8 @@ export class PageImpl {
     if (options.mode === "ai")
       return this.injectedAriaSnapshot(
         this.queryElement(selector, label, true),
-        options
+        options,
+        method
       );
 
     return this.query(
@@ -4444,7 +4470,7 @@ export class PageImpl {
       label,
       { signal: options.signal, timeout: options.timeout },
       true,
-      (element) => this.injectedAriaSnapshot(element, options),
+      (element) => this.injectedAriaSnapshot(element, options, method),
       undefined,
       true
     );
@@ -6561,9 +6587,25 @@ function assertPointerActionOptions(
   return options;
 }
 
-function assertAriaSnapshotOptions(options: AriaSnapshotOptions) {
+function validatedAriaSnapshotOptions(
+  options: AriaSnapshotOptions
+): AriaSnapshotOptions {
   queryTimeout(options.timeout);
   validateSignal("ARIA snapshot", options.signal);
+  if (
+    options.mode !== undefined &&
+    options.mode !== "default" &&
+    options.mode !== "ai"
+  )
+    throw new Error("mode: expected one of (ai|default)");
+  return {
+    ...options,
+    depth:
+      options.depth === undefined
+        ? undefined
+        : validateInteger(options.depth, "depth"),
+    boxes: validateBoolean(options.boxes, "boxes"),
+  };
 }
 
 function assertQueryOptions(

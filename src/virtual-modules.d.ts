@@ -44,6 +44,10 @@ declare module "virtual:playwright-lite-injected" {
         mode: "ai" | "default";
       }
     ): string;
+    ariaSnapshotJSON(
+      node: Element,
+      options: Parameters<InjectedScript["ariaSnapshot"]>[1]
+    ): { json: unknown[] };
     documentContent(includeShadow: boolean): string;
     parseSelector(selector: string): ParsedSelector;
     querySelector(

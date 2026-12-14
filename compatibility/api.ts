@@ -171,6 +171,13 @@ export const events: readonly EventRow[] = [
       "A listener settles the dialog only synchronously; see [Dialog](#dialog).",
   },
   {
+    events: ["dialogclosed"],
+    firesFor:
+      "The same `Dialog` after acceptance, dismissal or automatic dismissal.",
+    differences:
+      "Fires before the document’s dialog call returns. Playwright reports closure after the browser handles the dialog. See [Dialog](#dialog).",
+  },
+  {
     events: ["filechooser"],
     firesFor:
       "Each activation of an `<input type=file>` while a listener is registered: a click on the input or its `<label>`, including the document's own `input.click()`, and `input.showPicker()`.",
@@ -369,7 +376,7 @@ export const objectSections: readonly ObjectSection[] = [
   {
     name: "Dialog",
     covers:
-      '`page.on("dialog")` reports the `window.alert()`, `window.confirm()` and `window.prompt()` calls the current document makes, wrapped as Playwright\'s `Dialog`. The package exports a `Dialog` type listing exactly its members.',
+      "`dialog` and `dialogclosed` report the opening and closing of the `window.alert()`, `window.confirm()` and `window.prompt()` calls the current document makes, wrapped as Playwright's `Dialog`. The package exports a `Dialog` type listing exactly its members.",
     members: [
       {
         member: "`accept()`, `dismiss()`",
@@ -379,7 +386,7 @@ export const objectSections: readonly ObjectSection[] = [
     ],
     differences: [
       "A dialog no listener settles synchronously is dismissed once every listener has run: `alert()` returns `undefined`, `confirm()` `false`, `prompt()` `null`. Playwright auto-dismisses only when the page has no `dialog` listener.",
-      "With no `dialog` listener, the browser shows its own dialog and the page waits for a person, where Playwright dismisses it.",
+      "With only a `dialogclosed` listener or wait, the page dismisses the dialog automatically. Without listeners or waits for either event, the browser shows its own dialog and waits for a person. Playwright dismisses it.",
       'A dialog from `waitForEvent("dialog")` is already dismissed when the promise resolves, so `(await page.waitForEvent("dialog")).accept()` rejects.',
       "`beforeunload` dialogs are never reported.",
     ],
@@ -507,7 +514,7 @@ export const pageLedger = {
     "Rejects `path`, which reads the stylesheet from disk. Returned `ElementHandle` methods and options differ; see [ElementHandle and JSHandle](#elementhandle-and-jshandle)."
   ),
   ariaSnapshot: implemented("Current document only; no iframe traversal."),
-  ariaSnapshotJSON: planned(),
+  ariaSnapshotJSON: implemented("Current document only; no iframe traversal."),
   bringToFront: outOfScope("Browser tab focus control is excluded."),
   cancelPickLocator: undecided(),
   check: implemented(),
@@ -661,7 +668,9 @@ export const pageLedger = {
   waitForSelector: partial(elementHandleNote),
   waitForTimeout: implemented(),
   waitForURL: partial(networkIdleNote),
-  webmcp: undecided(),
+  webmcp: outOfScope(
+    "WebMCP needs a browser enabled for tool discovery and access to its isolated execution context."
+  ),
   workers: outOfScope(
     "Worker realms are outside the single-document boundary."
   ),
@@ -675,7 +684,7 @@ export const locatorLedger = {
   allTextContents: implemented(),
   and: implemented(),
   ariaSnapshot: implemented("Current document only; no iframe traversal."),
-  ariaSnapshotJSON: planned(),
+  ariaSnapshotJSON: implemented("Current document only; no iframe traversal."),
   blur: implemented(),
   boundingBox: implemented(),
   check: implemented(),
@@ -693,7 +702,7 @@ export const locatorLedger = {
   drop: partial(
     "Accepts only in-memory `{ name, mimeType, buffer }` file payloads; file paths are unsupported."
   ),
-  elementHandle: partial(`Does not accept \`signal\`. ${elementHandleNote}`),
+  elementHandle: partial(elementHandleNote),
   elementHandles: partial(elementHandleNote),
   evaluate: implemented(byValueNote),
   evaluateAll: implemented(byValueNote),
@@ -752,10 +761,10 @@ export const locatorLedger = {
   toString: implemented(),
   type: implemented(),
   uncheck: implemented(),
-  visible: planned(),
+  visible: implemented(),
   waitFor: implemented(),
   waitForFunction: implemented(),
-  within: planned(),
+  within: implemented(),
 } as const satisfies Ledger<Locator>;
 
 export const keyboardLedger = {

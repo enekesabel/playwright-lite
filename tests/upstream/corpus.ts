@@ -83,6 +83,8 @@ export const corpus = {
       "b553fe92f103538749390d74a5aa440144eb124ec644aa2bc6caf591e38292f5",
     "page-aria-snapshot-ai.spec.ts":
       "eef35483a12bb9dbbe473e43d41cd4935673043540eb02b2ff8a9682c1f55c06",
+    "page-aria-snapshot-json.spec.ts":
+      "ab0f6d801364c5dc85230281c5563e1d1c26c5b2dbadf9b536f0953ea0273ce2",
     "page-basic.spec.ts":
       "0efd2b39c870fcd0ce5c1a346d71672e43b34b24a6cbd822e6e6e9dc38e149b1",
     "page-filechooser.spec.ts":
