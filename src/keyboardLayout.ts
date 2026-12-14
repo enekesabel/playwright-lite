@@ -15,7 +15,7 @@
  * limitations under the License.
  *
  * Pinned Playwright US keyboard layout data from
- * microsoft/playwright@26a9e470a7b3c7822084b09fb7f13902c5f37b51
+ * microsoft/playwright@cfe490d941f992655948eee8fd4fd94e1c4234bf
  * (`packages/playwright-core/src/server/usKeyboardLayout.ts`).
  *
  * This is a data-only copy used by the browser-only synthetic keyboard. Keep
@@ -241,7 +241,7 @@ export const USKeyboardLayout: KeyboardLayout = {
   NumpadDecimal: {
     keyCode: 46,
     shiftKeyCode: 110,
-    key: "\u0000",
+    key: "Delete",
     shiftKey: ".",
     location: 3,
   },
@@ -288,7 +288,10 @@ export const keyboardLayout = (() => {
         key: definition.shiftKey,
         text: definition.shiftKey,
       };
-      if (definition.shiftKeyCode) shifted.keyCode = definition.shiftKeyCode;
+      if (definition.shiftKeyCode) {
+        shifted.keyCode = definition.shiftKeyCode;
+        shifted.keyCodeWithoutLocation = definition.shiftKeyCode;
+      }
     }
     result.set(code, { ...description, shifted });
     for (const alias of aliases.get(code) ?? []) result.set(alias, description);

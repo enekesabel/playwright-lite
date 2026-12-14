@@ -1,9 +1,9 @@
 {
   "source": {
     "repository": "microsoft/playwright",
-    "commit": "1b025d7e20a026371cd5f98ba0cdce48892737c8"
+    "commit": "cfe490d941f992655948eee8fd4fd94e1c4234bf"
   },
-  "selectedTestCount": 2202,
+  "selectedTestCount": 2226,
   "reviewed": [
     {
       "id": "elementhandle-bounding-box.spec.ts > should force a layout",
@@ -1929,7 +1929,7 @@
       "evidence": "A handle to the number 123 enumerates no properties, matching the pinned server's empty map for a value with no remote object behind it."
     },
     {
-      "id": "jshandle-properties.spec.ts > getProperties should return even non-own properties",
+      "id": "jshandle-properties.spec.ts > getProperties should return properties inhertied from super class",
       "method": "JSHandle.getProperties",
       "evidence": "Both fields a class assigns, one in its base constructor and one in its own, are enumerated on the instance handle."
     },

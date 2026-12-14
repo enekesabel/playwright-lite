@@ -3,7 +3,7 @@
 export const corpus = {
   source: {
     repository: "microsoft/playwright",
-    commit: "1b025d7e20a026371cd5f98ba0cdce48892737c8",
+    commit: "cfe490d941f992655948eee8fd4fd94e1c4234bf",
     basePath: "tests/page",
   },
   sourcePaths: {
@@ -12,11 +12,11 @@ export const corpus = {
   },
   specs: {
     "page-click.spec.ts":
-      "cc8427762d0fcde613c2f6dcbeb16db027912b72aaf6485363d4a18fd1f98fa0",
+      "08757bbaf71a7cdd154c863f24ea427bc8f9642886d11c21efd8f0372e4b7ef9",
     "elementhandle-click.spec.ts":
       "e74bc0bc18b3ae38c7be925591c95df8b060607e5383953166dd34c139f7ca72",
     "page-click-scroll.spec.ts":
-      "3f246c1aabf6c7e15ee7e80938e190c48dc354f7f6ead21d7c3fb8cfa54ef9eb",
+      "c502cf8f33a84f11741d180cf0627a7f7c100e2b29478087add5bf984e2a148d",
     "page-click-timeout-1.spec.ts":
       "1904e7211f33279fe0d7a711f014f723c902232ef441103d8426631412207c04",
     "page-click-timeout-2.spec.ts":
@@ -28,11 +28,11 @@ export const corpus = {
     "page-localstorage.spec.ts":
       "487a0688882a93286cfcdd203b4dfe14b213e608c8661846f1fd0d6dfd774db1",
     "locator-highlight.spec.ts":
-      "eff28e94db2e0168c5d1814287020fc6eacff70cc84aa5f2dc0cdb54be0cb46a",
+      "e143909edbe8ce849825ad2da7400244928eb71182e890d48a060110cf330146",
     "elementhandle-convenience.spec.ts":
       "de695b8a38bbb63f34422aa844a67354fd569895aea67e848423c06c5bdc499a",
     "page-keyboard.spec.ts":
-      "5b848c208876e406712354841b59d4dc306e8e4e390efa2c4b31037576751c3f",
+      "075d8db4432d00a456f51ecce6e5658a68c0ae6adc8bd8c0bd4156d47e21ad1e",
     "page-set-input-files.spec.ts":
       "4023d8ba6187f5049500b25718ad3a37c58f458a2af88d9fdd1f184bd57cefb6",
     "page-check.spec.ts":
@@ -56,11 +56,11 @@ export const corpus = {
     "locator-list.spec.ts":
       "ce2bbfd6ff208d0278734093abec050082ff6cabd25b51ee8133d4990698aa07",
     "locator-query.spec.ts":
-      "caf2a8a3506ced60d08eaf9f4a5c32667b3484f110a98f4200c3dc069115fc74",
+      "e8bd60660806394765245999f7e2de5b707703548e54926ef09e572e6010feca",
     "locator-convenience.spec.ts":
       "9c63a184b0eb678bb5bf794ee8509802aa278545f2eb67d33f17bc8cd04f2e9f",
     "locator-is-visible.spec.ts":
-      "85e6879544afd2e1344bc81bf49ec081ca8cad25f7f620d8896926d9344b259d",
+      "4f87d8f56747ae64c73e7e5c3707c3ec2ad156d0c1212f51ae78d54d83bddff1",
     "locator-click.spec.ts":
       "05d41f4c279d1cc82b16c300e42f1114037938cb8f5598b5d4c8e4f5997f7480",
     "locator-misc-1.spec.ts":
@@ -68,9 +68,9 @@ export const corpus = {
     "locator-misc-2.spec.ts":
       "728f08052d35612569dec38f57349342157566184a267e589978764f705f0349",
     "locator-frame.spec.ts":
-      "ef56f353b078373734319255d15569aba3d5406300e564e71e86ebf754122ee6",
+      "36199a54e88a4e7ddfad72990880dabcea0422fc3b4b6dfd502f301195c0bb3d",
     "selectors-get-by.spec.ts":
-      "ac43a77cd46eedad0b9831188a919439e4f77517dc0ca025677bfc552e10ca4b",
+      "4dd45770fda82dfd9ed749debb65147d817fb50efe7040a4b062973e31a70fbc",
     "selectors-text.spec.ts":
       "95b8673a75ca0f6f4172d653663a1f3cd9c62e03c8c799195359e526250e099d",
     "selectors-misc.spec.ts":
@@ -80,15 +80,15 @@ export const corpus = {
     "retarget.spec.ts":
       "3dce9587f62e8fdcd0e17f957c6cfaba7e72b4d0bb175f0b99147ea3a35298c8",
     "page-aria-snapshot.spec.ts":
-      "06c07f70d181d19664d043111ecdfe89f6f8f8168d6fae0fda1161b74ed4f8d6",
+      "39e03a793a112df85fe87a29461d6fb306a36b037b8ca233abe61b5f89770cb5",
     "page-aria-snapshot-ai.spec.ts":
-      "188022a9ecea88dbeaf7cabd30b80d9ddb85224cb7735d077f7ce3f28cad1325",
+      "caec56ff7680528118bcaa4e57b868a2550fa9177509dd4c5794c91b2796c337",
     "page-basic.spec.ts":
       "e9773aacf91a00c79c838cd8c8c9cf3edb05355c5ba035cbeb05a2db29fd931c",
     "page-filechooser.spec.ts":
       "631962849f23aaff9527dc213a5cc3458ba64358bd8444c8b56ff6dac0b23329",
     "page-goto.spec.ts":
-      "37920b20afce4666b4b9863124c8d094d94b7a270e38ed1f6c7cec6f8fefb846",
+      "6b1285500ad1021670da1da5efea9fec201796ec3316622afe73f7dea0609e59",
     "page-expose-function.spec.ts":
       "a7905ced0fd8f39e9c0b80fcdf0e78539310fc9b8bb9e0d6a5c5ca2091d2524f",
     "page-wait-for-function.spec.ts":
@@ -118,7 +118,7 @@ export const corpus = {
     "expect-matcher-result.spec.ts":
       "fb98baf7e91019d441a486bd1434f3f57d3d217273784197823cacd091a46e5e",
     "expect-misc.spec.ts":
-      "6d74997ef6a2f3482dfab000870f7cab27a7295943cdab8481fd4fa3c37d807e",
+      "5a283fbf8e97d8d16ab4de824e7fd21b57161c9afb709c5bb87bb5f6d2182271",
     "expect-timeout.spec.ts":
       "d32c2a6a217e612403d4bf4fd53b1b96f83a1386d2f5697a86639970809af8b4",
     "expect-to-have-accessible.spec.ts":
@@ -136,7 +136,7 @@ export const corpus = {
     "jshandle-json-value.spec.ts":
       "2198a73db9b48877f23bc1bb8e60ef5c724ff4d06516394078a5658cd961eae6",
     "jshandle-properties.spec.ts":
-      "21ea66147b077e80c672ae7f600f0ece40d385c88c1235620d0634fd5405a80b",
+      "c3cb609d87a7b6be03883bbbb0e25fc0aa023ac8c1cd62b399cb60db7ecb3662",
     "jshandle-to-string.spec.ts":
       "72bb3785ef5ab86143352bad94acffe726ab800a2d0a864b67088675bcd60493",
     "locator-element-handle.spec.ts":
@@ -172,7 +172,7 @@ export const corpus = {
     "page-evaluate-no-stall.spec.ts":
       "1ff4fad28308e9bb80806657af0abf0a5ea7394cc7144fc29ad7c1ecbc5bc47f",
     "page-evaluate.spec.ts":
-      "9ae5dcc399dd29e575873dee3101252a558b92d7ec61f5e040ab6f660901a1f9",
+      "0da89878809bbd3b40d7fb9d7e44e707c2b3a52468c1b85f9fcc052c02485814",
     "page-history.spec.ts":
       "87cfccad95e233b9e3d1d371b4fb3f3a2f7a5d2d5f8d99b2c47682b8807c34b9",
     "page-mouse.spec.ts":
@@ -200,15 +200,15 @@ export const corpus = {
     "page-event-pageerror.spec.ts":
       "4b2168208fc753c14bf515b792ab98c7d6274fec316e30ece391c99b014afa45",
     "page-event-request.spec.ts":
-      "f5dfb58a9e1afec301079df0ad81ae30ef7d56c23016b4c54d1da66eb0e8ff14",
+      "7eed7ce9f63fca0528314169045a857202a94e5cb257c46bb894a18c0309ddaa",
     "page-event-network.spec.ts":
       "ec571c0479a27d1a0cc302035b25d97415b054c306b7f368cdae0ae16aa91c08",
     "page-network-request.spec.ts":
       "dc1f63c851a27c9c008a6eabdbff6da8571e202f03606b77a38d33da6e02a17a",
     "page-network-response.spec.ts":
-      "1921fdf04fc8319c2ce543854ca52e97250beb8e09cbfda00f1c6e2fd64c504a",
+      "8bee3b5e4dc015ecae56eeeaf1da8fd6e8bb0afec02533c021dca8afbdb11b07",
     "page-event-console.spec.ts":
-      "15c82fa4c01de1dc8c11edaa342d414ac4a710c89c28f584705620e7075e3dfb",
+      "38bc5a42d6f89e9b06e065ee529927065813a4c20a75f80ae31ce7c78db24b7d",
     "network-post-data.spec.ts":
       "d59d9947f1231cdaf2114f7032853cf777991ab18aeab840bb2115d821b46bcd",
     "page-dialog.spec.ts":

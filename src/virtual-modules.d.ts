@@ -44,6 +44,7 @@ declare module "virtual:playwright-lite-injected" {
         mode: "ai" | "default";
       }
     ): string;
+    documentContent(includeShadow: boolean): string;
     parseSelector(selector: string): ParsedSelector;
     querySelector(
       selector: ParsedSelector,
@@ -61,7 +62,8 @@ declare module "virtual:playwright-lite-injected" {
     ): string | undefined;
     elementState(
       node: Element,
-      state: "visible" | "hidden" | "enabled" | "disabled" | "editable"
+      state: "visible" | "hidden" | "enabled" | "disabled" | "editable",
+      frameVisible: boolean
     ): ElementStateResult;
     previewNode(node: Node): string;
     generateSelectorSimple(targetElement: Element): string;

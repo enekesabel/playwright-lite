@@ -186,6 +186,7 @@ const elementHandleProxyReferences = new WeakMap<
 
 // Locator-creating page methods: return a proxy locator chain.
 const LOCATOR_CREATING_METHODS = new Set([
+  "getByRef",
   "locator",
   "getByRole",
   "getByText",

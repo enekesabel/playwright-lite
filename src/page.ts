@@ -317,11 +317,15 @@ type QueryCapableInjectedScript = {
   ): Element | null;
 };
 
+// The document is the root frame. Only descent through iframe elements can clear this flag.
+const frameVisible = true;
+
 type ExpectCapableInjectedScript = {
   expect(
     element: Element | undefined,
     options: { expression: string } & Record<string, unknown>,
-    elements: Element[]
+    elements: Element[],
+    frameVisible: boolean
   ): Promise<InjectedExpectation>;
   ariaSnapshotForExpectFailure(
     element: Element,
@@ -332,7 +336,8 @@ type ExpectCapableInjectedScript = {
 type ActionableInjectedScript = {
   checkElementStates(
     element: Element,
-    states: ("visible" | "enabled" | "editable" | "stable")[]
+    states: ("visible" | "enabled" | "editable" | "stable")[],
+    frameVisible: boolean
   ): Promise<
     | "error:notconnected"
     | { missingState: "visible" | "enabled" | "editable" | "stable" }
@@ -658,10 +663,7 @@ export class PageImpl {
   >();
 
   private get injected() {
-    return injectedScriptFor(
-      this.document.documentElement,
-      this.testIdAttribute
-    );
+    return injectedScriptFor(this.document, this.testIdAttribute);
   }
 
   /** The attribute `getByTestId` matches: the latest one set. */
@@ -753,7 +755,7 @@ export class PageImpl {
   // ── State ───────────────────────────────────────────────────────
 
   elementState(element: Element, state: "visible" | "hidden") {
-    return this.injected.elementState(element, state);
+    return this.injected.elementState(element, state, frameVisible);
   }
 
   async addHighlight(selector: string, style?: string): Promise<void> {
@@ -1277,7 +1279,8 @@ export class PageImpl {
     const result = await injected.expect(
       elements[0],
       { expression, ...options },
-      elements
+      elements,
+      frameVisible
     );
     return {
       matches: result.matches,
@@ -2227,23 +2230,10 @@ export class PageImpl {
     return result as T;
   }
 
-  /**
-   * Serializes the controlled document.
-   *
-   * Mirrors pinned 26a9e47 `server/frames.ts` Frame._content: serialize the
-   * document type separately, then append documentElement.outerHTML. This is
-   * intentionally a browser-native observation, rather than a reconstruction
-   * of document-setup markup, so DOM mutations remain visible.
-   */
-  async content(): Promise<string> {
-    let content = "";
-    if (this.document.doctype)
-      content = new this.window.XMLSerializer().serializeToString(
-        this.document.doctype
-      );
-    if (this.document.documentElement)
-      content += this.document.documentElement.outerHTML;
-    return content;
+  async content(options: { includeShadow?: boolean } = {}): Promise<string> {
+    return this.injected.documentContent(
+      validateBoolean(options.includeShadow, "includeShadow") ?? false
+    );
   }
 
   /**
@@ -3632,10 +3622,11 @@ export class PageImpl {
       log.push("  waiting for element to be stable");
       if (!element.isConnected) throw detached();
       const result = await this.waitForActionDeadline(
-        this.actionableInjected.checkElementStates(element, [
-          "visible",
-          "stable",
-        ]),
+        this.actionableInjected.checkElementStates(
+          element,
+          ["visible", "stable"],
+          frameVisible
+        ),
         deadline,
         detached
       );
@@ -3948,6 +3939,10 @@ export class PageImpl {
   }
 
   // ── Locator creation ────────────────────────────────────────────
+
+  getByRef(ref: string) {
+    return this.locator(`aria-ref=${ref}`);
+  }
 
   getByRole(role: string, options: ByRoleOptions = {}) {
     const roleSelector = getByRoleSelector(role, options);
@@ -4675,9 +4670,11 @@ export class PageImpl {
     if (state === "visible")
       return this.elementState(element, "visible").matches === true;
     if (state === "stable") {
-      const result = await this.actionableInjected.checkElementStates(element, [
-        "stable",
-      ]);
+      const result = await this.actionableInjected.checkElementStates(
+        element,
+        ["stable"],
+        frameVisible
+      );
       if (result === "error:notconnected") return result;
       return !result;
     }
@@ -4780,7 +4777,7 @@ export class PageImpl {
     timeoutError: () => Error
   ) {
     const result = await this.waitForActionDeadline(
-      this.actionableInjected.checkElementStates(element, states),
+      this.actionableInjected.checkElementStates(element, states, frameVisible),
       deadline,
       () => this.actionabilityDeadlineError(element, states, timeoutError)
     );
