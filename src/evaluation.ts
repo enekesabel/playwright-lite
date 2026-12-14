@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Playwright evaluation accepts arbitrary JavaScript values. */
 import {
   UtilityScript,
+  isThenable,
   serializeValue,
   parseSerializedValue,
   parseEvaluationResultValue,
@@ -204,9 +205,12 @@ export class Evaluation {
       parseEvaluationResultValue(argument, handles)
     );
     const result = pageFunction(...parameters);
-    return returnByValue
-      ? this.script._promiseAwareJsonValueNoThrow(result)
-      : result;
+    if (!returnByValue) return result;
+    return isThenable(result)
+      ? Promise.resolve(result).then((value) =>
+          this.script._jsonValueNoThrow(value)
+        )
+      : this.script._jsonValueNoThrow(result);
   }
 
   /**

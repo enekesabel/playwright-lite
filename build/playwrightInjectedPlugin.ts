@@ -3,16 +3,16 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
-const expectedArtifactBytes = 342674;
+const expectedArtifactBytes = 344392;
 const expectedArtifactSha256 =
-  "eb6b56f29cd229539bdb6281bd4d9ae1ae83515e143d6969c751744b4b65febc";
+  "166148fdcd5219f67f5b724fac1232ef7fe60863fd4f7a99aaf9ad0181139a09";
 const injectedId = "virtual:playwright-lite-injected";
 const resolvedInjectedId = `\0${injectedId}`;
 const evaluationId = "virtual:playwright-lite-evaluation";
 const resolvedEvaluationId = `\0${evaluationId}`;
 const expectedUtilitySha256 =
-  "e9ec27f488dabd2f61228ffab0c549fd440e7822ca9155b2bf747e516d9901c9";
-const expectedUtilityBytes = 13402;
+  "8f1cf6795e3ea5ff2e94a33b63848d2757183e248599f8259484184394e649ea";
+const expectedUtilityBytes = 13382;
 const expectedProtocolBytes = 7709;
 const expectedProtocolSha256 =
   "4fb41bac369fe1202927bf0afb21bc558e6cc123166626d60f21fafd82e58949";
@@ -91,7 +91,7 @@ export function playwrightInjectedPlugin() {
             expectedUtilitySha256
           ),
           "const LiteUtilityScript = module.exports.UtilityScript();",
-          "export { LiteUtilityScript as UtilityScript, serializeAsCallArgument, parseEvaluationResultValue, serializeValue, parseSerializedValue, kBindingsControllerProperty, kFunctionBindingPrefix };",
+          "export { LiteUtilityScript as UtilityScript, isThenable, serializeAsCallArgument, parseEvaluationResultValue, serializeValue, parseSerializedValue, kBindingsControllerProperty, kFunctionBindingPrefix };",
         ].join("\n");
       }
       if (id !== resolvedInjectedId) return;

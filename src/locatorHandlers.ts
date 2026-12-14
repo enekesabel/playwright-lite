@@ -82,14 +82,21 @@ export class LocatorHandlers {
       if (entry.selector === selector) this.entries.delete(uid);
   }
 
+  private hasPendingHandler(): boolean {
+    // The triggering operation can time out before its handler finishes its own actions.
+    if (this.runningCounter) return true;
+    for (const entry of this.entries.values()) if (entry.resolved) return true;
+    return false;
+  }
+
   /**
    * Whether a checkpoint run now would intercept the operation, for an
    * operation that retries on document observation instead of a loop.
    */
   due(): boolean {
-    if (this.runningCounter) return false;
+    if (this.hasPendingHandler()) return false;
     for (const entry of this.entries.values())
-      if (entry.resolved || this.visible(entry.selector)) return true;
+      if (this.visible(entry.selector)) return true;
     return false;
   }
 
@@ -107,7 +114,7 @@ export class LocatorHandlers {
     log: (line: string) => void,
     timeoutError: () => Error
   ): Promise<void> {
-    if (this.runningCounter) return;
+    if (this.hasPendingHandler()) return;
     for (const [uid, entry] of this.entries) {
       if (!entry.resolved && this.visible(entry.selector)) {
         let resolve!: () => void;

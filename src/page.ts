@@ -310,7 +310,10 @@ export type SelectOptionValues =
   | null;
 
 type QueryCapableInjectedScript = {
-  elementState(element: Element, state: QueryState): QueryStateResult;
+  elementState(
+    element: Element,
+    state: QueryState | "non-inert"
+  ): QueryStateResult;
   retarget(
     element: Element,
     behavior: "follow-label" | "button-link"
@@ -333,16 +336,14 @@ type ExpectCapableInjectedScript = {
   ): string;
 };
 
+type ActionState = "visible" | "enabled" | "editable" | "stable" | "non-inert";
+
 type ActionableInjectedScript = {
   checkElementStates(
     element: Element,
-    states: ("visible" | "enabled" | "editable" | "stable")[],
+    states: ActionState[],
     frameVisible: boolean
-  ): Promise<
-    | "error:notconnected"
-    | { missingState: "visible" | "enabled" | "editable" | "stable" }
-    | undefined
-  >;
+  ): Promise<"error:notconnected" | { missingState: ActionState } | undefined>;
   expectHitTarget(
     point: { x: number; y: number },
     element: Element
@@ -1454,7 +1455,7 @@ export class PageImpl {
               action === "move and down" ||
               action === "move and up"
               ? ["visible", "stable"]
-              : ["visible", "enabled", "stable"],
+              : ["visible", "enabled", "stable", "non-inert"],
             true,
             deadline,
             options.position,
@@ -1643,7 +1644,7 @@ export class PageImpl {
       selector,
       label,
       "fill",
-      ["visible", "enabled", "editable"],
+      ["visible", "enabled", "editable", "non-inert"],
       false,
       deadline,
       undefined,
@@ -1824,7 +1825,7 @@ export class PageImpl {
         selector,
         label,
         "select option",
-        ["visible", "enabled"],
+        ["visible", "enabled", "non-inert"],
         false,
         deadline,
         undefined,
@@ -4772,7 +4773,7 @@ export class PageImpl {
 
   private async ensureActionable(
     element: Element,
-    states: ("visible" | "enabled" | "editable" | "stable")[],
+    states: ActionState[],
     deadline: ActionDeadline,
     timeoutError: () => Error
   ) {
@@ -4784,7 +4785,7 @@ export class PageImpl {
     if (!result) return;
     if (result === "error:notconnected")
       throw new Error("Element is not connected");
-    throw new Error(`Element is not ${result.missingState}`);
+    throw missingActionState(result.missingState);
   }
 
   async waitForActionDeadline<T>(
@@ -4823,7 +4824,7 @@ export class PageImpl {
 
   private actionabilityDeadlineError(
     element: Element,
-    states: ("visible" | "enabled" | "editable" | "stable")[],
+    states: ActionState[],
     timeoutError: () => Error
   ): Error {
     if (!element.isConnected) return new Error("Element is not connected");
@@ -4835,12 +4836,12 @@ export class PageImpl {
 
     const injected = this.injected as typeof this.injected &
       QueryCapableInjectedScript;
-    for (const state of ["enabled", "editable"] as const) {
+    for (const state of ["enabled", "editable", "non-inert"] as const) {
       if (!states.includes(state)) continue;
       const result = injected.elementState(element, state);
       if (result.received === "error:notconnected")
         return new Error("Element is not connected");
-      if (!result.matches) return new Error(`Element is not ${state}`);
+      if (!result.matches) return missingActionState(state);
     }
     // The stability check waits for animation frames, so the deadline can end
     // it before it compares two boxes. Like pinned progress, that is the
@@ -4858,7 +4859,7 @@ export class PageImpl {
       | "select option"
       | "select text"
       | "scroll into view",
-    states: ("visible" | "enabled" | "editable" | "stable")[],
+    states: ActionState[],
     checkHitTarget: boolean,
     deadline: ActionDeadline,
     position?: ActionPoint,
@@ -6279,11 +6280,18 @@ function validateHistoryFilter(value: unknown): void {
   throw new TypeError("filter: expected one of (all|since-navigation)");
 }
 
+function missingActionState(state: ActionState) {
+  return new Error(
+    state === "non-inert" ? "element is inert" : `Element is not ${state}`
+  );
+}
+
 function isRetryableActionError(error: unknown): boolean {
   const message = asError(error).message;
   return (
     message.startsWith("No elements found for locator") ||
     message === "Element is not connected" ||
+    message === "element is inert" ||
     message.startsWith("Element is not ") ||
     message === "Element is outside of the viewport" ||
     message.startsWith("Element does not receive pointer events")

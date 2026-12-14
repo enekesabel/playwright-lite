@@ -159,6 +159,26 @@ describe("Page.addLocatorHandler", () => {
     vitestExpect(called).toBe(1);
   });
 
+  it("lets a handler click after the triggering action times out", async () => {
+    const { interstitial } = setupInterstitial();
+    const page = createPage();
+    let release!: () => void;
+    const pending = new Promise<void>((resolve) => (release = resolve));
+    let finished: Promise<void> | undefined;
+    await page.addLocatorHandler(page.getByText(interstitialText), () => {
+      finished = pending.then(() =>
+        page.locator("#close").click({ timeout: 1000 })
+      );
+      return finished;
+    });
+    await vitestExpect(
+      page.locator("#target").click({ timeout: 200 })
+    ).rejects.toThrow("Timeout 200ms exceeded");
+    release();
+    await vitestExpect(finished).resolves.toBeUndefined();
+    vitestExpect(interstitial.style.display).toBe("none");
+  });
+
   it("runs before locator assertion retries", async () => {
     document.body.innerHTML = `
       <div id="overlay">Overlay</div>

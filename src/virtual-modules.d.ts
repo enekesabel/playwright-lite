@@ -110,6 +110,7 @@ declare module "virtual:playwright-lite-evaluation" {
   /** Pinned isomorphic/utilityScriptSerializers.ts `kBindingsControllerProperty`/`kFunctionBindingPrefix`. */
   export const kBindingsControllerProperty: string;
   export const kFunctionBindingPrefix: string;
+  export function isThenable(value: unknown): boolean;
   export class UtilityScript {
     constructor(global: Window & typeof globalThis, isUnderTest: boolean);
     evaluate(
@@ -120,8 +121,8 @@ declare module "virtual:playwright-lite-evaluation" {
       ...argsAndHandles: unknown[]
     ): unknown;
     jsonValue(returnByValue: true, value: unknown): unknown;
-    /** Pinned: `evaluate`'s by-value result, `jsonValue` of the settled value, or `undefined` for one it cannot serialize. */
-    _promiseAwareJsonValueNoThrow(value: unknown): unknown;
+    /** Pinned: `evaluate`'s by-value result, `jsonValue(true, value)`, or `undefined` for a value it cannot serialize. */
+    _jsonValueNoThrow(value: unknown): unknown;
   }
 }
 

@@ -9,6 +9,24 @@ describe("Locator.fill", () => {
     document.body.innerHTML = "";
   });
 
+  // Upstream FI-025 also fills inside the iframe, beyond the single-document boundary.
+  it("moves focus from an iframe to the editable host before filling", async () => {
+    document.body.innerHTML = "<div contenteditable></div><iframe></iframe>";
+    const page = createPage();
+    await page.focus("iframe");
+    await page.fill("div", "some value");
+    const host = document.querySelector("div");
+    expect(document.activeElement).toBe(host);
+    expect(host?.textContent).toBe("some value");
+  });
+
+  it("focuses the editing host when filling a paragraph inside it", async () => {
+    document.body.innerHTML = "<div contenteditable><p>old</p></div>";
+    await createPage().locator("p").fill("new");
+    expect(document.activeElement).toBe(document.querySelector("div"));
+    expect(document.querySelector("p")?.textContent).toBe("new");
+  });
+
   it("fills text in one input event", async () => {
     document.body.innerHTML = '<input id="input" />';
     const page = createPage();
