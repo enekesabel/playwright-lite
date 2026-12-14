@@ -49,7 +49,7 @@ export function signature(bytes: Uint8Array): "png" | "jpeg" | "webp" | "?" {
 }
 
 /**
- * Pinned 26a9e47 packages/utils/webp/webp.ts `isLosslessWebp`: the first
+ * Pinned packages/utils/webp/webp.ts `isLosslessWebp`: the first
  * image chunk is `VP8L` for lossless and `VP8 ` for lossy encoding.
  */
 export function isLosslessWebp(bytes: Uint8Array): boolean {

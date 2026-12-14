@@ -1,5 +1,5 @@
 /**
- * Screenshot capture of the current document, after pinned 26a9e47
+ * Screenshot capture of the current document, after pinned
  * server/screenshotter.ts. The document renders itself through SnapDOM, which
  * clones it into an SVG image and rasterizes that on a canvas, so the pixels
  * are the DOM renderer's, not the browser compositor's.

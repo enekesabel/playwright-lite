@@ -178,7 +178,7 @@ describe("Page.screenshot", () => {
         await createPage().screenshot({ fullPage: true })
       );
 
-      // Measured with Playwright 1.62.1: fixed and sticky content, and the
+      // Historical measurement with Playwright 1.62.1: fixed and sticky content, and the
       // scrolled box's content, stay where the scroll offsets put them.
       expect([image.width, image.height]).toEqual([600, 3000]);
       expect(image.pixel(5, 5)).toEqual(red);
@@ -193,7 +193,7 @@ describe("Page.screenshot", () => {
 
     it("rejects a full page beyond the renderer's size limit", async () => {
       document.body.style.cssText = "margin: 0; height: 40000px";
-      // Measured with Playwright 1.62.1, which returns the 40000 px image.
+      // Historical measurement with Playwright 1.62.1, which returns the 40000 px image.
       await expect(createPage().screenshot({ fullPage: true })).rejects.toThrow(
         "page.screenshot: the capture is incomplete: capture 414x40000px exceeds decode limits"
       );
@@ -261,7 +261,7 @@ describe("Page.screenshot", () => {
       await scrolledPage();
       const page = createPage();
       const clip = { x: 10.5, y: 20.25, width: 100.3, height: 50.6 };
-      // Measured with Playwright 1.62.1: the origin rounds to the nearest
+      // Historical measurement with Playwright 1.62.1: the origin rounds to the nearest
       // device pixel and the size truncates to whole CSS pixels.
       const css = await decode(await page.screenshot({ clip }));
       expect([css.width, css.height]).toEqual([100, 50]);
@@ -1106,7 +1106,7 @@ describe("Locator.screenshot", () => {
       await createPage().locator("#target").screenshot()
     );
 
-    // Measured with Playwright 1.62.1: the box clipped the target at its
+    // Historical measurement with Playwright 1.62.1: the box clipped the target at its
     // bottom edge, so the box scrolls by 10px to reveal it.
     expect([image.width, image.height]).toEqual([20, 40]);
     expect(image.pixel(10, 5)).toEqual(red);
@@ -1129,7 +1129,7 @@ describe("Locator.screenshot", () => {
     expect([image.width, image.height]).toEqual([300, innerHeight + 200]);
     expect(image.pixel(10, 10)).toEqual(red);
     expect(image.pixel(10, innerHeight + 110)).toEqual(blue);
-    // Measured with Playwright 1.62.1: a partly visible element taller than
+    // Historical measurement with Playwright 1.62.1: a partly visible element taller than
     // the viewport is not scrolled.
     expect(window.scrollY).toBe(50);
   });

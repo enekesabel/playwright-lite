@@ -1,9 +1,9 @@
 {
   "source": {
     "repository": "microsoft/playwright",
-    "commit": "be480cb5adbb37990e8c7042025ae2dedfdc330a"
+    "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4"
   },
-  "selectedTestCount": 2242,
+  "selectedTestCount": 2261,
   "reviewed": [
     {
       "id": "elementhandle-bounding-box.spec.ts > EH-007 should force a layout",
@@ -3131,11 +3131,6 @@
       "evidence": "The clipped long button receives the click and changes the fixture result to Clicked."
     },
     {
-      "id": "page-click.spec.ts > CL-030 should click a rotated button",
-      "method": "Page.click",
-      "evidence": "The pinned rotated-button fixture receives the click and changes its result to Clicked. This does not certify all arbitrary transformed quadrilaterals."
-    },
-    {
       "id": "page-click.spec.ts > CL-040 should click a very large button with offset",
       "method": "Page.click",
       "evidence": "The 2000px button activates and reports requested offsets 1900/1910 after scrolling that point into view."
@@ -3973,7 +3968,7 @@
     {
       "id": "page-evaluate.spec.ts > EV-049 should throw for too deep reference chain 2",
       "method": "Page.evaluate",
-      "evidence": "A 200-deep chain of { child } objects makes Page.evaluate reject with 'Cannot serialize result: object reference chain is too long.', so the adapter enforces Chromium's protocol depth limit on the serialized result, which Playwright reaches well below V8's own 1000-level reference-chain limit."
+      "evidence": "Returning a 400-deep chain of { child } objects rejects with Chromium's object reference chain error."
     },
     {
       "id": "page-evaluate.spec.ts > EV-053 should throw usable message for unserializable array nested function",

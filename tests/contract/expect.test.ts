@@ -244,6 +244,16 @@ describe("expect(locator)", () => {
     );
   });
 
+  it("preserves the received snapshot when the matching pattern is not literal text", async () => {
+    document.body.innerHTML = "<button>Submit</button>";
+    const error = (await browserExpect(createPage().locator("body"))
+      .not.toMatchAriaSnapshot("- button /Sub.*/", { timeout: 20 })
+      .catch((reason: Error) => reason)) as Error;
+    expect(stripAnsi(error.message)).toContain(
+      'Received: "- button \\"Submit\\""'
+    );
+  });
+
   // Contract coverage: this package has no snapshot files or test runner, so
   // the forms that need them reject.
   it("rejects the toMatchAriaSnapshot forms that need a snapshot file or a test runner", async () => {

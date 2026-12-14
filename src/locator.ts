@@ -165,7 +165,7 @@ export class LocatorImpl {
    * Brand property carrying the structured payload.
    * Validated through {@link requireBrand} — no private-field casts needed.
    *
-   * Pinned source ref: microsoft/playwright@26a9e47, Locator class uses
+   * The pinned Locator class uses
    * `_frame` and `_selector` directly; we expose equivalent access through
    * the brand payload instead.
    */
@@ -178,7 +178,7 @@ export class LocatorImpl {
     private readonly label: string,
     options?: LocatorOptions
   ) {
-    // Mirrors pinned 26a9e47 Locator constructor option processing
+    // Mirrors pinned Locator constructor option processing
     if (options?.hasText)
       this.selector += ` >> internal:has-text=${escapeForTextSelector(options.hasText, false)}`;
     if (options?.hasNotText)
@@ -226,12 +226,12 @@ export class LocatorImpl {
     );
   }
 
-  /** Mirrors pinned 26a9e47 Locator.description: read from the selector. */
+  /** Mirrors pinned Locator.description: read from the selector. */
   description(): string | null {
     return locatorCustomDescription(this.selector) || null;
   }
 
-  /** Mirrors pinned 26a9e47 Locator.toString: derived from the selector. */
+  /** Mirrors pinned Locator.toString: derived from the selector. */
   toString(): string {
     return asLocatorDescription(this.selector);
   }
@@ -267,7 +267,7 @@ export class LocatorImpl {
   }
 
   /**
-   * Mirrors pinned 26a9e47 Locator.locator:
+   * Mirrors pinned Locator.locator:
    * - string → `this._selector + ' >> ' + selector`
    * - Locator → `this._selector + ' >> internal:chain=' + JSON.stringify(locator._selector)`
    */
@@ -304,7 +304,7 @@ export class LocatorImpl {
     );
   }
 
-  /** Mirrors pinned 26a9e47 Locator.and selector serialization. */
+  /** Mirrors pinned Locator.and selector serialization. */
   and(locator: LocatorImpl) {
     const brand = requireBrand(locator, "locator");
     if (brand.ownerPage !== this.ownerPage)
@@ -316,7 +316,7 @@ export class LocatorImpl {
     );
   }
 
-  /** Mirrors pinned 26a9e47 Locator.or selector serialization. */
+  /** Mirrors pinned Locator.or selector serialization. */
   or(locator: LocatorImpl) {
     const brand = requireBrand(locator, "locator");
     if (brand.ownerPage !== this.ownerPage)
@@ -345,7 +345,7 @@ export class LocatorImpl {
   }
 
   /**
-   * Mirrors pinned 26a9e47 Locator.normalize: a new locator for the selector
+   * Mirrors pinned Locator.normalize: a new locator for the selector
    * the first match regenerates to, without this locator's description.
    */
   async normalize() {

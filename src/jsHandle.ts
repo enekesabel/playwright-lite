@@ -54,7 +54,7 @@ const JS_HANDLE_LIFETIME_CALLS: Record<
 /**
  * A reference to one value in the controlled document.
  *
- * Mirrors pinned 26a9e47 client/jsHandle.ts and server/javascript.ts: the value
+ * Mirrors pinned client/jsHandle.ts and server/javascript.ts: the value
  * never leaves the document, and every member either evaluates against it or
  * copies it out through the pinned serializers.
  */

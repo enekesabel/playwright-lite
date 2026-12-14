@@ -21,6 +21,7 @@ import { verifyViewport, attachFrame } from '../config/utils';
 import type { Route } from 'playwright-core';
 import path from 'path';
 import fs from 'fs';
+import { PNG } from 'pngjs';
 import { comparePNGs } from '../config/comparator';
 import { utils } from '../../packages/playwright-core/lib/coreBundle';
 
@@ -236,6 +237,21 @@ it.describe('page screenshot', () => {
     expect(screenshot).toMatchSnapshot('screenshot-grid-fullpage.png');
   });
 
+  it('SS-097 should take fullPage screenshots of SVG documents', {
+    annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/43962' },
+  }, async ({ page, server }) => {
+    await page.setViewportSize({ width: 500, height: 500 });
+    server.setRoute('/full-page.svg', (request, response) => {
+      response.setHeader('Content-Type', 'image/svg+xml');
+      response.end('<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000"><rect width="800" height="1000" fill="orange"/></svg>');
+    });
+    await page.goto(server.PREFIX + '/full-page.svg');
+    const svgScreenshot = PNG.sync.read(await page.screenshot({ fullPage: true }));
+    expect(svgScreenshot.width).toBe(800);
+    expect(svgScreenshot.height).toBe(1000);
+    expect([...svgScreenshot.data.subarray(-4)]).toEqual([255, 165, 0, 255]);
+  });
+
   it('SS-012 should take fullPage screenshots and mask elements outside of it', async ({ page, server }) => {
     it.info().annotations.push({ type: 'issue', description: 'https://github.com/microsoft/playwright/issues/30770' });
     await page.setViewportSize({ width: 500, height: 500 });
@@ -405,7 +421,7 @@ it.describe('page screenshot', () => {
     it.info().annotations.push({ type: 'issue', description: 'https://github.com/microsoft/playwright/issues/42885' });
     it.skip(browserName === 'webkit' && platform === 'darwin' && os.arch() === 'x64', 'WebGL is not available on Intel macOS - https://bugs.webkit.org/show_bug.cgi?id=278277');
 
-    await page.setViewportSize({ width: 200, height: 200 });
+    await page.setViewportSize({ width: 300, height: 300 });
     await page.setContent(`<body style="margin:0"><div style="width:100px;height:100px;background:rgb(0,255,0)"></div></body>`);
     const expected = await page.screenshot();
 
@@ -531,7 +547,8 @@ it.describe('page screenshot', () => {
     expect(screenshot).toMatchSnapshot('screenshot-grid-fullpage.png');
   });
 
-  it('SS-039 should take fullPage screenshots during navigation', async ({ page, server }) => {
+  it('SS-039 should take fullPage screenshots during navigation', async ({ page, server, trace }) => {
+    it.skip(trace === 'on', 'frequent timeouts on the tracing bots');
     it.slow();
 
     await page.setViewportSize({ width: 500, height: 500 });
@@ -724,6 +741,32 @@ declare global {
 }
 
 it.describe('page screenshot animations', () => {
+  it.skip(({ browserName, headless }) => browserName === 'firefox' && !headless, 'Firefox headed produces a different image: https://github.com/microsoft/playwright-browsers/issues/2714');
+
+  it('SS-098 should preserve scroll animation progress during screenshots', {
+    annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/43986' },
+  }, async ({ page, isAndroid }) => {
+    it.skip(isAndroid, 'Returns screenshot of a different size.');
+
+    await page.setContent(`
+      <style>
+        @keyframes reveal { from { opacity: 0 } to { opacity: 1 } }
+        body { timeline-scope: --progress; }
+        #scroller { width: 100px; overflow-x: auto; scroll-timeline: --progress x; }
+        #content { width: 200px; height: 20px; }
+        #indicator { width: 40px; height: 40px; background: red;
+          animation: reveal linear both; animation-timeline: --progress; }
+      </style>
+      <div id="scroller"><div id="content"></div></div>
+      <div id="indicator"></div>
+    `);
+    await rafraf(page);
+    const expected = await page.screenshot({ animations: 'allow' });
+    const actual = await page.screenshot({ animations: 'disabled' });
+    expect(comparePNGs(actual, expected)).toBe(null);
+    expect((await page.screenshot({ animations: 'allow' })).equals(expected)).toBe(true);
+  });
+
   it('SS-052 should not capture infinite css animation', async ({ page, server }) => {
     await page.goto(server.PREFIX + '/rotate-z.html');
     const div = page.locator('div');

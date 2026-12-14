@@ -117,11 +117,11 @@ declare module "virtual:playwright-lite-evaluation" {
       isFunction: boolean,
       returnByValue: boolean,
       expression: string,
-      argCount: number,
-      ...argsAndHandles: unknown[]
+      args: unknown[],
+      handles: unknown[]
     ): unknown;
-    jsonValue(returnByValue: true, value: unknown): unknown;
-    /** Pinned: `evaluate`'s by-value result, `jsonValue(true, value)`, or `undefined` for a value it cannot serialize. */
+    jsonValue(value: unknown): unknown;
+    /** Pinned: `jsonValue(value)`, or `undefined` for a value it cannot serialize. */
     _jsonValueNoThrow(value: unknown): unknown;
   }
 }

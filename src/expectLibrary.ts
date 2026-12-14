@@ -526,12 +526,14 @@ export const printReceivedStringContainExpectedSubstring = (
   received: string,
   start: number,
   length: number
-): string =>
-  RECEIVED_COLOR(
+): string => {
+  if (start === -1) return printReceived(received);
+  return RECEIVED_COLOR(
     `"${printSubstring(received.slice(0, start))}${INVERTED_COLOR(
       printSubstring(received.slice(start, start + length))
     )}${printSubstring(received.slice(start + length))}"`
   );
+};
 
 const printReceivedStringContainExpectedResult = (
   received: string,

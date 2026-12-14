@@ -6,7 +6,7 @@ import {
 import { JSON } from "virtual:playwright-lite-globals";
 
 /**
- * Mirrors pinned 26a9e47 isomorphic/locatorGenerators.ts
+ * Mirrors pinned isomorphic/locatorGenerators.ts
  * `asLocatorDescription('javascript', selector)`, which the pinned
  * `Locator.toString()` returns. The bundle drops that wrapper, so it is
  * rebuilt from the bundled `parseSelector` and `asLocator` it calls.
@@ -23,7 +23,7 @@ export function asLocatorDescription(selector: string): string {
 }
 
 /**
- * Mirrors pinned 26a9e47 isomorphic/locatorGenerators.ts
+ * Mirrors pinned isomorphic/locatorGenerators.ts
  * `locatorCustomDescription`, which the pinned `Locator.description()` reads.
  */
 export function locatorCustomDescription(selector: string): string | undefined {

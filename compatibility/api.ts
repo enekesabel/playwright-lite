@@ -754,9 +754,7 @@ export const locatorLedger = {
   uncheck: implemented(),
   visible: planned(),
   waitFor: implemented(),
-  waitForFunction: partial(
-    "A promise returned by the page function is awaited before its value is judged; Playwright treats the returned promise object itself as truthy and stops waiting."
-  ),
+  waitForFunction: implemented(),
   within: planned(),
 } as const satisfies Ledger<Locator>;
 

@@ -576,7 +576,7 @@ function assertTextExpected(
 
 /**
  * `validate` runs before the returned promise exists, like the argument guards
- * pinned 26a9e47 matchers/matchers.ts throws from its non-async matchers.
+ * pinned matchers/matchers.ts throws from its non-async matchers.
  */
 function locatorMatcher(
   matcherName: string,
@@ -785,7 +785,7 @@ function formatLocatorMatcherMessage(
 }
 
 /**
- * Mirrors pinned 26a9e47 matchers/matcherHint.ts `callLogText`; the seam
+ * Mirrors pinned matchers/matcherHint.ts `callLogText`; the seam
  * already renders each line in the pinned `compressCallLog` shape.
  */
 function callLogText(log: string[] | undefined): string {
@@ -1045,7 +1045,7 @@ const locatorMatchers: MatchersObject = {
     })
   ),
   toHaveRole: textMatcher("to.have.role", {}, ([expected]) => {
-    // Pinned 26a9e47 matchers.ts `toHaveRole` checks `isString` before its
+    // Pinned matchers.ts `toHaveRole` checks `isString` before its
     // async part; a boxed String passes and its text validation rejects.
     if (typeof expected !== "string" && !(expected instanceof String))
       throw new Error('"role" argument in toHaveRole must be a string');
@@ -1194,7 +1194,7 @@ const MISSING_BASELINE_UNSUPPORTED =
   "toMatchAriaSnapshot(): an empty expected snapshot is a missing baseline, which Playwright Test passes while suggesting one; playwright-lite has no test runner to report that, so pass the expected snapshot as a string.";
 
 /**
- * Mirrors pinned 26a9e47 matchers/toMatchAriaSnapshot.ts for an inline
+ * Mirrors pinned matchers/toMatchAriaSnapshot.ts for an inline
  * expected string. The options-only form reads a snapshot file, and an empty
  * string passes with a suggested baseline and a soft error, both through the
  * test runner, which this document has none of; those forms reject instead.
@@ -1307,7 +1307,7 @@ async function toMatchAriaSnapshot(
   };
 }
 
-/** Pinned 26a9e47 matchers/toMatchAriaSnapshot.ts `unshift`. */
+/** Pinned matchers/toMatchAriaSnapshot.ts `unshift`. */
 function unshiftAriaSnapshot(snapshot: string): string {
   const lines = snapshot.split("\n");
   let whitespacePrefixLength = 100;
@@ -1486,7 +1486,7 @@ async function toHaveURL(
 }
 
 /**
- * The fields pinned 26a9e47 matchers/toMatchText.ts returns for a string or
+ * The fields pinned matchers/toMatchText.ts returns for a string or
  * RegExp, and matchers/toHaveURL.ts `toHaveURLWithPredicate` for a URL
  * predicate or pattern: the latter has no `expected`, call log or ARIA
  * snapshot, and a failure always reports its timeout.
@@ -1754,7 +1754,7 @@ function invokeMatcher(
     promise: promise ?? "",
     timeout: info.timeout ?? DEFAULT_EXPECT_TIMEOUT,
     utils,
-    // Pinned 26a9e47 matchers/expect.ts `callMatcherAsStep` `shortTitle`.
+    // Pinned matchers/expect.ts `callMatcherAsStep` `shortTitle`.
     [STEP_TITLE]:
       info.message || `Expect "${info.isNot ? "not " : ""}${matcherName}"`,
   };

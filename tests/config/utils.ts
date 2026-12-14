@@ -45,7 +45,7 @@ export async function rafraf(target: Page | Frame, count = 1) {
 }
 
 /**
- * Mirrors microsoft/playwright@26a9e470a7b3c7822084b09fb7f13902c5f37b51
+ * Mirrors pinned Playwright
  * tests/config/utils.ts for the unchanged screenshot specs. The pinned helper
  * loads `expect` with `require`, which this ESM package lacks, so it imports it.
  */
@@ -90,7 +90,7 @@ export function isBidiChannel(channel: string | undefined): boolean {
 }
 
 /**
- * Mirrors microsoft/playwright@26a9e470a7b3c7822084b09fb7f13902c5f37b51
+ * Mirrors pinned Playwright
  * tests/config/utils.ts for the unchanged ARIA snapshot specs.
  */
 export function unshift(snapshot: string): string {
@@ -109,7 +109,7 @@ export function unshift(snapshot: string): string {
 }
 
 /**
- * Mirrors microsoft/playwright@26a9e470a7b3c7822084b09fb7f13902c5f37b51
+ * Mirrors pinned Playwright
  * tests/config/utils.ts for the unchanged error-message specs.
  */
 const ansiRegex = new RegExp(

@@ -5,6 +5,41 @@ import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
 
 describe("Locator.click", () => {
+  // Upstream CL-030 also requires a trusted event, which a document cannot dispatch.
+  it.each(["rotateY(180deg)", "rotate(45deg)"])(
+    "hits the visible part of a button with %s",
+    async (transform) => {
+      document.body.innerHTML = "<button>Click target</button>";
+      const button = document.querySelector("button")!;
+      button.style.cssText = `position:fixed;left:-280px;top:80px;width:360px;height:80px;transform:${transform}`;
+      let clicked = false;
+      button.onclick = () => {
+        clicked = true;
+      };
+      await createPage().locator("button").click({ timeout: 1000 });
+      expect(clicked).toBe(true);
+    }
+  );
+
+  it.each([
+    ["rotate(-45deg)", -155, 80, 240, 20],
+    ["scaleX(-1)", -30, 288, 200, 24],
+  ] as const)(
+    "uses the visible box when a rotated button's parent has %s",
+    async (transform, left, top, width, height) => {
+      document.body.innerHTML = `
+        <div style="position:fixed;left:${left}px;top:${top}px;width:${width}px;height:${height}px;transform:${transform}">
+          <button style="display:block;width:100%;height:100%;transform:rotate(45deg)">Go</button>
+        </div>`;
+      let clicked = false;
+      document.querySelector("button")!.onclick = () => {
+        clicked = true;
+      };
+      await createPage().locator("button").click({ timeout: 500 });
+      expect(clicked).toBe(true);
+    }
+  );
+
   it("times out hidden or disabled actions without dispatching events", async () => {
     document.body.innerHTML = `
       <button id="hidden" style="display:none">hidden</button>

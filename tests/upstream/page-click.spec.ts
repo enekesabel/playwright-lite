@@ -151,6 +151,26 @@ it('CL-015 should click when one of inline box children is outside of viewport',
   expect(await page.evaluate('CLICKED')).toBe(42);
 });
 
+it('CL-123 should click an inline element when its first child is visually hidden', { annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/44435' } }, async ({ page }) => {
+  // The hidden child is 1x1, it is above the box of the span and it does not receive pointer events.
+  await page.setContent(`
+    <style>
+    i {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    </style>
+    <p style="line-height: 27px">
+      Before <span onclick='window.CLICKED = 42;'><i>woof</i><b>doggo</b></span> after
+    </p>
+  `);
+  await page.click('span');
+  expect(await page.evaluate('CLICKED')).toBe(42);
+});
+
 it('CL-016 should select the text by triple clicking', async ({ page, server }) => {
   await page.goto(server.PREFIX + '/input/textarea.html');
   const text = 'This is the text that we are going to try to select. Let\'s see how it goes.';
@@ -330,10 +350,26 @@ it('CL-029 should click a partially obscured button', async ({ page, server }) =
   expect(await page.evaluate(() => window['result'])).toBe('Clicked');
 });
 
-it('CL-030 should click a rotated button', async ({ page, server }) => {
+it('CL-030 should click a rotated button', { annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/44598' } }, async ({ page, server }) => {
   await page.goto(server.PREFIX + '/input/rotatedButton.html');
   await page.click('button');
   expect(await page.evaluate('result')).toBe('Clicked');
+
+  await page.setContent(`
+    <button onclick="window['clicked'] = event.isTrusted">Click target</button>
+    <style>
+      button {
+        position: fixed;
+        left: -280px;
+        top: 80px;
+        width: 360px;
+        height: 80px;
+        transform: rotate(45deg);
+      }
+    </style>
+  `);
+  await page.locator('button').click();
+  expect(await page.evaluate(() => window['clicked'])).toBe(true);
 });
 
 it('CL-031 should fire contextmenu event on right click', async ({ page, server }) => {
@@ -1387,7 +1423,7 @@ it('CL-090 should abort via signal', async ({ page }) => {
   const reason = new Error('foo bar');
   controller.abort(reason);
   const error = await promise;
-  expect(error.message).toContain('locator.click: foo bar');
+  expect(error.message).toContain('foo bar');
   expect(error.message).toMatch(/Call log:[\s\S]*operation was aborted: foo bar/);
   expect(error.name).toBe('AbortError');
   expect(error.cause).toBe(reason);
@@ -1400,7 +1436,7 @@ it('CL-091 should throw an Error when aborted in-flight with a string reason', a
   controller.abort('aborted by user');
   const error = await promise.catch(e => e);
   expect(error).toBeInstanceOf(Error);
-  expect(error.message).toContain('locator.click: aborted by user');
+  expect(error.message).toContain('aborted by user');
   expect(error.name).toBe('AbortError');
   expect(error.cause).toBe('aborted by user');
 });

@@ -41,7 +41,7 @@ type Entry = {
 const BACKOFF = [20, 50, 100, 100, 500];
 
 /**
- * A page's locator handlers: pinned 26a9e47 client/page.ts
+ * A page's locator handlers: pinned client/page.ts
  * `addLocatorHandler`, `removeLocatorHandler` and `_onLocatorHandlerTriggered`
  * together with server/page.ts `registerLocatorHandler`,
  * `resolveLocatorHandler`, `unregisterLocatorHandler` and

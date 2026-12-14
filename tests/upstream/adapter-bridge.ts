@@ -2700,7 +2700,7 @@ function serializableQueryOptions(options: unknown) {
  * Upstream's injected utility script publishes the document's own timers,
  * `performance`, `Date` and friends as `window.builtins` while under test, so
  * a spec can schedule work that page-installed clocks cannot replace
- * (`packages/injected/src/utilityScript.ts`, pinned commit 26a9e47). This
+ * (`packages/injected/src/utilityScript.ts` at the pin). This
  * package has no utility script, so the fixture performs the same install,
  * with the same members bound to the same window, before the test runs.
  */
