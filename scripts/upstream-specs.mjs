@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
@@ -7,6 +9,8 @@ import { fileURLToPath } from "node:url";
 import { format, resolveConfig } from "prettier";
 
 import { corpus, specNames } from "../tests/upstream/corpus.ts";
+
+import pkg from "../package.json" with { type: "json" };
 
 export { specNames };
 
@@ -24,45 +28,89 @@ const isMain =
 
 if (isMain) {
   const command = process.argv[2];
-  if (command === "sync") await sync();
+  if (command === "sync") await sync(process.argv[3]);
   else if (command === "check") await check();
   else {
-    console.error("Usage: upstream-specs.mjs <sync|check>");
+    console.error("Usage: upstream-specs.mjs <sync [version]|check>");
     process.exit(1);
   }
 }
 
 /** Fetch a spec file from the pinned upstream commit. */
-async function fetchSpec(spec) {
-  const { repository, commit, basePath } = corpus.source;
+async function fetchSpec(spec, commit = corpus.source.commit) {
+  const { basePath } = corpus.source;
   const sourcePath = corpus.sourcePaths[spec] ?? `${basePath}/${spec}`;
+  return fetchFile(sourcePath, commit);
+}
+
+async function fetchFile(sourcePath, commit) {
+  const { repository } = corpus.source;
   const url = `https://raw.githubusercontent.com/${repository}/${commit}/${sourcePath}`;
   const response = await fetch(url);
   if (!response.ok)
     throw new Error(
-      `Failed to fetch ${spec}: ${response.status} ${response.statusText}`
+      `Failed to fetch ${sourcePath}: ${response.status} ${response.statusText}`
     );
-  return response.text();
+  return Buffer.from(await response.arrayBuffer());
 }
 
-async function sync() {
+/**
+ * Move one minor with pnpm upstream:sync X.Y.Z, then pnpm install and pnpm
+ * generate:injected. Review the upstream changes before updating the artifact
+ * sizes and SHA-256s in build/playwrightInjectedPlugin.ts, which guard the
+ * private browser primitives. Run pnpm exec tsdown and collect the selection
+ * with pnpm exec playwright test 'tests/upstream/[^_]' --list to update only
+ * baseline.json's source commit and selectedTestCount. Investigate missing IDs
+ * against upstream history to preserve reviewed evidence. In every changed spec,
+ * re-read each reviewed test, refresh changed evidence through baseline:promote
+ * and cite its upstream commit in the PR's Baseline section so notes stay accurate.
+ * Check the API diff
+ * against compatibility/api.ts, run pnpm generate:readme and verify in CI.
+ */
+async function sync(version) {
+  let commit = corpus.source.commit;
+  if (version) {
+    assert.match(version, /^1\.\d+\.\d+$/);
+    commit = execFileSync("npm", ["view", `playwright@${version}`, "gitHead"], {
+      encoding: "utf8",
+    }).trim();
+    assert.match(commit, /^[a-f0-9]{40}$/);
+    for (const name of ["playwright", "playwright-core", "@playwright/test"])
+      pkg.devDependencies[name] = version;
+    pkg.peerDependencies["@playwright/test"] = peerRange(version);
+  }
   mkdirSync(upstreamDir, { recursive: true });
 
   /** @type {Record<string, string>} */
   const updatedSpecs = {};
-  let copied = 0;
+  const files = new Map();
 
   for (const spec of specNames) {
     process.stdout.write(`  ${spec} … `);
-    const content = await fetchSpec(spec);
-    writeFileSync(resolve(upstreamDir, spec), content, "utf8");
+    const content = await fetchSpec(spec, commit);
+    files.set(resolve(upstreamDir, spec), content);
     updatedSpecs[spec] = sha256(content);
-    copied++;
     console.log("ok");
   }
 
-  writeFileSync(corpusPath, await renderCorpusTs(updatedSpecs), "utf8");
-  console.log(`\nSynced ${copied} specs. corpus.ts updated.`);
+  if (version) {
+    const root = resolve(__dirname, "..");
+    const assets = execFileSync(
+      "git",
+      ["ls-files", "-z", "--", "tests/assets", ":!tests/assets/.gitkeep"],
+      { cwd: root, encoding: "utf8" }
+    );
+    for (const path of assets.split("\0").filter(Boolean))
+      files.set(resolve(root, path), await fetchFile(path, commit));
+    files.set(
+      resolve(root, "package.json"),
+      JSON.stringify(pkg, null, 2) + "\n"
+    );
+  }
+  files.set(corpusPath, await renderCorpusTs(updatedSpecs, commit));
+  // A missing upstream file must leave the previous pin intact for review.
+  for (const [path, content] of files) writeFileSync(path, content);
+  console.log(`\nSynced ${specNames.length} specs. corpus.ts updated.`);
 }
 
 /**
@@ -70,7 +118,7 @@ async function sync() {
  * @param {Record<string, string>} specs
  * @returns {Promise<string>}
  */
-export async function renderCorpusTs(specs) {
+export async function renderCorpusTs(specs, commit = corpus.source.commit) {
   const specEntries = Object.entries(specs)
     .map(([name, hash]) => `    "${name}": "${hash}",`)
     .join("\n");
@@ -80,7 +128,7 @@ export async function renderCorpusTs(specs) {
 export const corpus = {
   source: {
     repository: "${corpus.source.repository}",
-    commit: "${corpus.source.commit}",
+    commit: "${commit}",
     basePath: "${corpus.source.basePath}",
   },
   sourcePaths: ${JSON.stringify(corpus.sourcePaths, null, 2)},
@@ -134,7 +182,15 @@ export function verifyIntegrity() {
   return { drifted, missing };
 }
 
+function peerRange(version) {
+  return `>=1.29 <1.${Number(version.split(".")[1]) + 1}`;
+}
+
 async function check() {
+  const version = pkg.devDependencies.playwright;
+  assert.equal(pkg.devDependencies["playwright-core"], version);
+  assert.equal(pkg.devDependencies["@playwright/test"], version);
+  assert.equal(pkg.peerDependencies["@playwright/test"], peerRange(version));
   const { drifted, missing } = verifyIntegrity();
 
   if (process.argv.includes("--upstream")) {
@@ -144,10 +200,10 @@ async function check() {
       const localPath = resolve(upstreamDir, spec);
       if (!existsSync(localPath)) continue;
 
-      const localContent = readFileSync(localPath, "utf8");
+      const localContent = readFileSync(localPath);
       const upstreamContent = await fetchSpec(spec);
 
-      if (localContent !== upstreamContent) {
+      if (!localContent.equals(upstreamContent)) {
         console.error(`  UPSTREAM DRIFTED  ${spec}`);
         upstreamDrifted++;
       }

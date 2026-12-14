@@ -6,6 +6,8 @@ When implementing Page or Locator behavior, inspect the pinned Playwright implem
 
 Keep copied upstream specs byte-for-byte identical to their pinned source. Change the package harness or runtime when necessary; compatibility operations must execute through the browser adapter.
 
+See the [pin-move procedure](scripts/upstream-specs.mjs#L57) when updating Playwright so the corpus and evidence move together.
+
 ## Upstream fixture setup
 
 Unchanged corpus specs that only need `goto` to establish their test

@@ -73,6 +73,11 @@ type AdapterTimeoutDefaults = {
 
 const nativeLocatorReferences = new WeakMap<Page, Map<string, Locator>>();
 
+// Promises probe then and Playwright's step reporter probes toJSON, neither is an adapter call.
+function isImplicitHook(prop: PropertyKey) {
+  return prop === "then" || prop === "toJSON";
+}
+
 function isOutOfScope(owner: "Page" | "Locator", member: string) {
   return statusFor(owner, member) === "out-of-scope";
 }
@@ -487,7 +492,7 @@ function createNetworkProxy(
     {},
     {
       get(_, prop) {
-        if (typeof prop === "symbol" || prop === "then") return undefined;
+        if (typeof prop === "symbol" || isImplicitHook(prop)) return undefined;
         if (prop === "__pwLiteAdapter") return true;
         if (prop === "request" && request) return () => request;
         if (Object.hasOwn(encoded.snapshot, prop)) {
@@ -1553,7 +1558,7 @@ function createPageProxy(realPage: Page, state: AdapterPageState): Page {
     get(target, prop, receiver) {
       if (typeof prop === "symbol") return Reflect.get(target, prop, receiver);
       if (prop === "__pwLiteAdapter") return true;
-      if (prop === "then") return undefined;
+      if (isImplicitHook(prop)) return undefined;
 
       // The production single-document adapter defines mainFrame() as the
       // current Page facade. Preserve that synchronous identity without
@@ -2136,7 +2141,7 @@ async function createElementHandleProxy(
     get(_, prop) {
       if (typeof prop === "symbol") return undefined;
       if (prop === "__pwLiteAdapter") return true;
-      if (prop === "then") return undefined;
+      if (isImplicitHook(prop)) return undefined;
       if (prop === "asElement" && asElement !== "unsupported")
         return () => (asElement === "self" ? proxy : null);
       // JSHandle.toString() is synchronous in Playwright's public API, so it
@@ -2383,7 +2388,7 @@ function createLocatorProxy(
       if (typeof prop === "symbol") return undefined;
       if (prop === "__pwLiteAdapter") return true;
       if (prop === "_apiName") return "Locator";
-      if (prop === "then") return undefined;
+      if (isImplicitHook(prop)) return undefined;
 
       // Both are synchronous in Playwright's public API, so the pinned
       // client's own Locator for the same chain answers them: it formats its

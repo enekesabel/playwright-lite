@@ -9,7 +9,7 @@ afterEach(async () => {
 });
 
 describe("Locator.highlight", () => {
-  it("renders styled highlights within a closed shadow root and disposes only its own overlay", async () => {
+  it("shares a closed overlay across page wrappers and disposes only its own highlight", async () => {
     // Observe the real closed shadow root without changing its mode or the
     // production InjectedScript. These are DOM assertions, not delegate spies.
     const roots: ShadowRoot[] = [];
@@ -32,7 +32,7 @@ describe("Locator.highlight", () => {
       '<button id="first">One</button><button id="second">Two</button>';
     const page = createPage();
     const first = page.locator("#first");
-    const second = page.locator("#second");
+    const second = createPage().locator("#second");
     const disposable = await first.highlight({
       style: "background-color: red",
     });

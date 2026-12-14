@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { build } from "esbuild";
+import pkg from "playwright/package.json" with { type: "json" };
 import { chromium } from "playwright";
 
 // Run this same caller against stock Playwright and directly against Lite in the
@@ -195,7 +196,7 @@ try {
   delete actual.closure;
   assert.deepEqual(actual, expected);
   console.log(
-    "Evaluation parity passed against stock Playwright 1.62.1: argument/result copies, object graphs, special values, all target entry points, nested handles, errors, waitForFunction jsonValue, and object/primitive handle disposal, with a function keeping its closure in Lite alone."
+    `Evaluation parity passed against stock Playwright ${pkg.version}: argument/result copies, object graphs, special values, all target entry points, nested handles, errors, waitForFunction jsonValue, and object/primitive handle disposal, with a function keeping its closure in Lite alone.`
   );
 } finally {
   await browser?.close();

@@ -22,6 +22,27 @@ type CustomEngine =
   { name: string; source: string } | { name: string; create: () => unknown };
 const customEngines: CustomEngine[] = [];
 
+// Page wrappers share an overlay, so each update must include the other wrappers' selectors.
+type Highlight = Parameters<InjectedScript["setHighlights"]>[0][number];
+const highlights = new WeakMap<InjectedScript, Map<string, Highlight>>();
+
+export function setHighlight(
+  injected: InjectedScript,
+  selector: string,
+  entry?: Highlight
+) {
+  let entries = highlights.get(injected);
+  if (!entries) highlights.set(injected, (entries = new Map()));
+  if (entry) entries.set(selector, entry);
+  else entries.delete(selector);
+  injected.setHighlights([...entries.values()]);
+}
+
+export function clearHighlights(injected: InjectedScript) {
+  highlights.delete(injected);
+  injected.hideHighlight();
+}
+
 /** Per window, one InjectedScript per test ID attribute. */
 const injectedScripts = new WeakMap<
   Window,
@@ -77,7 +98,7 @@ export function injectedScriptFor(
     keepPaceWhileHidden(injectedScript, browserWindow);
     // The replaced InjectedScript owns the highlight overlay it drew, which
     // the new one cannot remove, so it takes the overlay down first.
-    entry?.injectedScript.hideHighlight();
+    if (entry) clearHighlights(entry.injectedScript);
     entry = { engineCount: customEngines.length, injectedScript };
     byTestId.set(testIdAttributeName, entry);
   }

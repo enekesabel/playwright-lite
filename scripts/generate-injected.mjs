@@ -54,6 +54,11 @@ try {
   }).trim();
   assert.equal(revision, corpus.source.commit);
   const require = createRequire(import.meta.url);
+  assert.equal(
+    require(resolve(checkout, "packages/playwright-core/package.json")).version,
+    require("../package.json").devDependencies.playwright,
+    "The corpus commit and Playwright release must agree"
+  );
   const { buildSync } = require("esbuild");
   const protocol = buildSync({
     entryPoints: [resolve(checkout, "packages/protocol/src/serializers.ts")],

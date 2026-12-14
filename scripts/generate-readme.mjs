@@ -61,6 +61,7 @@ const eventAnchors = new Map([
   ["framenavigated", "frame-navigated"],
   ["pageerror", "page-error"],
   ["requestfailed", "request-failed"],
+  ["dialogclosed", "dialog-closed"],
   ["requestfinished", "request-finished"],
 ]);
 

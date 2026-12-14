@@ -16,8 +16,10 @@ import { fileURLToPath } from "node:url";
 const root = fileURLToPath(new URL("../", import.meta.url));
 const temporary = mkdtempSync(resolve(tmpdir(), "playwright-lite-consumer-"));
 const env = { ...process.env, PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1" };
-const playwrightVersion = process.env.PLAYWRIGHT_VERSION ?? "1.62.1";
-const runtimeCheck = playwrightVersion === "1.62.1";
+const pin = JSON.parse(readFileSync(resolve(root, "package.json"), "utf8"))
+  .devDependencies.playwright;
+const playwrightVersion = process.env.PLAYWRIGHT_VERSION ?? pin;
+const runtimeCheck = playwrightVersion === pin;
 let browser;
 try {
   assert.ok(

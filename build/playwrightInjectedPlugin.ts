@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
-const expectedArtifactBytes = 330629;
+const expectedArtifactBytes = 334871;
 const expectedArtifactSha256 =
-  "5f2da9b42f2ae9ce59c268c28342a2873b98c49fa095f89843c83b9e3b27d986";
+  "5d7c38b462843d6d496abeb936a8429f79b6f491cee216ecb9cfcee89a1d538b";
 const injectedId = "virtual:playwright-lite-injected";
 const resolvedInjectedId = `\0${injectedId}`;
 const evaluationId = "virtual:playwright-lite-evaluation";
@@ -206,7 +206,7 @@ function pageGlobalsModule(
  * The globals pinned server/javascript.ts rebinds in front of the injected and
  * utility sources when a browser has no isolated utility world
  * (`snapshottedFunctionBuiltins` and `snapshottedObjectBuiltins`, read by
- * `mainWorldGlobalsSnapshotSource`), taken from the playwright-core 1.62.1
+ * `mainWorldGlobalsSnapshotSource`), taken from the playwright-core
  * bundle of the pinned commit. Chromium runs those sources in the utility
  * world instead; this adapter shares the page's realm, so it takes the same
  * snapshot.
@@ -240,8 +240,7 @@ function readPinnedSnapshotNames(): { functions: string[]; objects: string[] } {
 
 /**
  * The extension table pinned server/fileUploadUtils.ts consults through
- * `mime.getType(name)`: the mime@4.1.0 instance that playwright-core 1.62.1,
- * the release of the pinned commit, bundles as utilsBundle's `mime`. Mime has
+ * `mime.getType(name)`: the instance that pinned playwright-core bundles as utilsBundle's `mime`. Mime has
  * no public enumeration, so the table comes from its `_getTestState()` hook.
  */
 function readPinnedMimeTypes(): string {

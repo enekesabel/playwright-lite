@@ -1,9 +1,9 @@
 {
   "source": {
     "repository": "microsoft/playwright",
-    "commit": "26a9e470a7b3c7822084b09fb7f13902c5f37b51"
+    "commit": "1b025d7e20a026371cd5f98ba0cdce48892737c8"
   },
-  "selectedTestCount": 2182,
+  "selectedTestCount": 2202,
   "reviewed": [
     {
       "id": "elementhandle-bounding-box.spec.ts > should force a layout",
@@ -720,13 +720,13 @@
       "id": "expect-boolean.spec.ts > toBeChecked > fail",
       "method": "Locator._expect",
       "matcher": "Locator.toBeChecked",
-      "evidence": "An unchecked checkbox times out toBeChecked({ timeout: 1000 }) with Playwright's exact header (Locator, Expected: checked, Received: unchecked, Timeout: 1000ms) and the call-log line - Expect \"toBeChecked\" with timeout 1000ms."
+      "evidence": "An unchecked checkbox times out toBeChecked({ timeout: 1000 }) with Playwright's exact header (Locator, Expected: checked, Received: unchecked, Timeout: 1000ms) and the call-log line - Expect \"toBeChecked\" locator('input') with timeout 1000ms."
     },
     {
       "id": "expect-boolean.spec.ts > toBeChecked > fail missing",
       "method": "Locator._expect",
       "matcher": "Locator.toBeChecked",
-      "evidence": "With no input2 element, not.toBeChecked({ timeout: 1000 }) rejects with Playwright's exact message (Locator: locator('input2'), Expected: not checked, Timeout: 1000ms, Error: element(s) not found) and a call log of - Expect \"not toBeChecked\" with timeout 1000ms followed by - waiting for locator('input2') in the pinned locator syntax."
+      "evidence": "With no input2 element, not.toBeChecked({ timeout: 1000 }) rejects with Playwright's exact message (Locator: locator('input2'), Expected: not checked, Timeout: 1000ms, Error: element(s) not found) and a call log of - Expect \"not toBeChecked\" locator('input2') with timeout 1000ms followed by - waiting for locator('input2') in the pinned locator syntax."
     },
     {
       "id": "expect-boolean.spec.ts > toBeChecked > fail with checked:false",
@@ -744,7 +744,7 @@
       "id": "expect-boolean.spec.ts > toBeChecked > fail with not",
       "method": "Locator._expect",
       "matcher": "Locator.toBeChecked",
-      "evidence": "A checked checkbox times out not.toBeChecked({ timeout: 1000 }) with the exact not-checked header, the - Expect \"not toBeChecked\" call-log line and locator resolved to <input checked type=\"checkbox\"/>."
+      "evidence": "A checked checkbox times out not.toBeChecked({ timeout: 1000 }) with the exact not-checked header, the - Expect \"not toBeChecked\" locator('input') call-log line and locator resolved to <input checked type=\"checkbox\"/>."
     },
     {
       "id": "expect-boolean.spec.ts > toBeChecked > friendly log",
@@ -960,7 +960,7 @@
       "id": "expect-boolean.spec.ts > toBeHidden > fail with not when nothing matching",
       "method": "Locator._expect",
       "matcher": "Locator.toBeHidden",
-      "evidence": "not.toBeHidden({ timeout: 1000 }) on an unmatched selector fails with Playwright's exact message: Expected: not hidden, Timeout: 1000ms, Error: element(s) not found, and the - Expect \"not toBeHidden\" call-log line."
+      "evidence": "not.toBeHidden({ timeout: 1000 }) on an unmatched selector fails with Playwright's exact message: Expected: not hidden, Timeout: 1000ms, Error: element(s) not found, and the - Expect \"not toBeHidden\" locator('button') call-log line."
     },
     {
       "id": "expect-boolean.spec.ts > toBeHidden > when nothing matches",
@@ -1122,7 +1122,7 @@
       "id": "expect-misc.spec.ts > toContainClass > fail with array",
       "method": "Locator._expect",
       "matcher": "Locator.toContainClass",
-      "evidence": "An array whose third class is absent rejects with the toContainClass failure header, 'Timeout: 1000ms' and the 'Expect \"toContainClass\" with timeout 1000ms' call-log line."
+      "evidence": "An array whose third class is absent rejects with the toContainClass failure header, 'Timeout: 1000ms' and the 'Expect \"toContainClass\" locator('div') with timeout 1000ms' call-log line."
     },
     {
       "id": "expect-misc.spec.ts > toContainClass > pass with SVGs",
@@ -1146,7 +1146,7 @@
       "id": "expect-misc.spec.ts > toHaveAttribute > should match boolean attribute",
       "method": "Locator._expect",
       "matcher": "Locator.toHaveAttribute",
-      "evidence": "A valueless 'checked' attribute matches '' and /.*/, and both negated forms reject with Playwright's exact 'not' messages and 'Expect \"not toHaveAttribute\"' call-log lines."
+      "evidence": "A valueless 'checked' attribute matches '' and /.*/, and both negated forms reject with Playwright's exact 'not' messages and 'Expect \"not toHaveAttribute\" locator('#node')' call-log lines."
     },
     {
       "id": "expect-misc.spec.ts > toHaveAttribute > should not match missing attribute",
@@ -1170,13 +1170,13 @@
       "id": "expect-misc.spec.ts > toHaveClass > fail",
       "method": "Locator._expect",
       "matcher": "Locator.toHaveClass",
-      "evidence": "toHaveClass('foo bar baz') on class \"bar baz\" rejects with Playwright's exact message (Expected: \"foo bar baz\", Received: \"bar baz\", Timeout: 1000ms, Call log) and the 'Expect \"toHaveClass\" with timeout 1000ms' line."
+      "evidence": "toHaveClass('foo bar baz') on class \"bar baz\" rejects with Playwright's exact message (Expected: \"foo bar baz\", Received: \"bar baz\", Timeout: 1000ms, Call log) and the 'Expect \"toHaveClass\" locator('div') with timeout 1000ms' line."
     },
     {
       "id": "expect-misc.spec.ts > toHaveClass > fail with array",
       "method": "Locator._expect",
       "matcher": "Locator.toHaveClass",
-      "evidence": "An array whose third RegExp does not match rejects with the toHaveClass failure header, 'Timeout: 1000ms' and the 'Expect \"toHaveClass\" with timeout 1000ms' call-log line."
+      "evidence": "An array whose third RegExp does not match rejects with the toHaveClass failure header, 'Timeout: 1000ms' and the 'Expect \"toHaveClass\" locator('div') with timeout 1000ms' call-log line."
     },
     {
       "id": "expect-misc.spec.ts > toHaveClass > pass",
@@ -1218,13 +1218,13 @@
       "id": "expect-misc.spec.ts > toHaveCount > fail zero",
       "method": "Locator._expect",
       "matcher": "Locator.toHaveCount",
-      "evidence": "With one span, toHaveCount(0, { timeout: 1000 }) rejects with Playwright's exact message (Locator: locator('span'), Expected: 0, Received: 1, Timeout: 1000ms) and the 'Expect \"toHaveCount\" with timeout 1000ms' call-log line."
+      "evidence": "With one span, toHaveCount(0, { timeout: 1000 }) rejects with Playwright's exact message (Locator: locator('span'), Expected: 0, Received: 1, Timeout: 1000ms) and the 'Expect \"toHaveCount\" locator('span') with timeout 1000ms' call-log line."
     },
     {
       "id": "expect-misc.spec.ts > toHaveCount > fail zero 2",
       "method": "Locator._expect",
       "matcher": "Locator.toHaveCount",
-      "evidence": "With one span, not.toHaveCount(1, { timeout: 1000 }) rejects with Playwright's exact negated message (Expected: not 1, Received: 1, Timeout: 1000ms) and the 'Expect \"not toHaveCount\"' call-log line."
+      "evidence": "With one span, not.toHaveCount(1, { timeout: 1000 }) rejects with Playwright's exact negated message (Expected: not 1, Received: 1, Timeout: 1000ms) and the 'Expect \"not toHaveCount\" locator('span')' call-log line."
     },
     {
       "id": "expect-misc.spec.ts > toHaveCount > pass zero",
@@ -1302,7 +1302,7 @@
       "id": "expect-misc.spec.ts > toHaveJSProperty > fail string",
       "method": "Locator._expect",
       "matcher": "Locator.toHaveJSProperty",
-      "evidence": "toHaveJSProperty('foo', 'error') rejects with Playwright's exact message (Expected: \"error\", Received: \"string\", Timeout: 200ms) and the 'Expect \"toHaveJSProperty\" with timeout 200ms' call-log line."
+      "evidence": "toHaveJSProperty('foo', 'error') rejects with Playwright's exact message (Expected: \"error\", Received: \"string\", Timeout: 200ms) and the 'Expect \"toHaveJSProperty\" locator('div') with timeout 200ms' call-log line."
     },
     {
       "id": "expect-misc.spec.ts > toHaveJSProperty > pass",
@@ -1624,7 +1624,7 @@
       "id": "expect-to-have-text.spec.ts > toHaveText with array > fail on not+empty",
       "method": "Locator._expect",
       "matcher": "Locator.toHaveText",
-      "evidence": "not.toHaveText([]) with no matching elements rejects with the not.toHaveText failure header, 'Timeout:  1000ms' and the 'Expect \"not toHaveText\" with timeout 1000ms' call-log line."
+      "evidence": "not.toHaveText([]) with no matching elements rejects with the not.toHaveText failure header, 'Timeout:  1000ms' and the 'Expect \"not toHaveText\" locator('p') with timeout 1000ms' call-log line."
     },
     {
       "id": "expect-to-have-text.spec.ts > toHaveText with array > fail on repeating array matchers",

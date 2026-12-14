@@ -113,20 +113,22 @@ test("publication is main-only and uses the tested release artifact", () => {
   assert.deepEqual(
     consumer.steps
       .filter((step) => step.run?.includes("scripts/packed-consumer.mjs"))
-      .map((step) => [step.env.PLAYWRIGHT_VERSION, step.run]),
+      .map((step) => [step.env?.PLAYWRIGHT_VERSION, step.run]),
     [
       [
         "1.29.1",
         'node scripts/packed-consumer.mjs "$RUNNER_TEMP/package/"*.tgz',
       ],
       [
-        "1.62.1",
+        undefined,
         'node scripts/packed-consumer.mjs "$RUNNER_TEMP/package/"*.tgz',
       ],
     ]
   );
-  const chromiumInstall = consumer.steps.find((step) =>
-    step.run?.includes("playwright@1.62.1 install --with-deps chromium")
+  const chromiumInstall = consumer.steps.find(
+    (step) =>
+      step.run ===
+      `npx --yes "playwright@$(node -p 'require("./package.json").devDependencies.playwright')" install --with-deps chromium`
   );
   assert.ok(chromiumInstall);
   assert.equal(chromiumInstall.env, undefined);
