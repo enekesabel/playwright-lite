@@ -507,6 +507,7 @@ export const pageLedger = {
     "Rejects `path`, which reads the stylesheet from disk. Returned `ElementHandle` methods and options differ; see [ElementHandle and JSHandle](#elementhandle-and-jshandle)."
   ),
   ariaSnapshot: implemented("Current document only; no iframe traversal."),
+  ariaSnapshotJSON: planned(),
   bringToFront: outOfScope("Browser tab focus control is excluded."),
   cancelPickLocator: undecided(),
   check: implemented(),
@@ -672,6 +673,7 @@ export const locatorLedger = {
   allTextContents: implemented(),
   and: implemented(),
   ariaSnapshot: implemented("Current document only; no iframe traversal."),
+  ariaSnapshotJSON: planned(),
   blur: implemented(),
   boundingBox: implemented(),
   check: implemented(),
@@ -748,6 +750,7 @@ export const locatorLedger = {
   toString: implemented(),
   type: implemented(),
   uncheck: implemented(),
+  visible: planned(),
   waitFor: implemented(),
   waitForFunction: partial(
     "A promise returned by the page function is awaited before its value is judged; Playwright treats the returned promise object itself as truthy and stops waiting."

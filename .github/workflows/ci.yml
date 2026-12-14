@@ -250,10 +250,8 @@ jobs:
           PLAYWRIGHT_VERSION: 1.29.1
         run: node scripts/packed-consumer.mjs "$RUNNER_TEMP/package/"*.tgz
       - name: Install Chromium for the runtime verification
-        run: npx --yes playwright@1.62.1 install --with-deps chromium
+        run: npx --yes "playwright@$(node -p 'require("./package.json").devDependencies.playwright')" install --with-deps chromium
       - name: Verify the package and browser runtime with the current Playwright
-        env:
-          PLAYWRIGHT_VERSION: 1.62.1
         run: node scripts/packed-consumer.mjs "$RUNNER_TEMP/package/"*.tgz
 
   # The one required status check. It names every job a PR must pass, so the

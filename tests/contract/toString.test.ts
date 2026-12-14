@@ -36,7 +36,7 @@ describe("Locator.toString", () => {
       "locator options",
       (page: Page) =>
         page.locator("li", { hasNotText: /draft/i }).filter({ visible: true }),
-      "locator('li').filter({ hasNotText: /draft/i }).filter({ visible: true })",
+      "locator('li').filter({ hasNotText: /draft/i }).visible()",
     ],
     [
       "nested locators",

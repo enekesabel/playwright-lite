@@ -155,7 +155,7 @@ describe("expect(locator)", () => {
       )
     ).rejects.toThrow(
       // Contract coverage: pinned heads the call log with the custom message.
-      /custom message[\s\S]*expect\(locator\)\.toHaveText\(expected\) failed[\s\S]*Expected:[\s\S]*Received:[\s\S]*Timeout: +20ms[\s\S]*Call log:\n {2}- custom message with timeout 20ms\n/
+      /custom message[\s\S]*expect\(locator\)\.toHaveText\(expected\) failed[\s\S]*Expected:[\s\S]*Received:[\s\S]*Timeout: +20ms[\s\S]*Call log:\n {2}- custom message locator\('#value'\) with timeout 20ms\n/
     );
   });
 
@@ -196,14 +196,16 @@ describe("expect(locator)", () => {
         (reason: Error & { matcherResult?: Record<string, unknown> }) => reason
       )) as Error & { matcherResult?: Record<string, unknown> };
     expect(error.message).toContain("Received: unchecked");
-    expect(error.message).toContain('Expect "toBeChecked" with timeout 20ms');
+    expect(error.message).toContain(
+      "Expect \"toBeChecked\" locator('#check') with timeout 20ms"
+    );
     expect(error.message).toContain("locator resolved to <input");
     expect(error.message).toContain('unexpected value "unchecked"');
     expect(error.matcherResult?.timeout).toBe(20);
     // Contract coverage: the corpus checks only that `log` is an array. Pinned
     // `compressCallLog` counts the repeated checks under `waiting for`.
     expect(error.matcherResult?.log).toEqual([
-      '  - Expect "toBeChecked" with timeout 20ms',
+      "  - Expect \"toBeChecked\" locator('#check') with timeout 20ms",
       "  - waiting for locator('#check')",
       expect.stringMatching(
         /^ {4}\d+ × locator resolved to <input id="check" type="checkbox"\/>$/
@@ -261,8 +263,18 @@ describe("expect(locator)", () => {
       .catch((error: Error) => error)) as Error;
     expect(byRole.message).toContain(
       "\nCall log:\n" +
-        '  - Expect "toBeVisible" with timeout 20ms\n' +
+        "  - Expect \"toBeVisible\" getByRole('button', { name: 'Go' }) with timeout 20ms\n" +
         "  - waiting for getByRole('button', { name: 'Go' })\n"
+    );
+
+    const description = "A".repeat(300) + "\nbutton";
+    const described = (await browserExpect(
+      page.locator("button").describe(description)
+    )
+      .toBeVisible({ timeout: 20 })
+      .catch((error: Error) => error)) as Error;
+    expect(described.message).toContain(
+      `  - Expect "toBeVisible" ${"A".repeat(300)}\\nbutton with timeout 20ms\n`
     );
 
     const count = (await browserExpect(page.locator("span"))
@@ -292,7 +304,7 @@ describe("expect(locator)", () => {
         "button [checked=foo]\n" +
         "                ^\n\n" +
         "Call log:\n" +
-        '  - Expect "toMatchAriaSnapshot" with timeout 50ms\n'
+        "  - Expect \"toMatchAriaSnapshot\" locator('button') with timeout 50ms\n"
     );
     expect(Object.keys(error.matcherResult!).sort()).toEqual([
       "expected",
@@ -314,7 +326,7 @@ describe("expect(locator)", () => {
       .toHaveText("foo", { timeout: 1000 })
       .catch((reason: Error) => reason)) as Error;
     expect(error.message).toMatch(
-      /^expect\(locator\)\.toHaveText\(expected\) failed\n\nLocator: locator\('div'\)\nExpected: "foo"\nError: strict mode violation: locator\('div'\) resolved to 2 elements:\n[\s\S]*\n\nCall log:\n {2}- Expect "toHaveText" with timeout 1000ms\n {2}- waiting for locator\('div'\)\n {4}(?:- |\d+ × )locator resolved to <div>a<\/div>\n {4,}- unexpected value "a"\n$/
+      /^expect\(locator\)\.toHaveText\(expected\) failed\n\nLocator: locator\('div'\)\nExpected: "foo"\nError: strict mode violation: locator\('div'\) resolved to 2 elements:\n[\s\S]*\n\nCall log:\n {2}- Expect "toHaveText" locator\('div'\) with timeout 1000ms\n {2}- waiting for locator\('div'\)\n {4}(?:- |\d+ × )locator resolved to <div>a<\/div>\n {4,}- unexpected value "a"\n$/
     );
   });
 

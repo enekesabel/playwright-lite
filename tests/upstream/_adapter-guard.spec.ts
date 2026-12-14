@@ -169,7 +169,7 @@ corpusTest(
     setTimeout(() => controller.abort(new Error("stop")), 100);
 
     expect((await assertion).message).toContain(
-      'Expect "toBeVisible" with timeout 10000ms'
+      'Expect "toBeVisible" locator(\'span\') with timeout 10000ms'
     );
   }
 );

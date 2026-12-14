@@ -6,7 +6,13 @@ import {
   assertEvaluationOptions,
   assertMaxArguments,
 } from "./jsHandle";
-import { injectedScriptFor, parseAriaExpectation } from "./injected";
+import { asLocatorDescription } from "./locatorFormatting";
+import {
+  clearHighlights,
+  setHighlight,
+  injectedScriptFor,
+  parseAriaExpectation,
+} from "./injected";
 import { AdapterTimeoutError, isAdapterTimeoutError } from "./errors";
 import { compressCallLog } from "./callLog";
 import {
@@ -755,25 +761,22 @@ export class PageImpl {
     try {
       const injected = this.injected;
       this.highlighters.add(injected);
-      injected.addHighlight(this.parseSelector(selector), style);
+      setHighlight(injected, selector, {
+        selector: this.parseSelector(selector),
+        cssStyle: style,
+      });
     } catch (error) {
       throw presentOriginalXPath(error, selector);
     }
   }
 
   async removeHighlight(selector: string): Promise<void> {
-    try {
-      const parsed = this.parseSelector(selector);
-      for (const injected of this.highlighters)
-        injected.removeHighlight(parsed);
-    } catch (error) {
-      throw presentOriginalXPath(error, selector);
-    }
+    for (const injected of this.highlighters) setHighlight(injected, selector);
   }
 
   async hideHighlight(): Promise<void> {
-    this.injected.hideHighlight();
-    for (const injected of this.highlighters) injected.hideHighlight();
+    clearHighlights(this.injected);
+    for (const injected of this.highlighters) clearHighlights(injected);
     this.highlighters.clear();
   }
 
@@ -929,6 +932,8 @@ export class PageImpl {
     const timeout = expectationTimeout(expectOptions.timeout);
     const signal = this.lifetime.bind(expectOptions.signal);
     // Raw pinned progress lines; `compressCallLog` renders them on failure.
+    const subtitle = selector && asLocatorDescription(selector);
+    if (subtitle) title += " " + subtitle.replaceAll("\n", "\\n");
     const log = [expectationTitleLine(title, timeout)];
     const waitingFor = selector
       ? [`waiting for ${asLocator("javascript", selector)}`]

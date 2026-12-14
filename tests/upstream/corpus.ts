@@ -3,7 +3,7 @@
 export const corpus = {
   source: {
     repository: "microsoft/playwright",
-    commit: "26a9e470a7b3c7822084b09fb7f13902c5f37b51",
+    commit: "1b025d7e20a026371cd5f98ba0cdce48892737c8",
     basePath: "tests/page",
   },
   sourcePaths: {
@@ -28,13 +28,13 @@ export const corpus = {
     "page-localstorage.spec.ts":
       "487a0688882a93286cfcdd203b4dfe14b213e608c8661846f1fd0d6dfd774db1",
     "locator-highlight.spec.ts":
-      "ef24b6ad481d73ce66958129d7e0f5c8ffc53ba8e8fb33069e0e5484284d6e16",
+      "eff28e94db2e0168c5d1814287020fc6eacff70cc84aa5f2dc0cdb54be0cb46a",
     "elementhandle-convenience.spec.ts":
       "de695b8a38bbb63f34422aa844a67354fd569895aea67e848423c06c5bdc499a",
     "page-keyboard.spec.ts":
       "5b848c208876e406712354841b59d4dc306e8e4e390efa2c4b31037576751c3f",
     "page-set-input-files.spec.ts":
-      "d43d4b256d5b076695f87a9036a41bd3d0042e3a1eb2e934c77347b9b7f7e46c",
+      "4023d8ba6187f5049500b25718ad3a37c58f458a2af88d9fdd1f184bd57cefb6",
     "page-check.spec.ts":
       "2a828962b0beb2587db4de12477135a5c4519a959e3b3b8e425b54210837a9cb",
     "page-fill.spec.ts":
@@ -56,7 +56,7 @@ export const corpus = {
     "locator-list.spec.ts":
       "ce2bbfd6ff208d0278734093abec050082ff6cabd25b51ee8133d4990698aa07",
     "locator-query.spec.ts":
-      "4097164e0e3115ad1cb8a89539347f89c50093ff717ff400d5cf28f9fb9e86ef",
+      "caf2a8a3506ced60d08eaf9f4a5c32667b3484f110a98f4200c3dc069115fc74",
     "locator-convenience.spec.ts":
       "9c63a184b0eb678bb5bf794ee8509802aa278545f2eb67d33f17bc8cd04f2e9f",
     "locator-is-visible.spec.ts":
@@ -66,7 +66,7 @@ export const corpus = {
     "locator-misc-1.spec.ts":
       "c7130315548471dd1a1fa2c137f36819fda747f0f5f55a14ad995cda2a47bd1b",
     "locator-misc-2.spec.ts":
-      "cac40edeec9911fa8508a3e55c0f4ee4b321218abeef93f0ea132bcbdfd48d39",
+      "728f08052d35612569dec38f57349342157566184a267e589978764f705f0349",
     "locator-frame.spec.ts":
       "ef56f353b078373734319255d15569aba3d5406300e564e71e86ebf754122ee6",
     "selectors-get-by.spec.ts":
@@ -76,19 +76,19 @@ export const corpus = {
     "selectors-misc.spec.ts":
       "335b0ef2303c1c2a22dc8b3cdb4a2892eaa33695d686214d26b8e8c2c4777f48",
     "selectors-frame.spec.ts":
-      "645ffc101c4e4d0334c60874808e0495338bf5932a30900992bcf02c4bca15dc",
+      "b2ae38ff33707742e6c3ff4c0bc2cfbd0b400d7396c210f9c058d71362f08eac",
     "retarget.spec.ts":
       "3dce9587f62e8fdcd0e17f957c6cfaba7e72b4d0bb175f0b99147ea3a35298c8",
     "page-aria-snapshot.spec.ts":
       "06c07f70d181d19664d043111ecdfe89f6f8f8168d6fae0fda1161b74ed4f8d6",
     "page-aria-snapshot-ai.spec.ts":
-      "ce02685117c5bdceb67637deb238875f4e83835ef170da330c2ca17ba85ad073",
+      "188022a9ecea88dbeaf7cabd30b80d9ddb85224cb7735d077f7ce3f28cad1325",
     "page-basic.spec.ts":
       "e9773aacf91a00c79c838cd8c8c9cf3edb05355c5ba035cbeb05a2db29fd931c",
     "page-filechooser.spec.ts":
       "631962849f23aaff9527dc213a5cc3458ba64358bd8444c8b56ff6dac0b23329",
     "page-goto.spec.ts":
-      "ed2a8347e94db7da93db3bb95fbbef61e63835cb33e4c470b818343cf03cb945",
+      "37920b20afce4666b4b9863124c8d094d94b7a270e38ed1f6c7cec6f8fefb846",
     "page-expose-function.spec.ts":
       "a7905ced0fd8f39e9c0b80fcdf0e78539310fc9b8bb9e0d6a5c5ca2091d2524f",
     "page-wait-for-function.spec.ts":
@@ -112,19 +112,19 @@ export const corpus = {
     "eval-on-selector.spec.ts":
       "5d1e550c51893bdba3af4de3331b6a81d9de3bc7fe829d35a43d84c2238162c4",
     "expect-boolean.spec.ts":
-      "6b712824d9deee68616e8617634e5ca6554f2b1d9a88eeb20731422f098da715",
+      "bc1d5c0e088a1fbebcfce45215427209fee36a8a678aa5d3656a02c38dac5d7d",
     "expect-builtins.spec.ts":
       "150bac8fe5b50c95ffa7f0ed27db40330497544c0ed945a12322229a8139dc40",
     "expect-matcher-result.spec.ts":
       "fb98baf7e91019d441a486bd1434f3f57d3d217273784197823cacd091a46e5e",
     "expect-misc.spec.ts":
-      "fea39da8e314d011df02f5865574fded704cf30f882e65d29c3eac02a2901693",
+      "6d74997ef6a2f3482dfab000870f7cab27a7295943cdab8481fd4fa3c37d807e",
     "expect-timeout.spec.ts":
-      "ce99276a1060f8d934d4cd28a920c695d331be851d9d7a807f79ecb2d677f28c",
+      "d32c2a6a217e612403d4bf4fd53b1b96f83a1386d2f5697a86639970809af8b4",
     "expect-to-have-accessible.spec.ts":
       "09d8f064da53ccc5ac73a1c9c29cf9e2bddd37952341113c5c949efe186d7d7e",
     "expect-to-have-text.spec.ts":
-      "ab627d75435776582b19de28dffdfa9d37c793f6789493adc8267aa5c7e70077",
+      "2aacad31f66e9443b9e136939f2b22c046e020cb9e56d1b9c29d5605558c4b86",
     "expect-to-have-value.spec.ts":
       "6bd30addf5488dfc3613fcd49192e0f43c0a875b9a5c23c939f8004842554576",
     "expect-with-snapshot.spec.ts":
@@ -166,13 +166,13 @@ export const corpus = {
     "page-drop.spec.ts":
       "4caaf0ca124274275cdf596e50867dc786117f2ee896457a76478f597ee21482",
     "page-evaluate-callback.spec.ts":
-      "abc26876f9e66d5e9eb1fb37ca01366ac04c3749e1a3ebd1d14a0ade651807f1",
+      "526e8482d351afa41797b6f7bf3e978f0264bb197ef1941ef6e703e11a9244a5",
     "page-evaluate-handle.spec.ts":
       "a23e75ded3e5b4d743408fe57abc78f2ca3d60fa6f9d14ce987b26a196f034be",
     "page-evaluate-no-stall.spec.ts":
       "1ff4fad28308e9bb80806657af0abf0a5ea7394cc7144fc29ad7c1ecbc5bc47f",
     "page-evaluate.spec.ts":
-      "9c5205662c26db88b4c957ca0acedd1db562e0de81001010276163f6a54f580e",
+      "9ae5dcc399dd29e575873dee3101252a558b92d7ec61f5e040ab6f660901a1f9",
     "page-history.spec.ts":
       "87cfccad95e233b9e3d1d371b4fb3f3a2f7a5d2d5f8d99b2c47682b8807c34b9",
     "page-mouse.spec.ts":
@@ -206,13 +206,13 @@ export const corpus = {
     "page-network-request.spec.ts":
       "dc1f63c851a27c9c008a6eabdbff6da8571e202f03606b77a38d33da6e02a17a",
     "page-network-response.spec.ts":
-      "b642e2eb0431df091b39615c2df1000ff0b1f4b531344a6c956d4d85740b0062",
+      "1921fdf04fc8319c2ce543854ca52e97250beb8e09cbfda00f1c6e2fd64c504a",
     "page-event-console.spec.ts":
       "15c82fa4c01de1dc8c11edaa342d414ac4a710c89c28f584705620e7075e3dfb",
     "network-post-data.spec.ts":
       "d59d9947f1231cdaf2114f7032853cf777991ab18aeab840bb2115d821b46bcd",
     "page-dialog.spec.ts":
-      "b758da2196bf60d560528fc77eec6dfef23e191de9211fb0e6570909a61e0d7f",
+      "9821dc0792a526c541a8b181f78635bb030a5b9328bed27ddefd1eec7a343033",
     "page-network-idle.spec.ts":
       "be5cea8a33c9413dbe9347d8cf1370ffbc119128d5c7aa53478a2c9165172242",
     "page-wait-for-navigation.spec.ts":
