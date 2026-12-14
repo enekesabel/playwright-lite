@@ -119,7 +119,7 @@ function px(length: string): number {
 }
 
 /** The parent in the flat tree, where a slotted element sits in its slot. */
-function flatTreeParent(element: Element): Element | null {
+export function flatTreeParent(element: Element): Element | null {
   if (element.assignedSlot) return element.assignedSlot;
   if (element.parentElement) return element.parentElement;
   const root = element.parentNode;

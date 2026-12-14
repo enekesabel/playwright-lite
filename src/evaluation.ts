@@ -165,9 +165,8 @@ export class Evaluation {
               isFunction,
               returnByValue,
               normalizeExpression(String(expression), isFunction),
-              parameters.length,
-              ...parameters,
-              ...handles
+              parameters,
+              handles
             )
       ).catch((error: unknown) => {
         throw evaluationError(error);
@@ -258,9 +257,7 @@ export class Evaluation {
 
   jsonValue<T>(value: T): T {
     return protocolResult(
-      parseEvaluationResultValue(
-        transmittable(this.script.jsonValue(true, value))
-      )
+      parseEvaluationResultValue(transmittable(this.script.jsonValue(value)))
     ) as T;
   }
 
@@ -294,9 +291,8 @@ export class Evaluation {
  * message nested more than 300 containers deep (`kStackLimit`,
  * third_party/inspector_protocol/crdtp/cbor.cc), and the response holds the
  * serialized result three containers in. The serialized value may therefore
- * nest 298 levels, a leaf counting as one; Playwright 1.62.1 on its bundled
- * Chromium accepts exactly that and rejects one more, whatever the shape. The
- * pinned serializer itself has no depth limit.
+ * nest 298 levels, a leaf counting as one. The tagged arrays of the pinned
+ * serializer now cost one level per container, for objects and arrays alike.
  */
 const maxResultDepth = 298;
 

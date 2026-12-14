@@ -6,7 +6,7 @@
  */
 
 /**
- * Adapted from pinned 26a9e47 server/callLog.ts, which the pinned dispatcher
+ * Adapted from pinned server/callLog.ts, which the pinned dispatcher
  * applies to the raw progress log of every failed call. Each raw line nests by
  * its own leading spaces; a run of repeated lines prints once, headed by
  * `N × `.

@@ -21,7 +21,7 @@ it("rejects malformed payloads and oversized buffers before encoding", async () 
 });
 
 it("infers an empty MIME type from the name like pinned mime.getType", async () => {
-  // Expected values are what pinned playwright-core 1.62.1's bundled
+  // Expected values are what the pinned playwright-core's bundled
   // mime.getType returns for each name, or its octet-stream fallback for null.
   const cases: [string, string][] = [
     ["a.txt", "text/plain"],

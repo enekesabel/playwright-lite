@@ -16,6 +16,7 @@
  */
 
 import { test as it, expect } from './pageTest';
+import { kTargetClosedErrorMessage } from '../config/errors';
 
 it('EF-001 exposeBinding should work @smoke', async ({ page }) => {
   let bindingSource;
@@ -186,7 +187,7 @@ it('EF-013 should work with complex objects', async ({ page, server }) => {
 it('EF-014 should throw for duplicate registrations', async ({ page }) => {
   await page.exposeFunction('foo', () => {});
   const error = await page.exposeFunction('foo', () => {}).catch(e => e);
-  expect(error.message).toContain('page.exposeFunction: Function "foo" has been already registered');
+  expect(error.message).toContain('Function "foo" has been already registered');
 });
 
 it('EF-015 should work with setContent', async ({ page, server }) => {
@@ -253,4 +254,15 @@ it('EF-021 exposeBinding should work in parallel', { annotation: { type: 'issue'
     (window as any).foo();
     (window as any).bar();
   });
+});
+
+it('EF-029 should not crash when the page closes during exposeBinding', {
+  annotation: { type: 'issue', description: 'https://github.com/microsoft/playwright/issues/44506' },
+}, async ({ page }) => {
+  const exposed = page.exposeBinding('foo', () => {});
+  page.evaluate(() => window.close()).catch(() => {});
+  // The binding is either installed before the page closes, or the call fails.
+  const error = await exposed.then(() => undefined, e => e);
+  if (error)
+    expect(error.message).toContain(kTargetClosedErrorMessage);
 });

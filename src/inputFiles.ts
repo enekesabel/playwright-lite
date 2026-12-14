@@ -4,7 +4,7 @@ import { Map, Error, TypeError, Array } from "virtual:playwright-lite-globals";
 export type InputFiles = Parameters<Page["setInputFiles"]>[1];
 
 /**
- * Pinned 26a9e47 client/elementHandle.ts converts payloads before resolving the
+ * Pinned client/elementHandle.ts converts payloads before resolving the
  * input; server/fileUploadUtils.ts encodes the bytes for InjectedScript and
  * fills an empty or omitted MIME type from the name. Keep that format without
  * importing Node's Buffer or filesystem into the browser.

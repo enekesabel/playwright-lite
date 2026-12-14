@@ -46,11 +46,7 @@ describe("serialization", () => {
   });
 
   it("rejects a by-value result deeper than Chromium's protocol accepts at the measured boundary", async () => {
-    // Contract coverage: the corpus asserts depths 200 and 1000 on
-    // page.evaluate only. Playwright 1.62.1 on its bundled Chromium returns an
-    // array chain 148 deep (298 serialized levels) and rejects a `{ child }`
-    // chain 99 deep (299 levels), for evaluate and jsonValue alike (pinned
-    // crExecutionContext.ts `rewriteError`).
+    // Measured with Playwright 1.66.0 on its Chromium 160 because the protocol limits nesting after serialization.
     type Chain = [depth: number, shape: "array" | "object"];
     const page = createPage();
     const chain = ([depth, shape]: Chain) => {
@@ -67,12 +63,14 @@ describe("serialization", () => {
       ],
     ];
     for (const [apiName, run] of members) {
-      await expect(run([148, "array"]), apiName).resolves.toEqual(
-        chain([148, "array"])
-      );
-      await expect(run([99, "object"]), apiName).rejects.toThrow(
-        "Cannot serialize result: object reference chain is too long."
-      );
+      for (const shape of ["array", "object"] as const) {
+        await expect(run([296, shape]), apiName).resolves.toEqual(
+          chain([296, shape])
+        );
+        await expect(run([297, shape]), apiName).rejects.toThrow(
+          "Cannot serialize result: object reference chain is too long."
+        );
+      }
     }
   });
 

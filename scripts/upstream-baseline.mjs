@@ -708,7 +708,7 @@ function writePromotionConfig(dir, options) {
  * test title itself contains " > ", so the rerun greps from the report's
  * structured title path instead of reparsing the id.
  *
- * This reproduces what Playwright 1.62.1 matches --grep against:
+ * This reproduces what the pinned Playwright matches --grep against:
  * `_grepTitleWithTags()` (playwright/lib/common/index.js) joins the test's
  * full title path (including project and file segments, which precede ours)
  * with tags appended after. The match is unanchored, so our escaped title

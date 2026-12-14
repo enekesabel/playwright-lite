@@ -1265,7 +1265,7 @@ describe("parseReport", () => {
   });
 
   it("reads observed outcomes of tests the harness expects to fail", () => {
-    // Shape recorded from Playwright 1.62.1 for tests marked by testInfo.fail().
+    // Historical fixture recorded with Playwright 1.62.1 for tests marked by testInfo.fail().
     const execution = { entered: ["Locator.click"], failures: [] };
     const knownFailure = (title, testStatus, result) => ({
       title,

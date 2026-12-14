@@ -3,16 +3,16 @@ import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, resolve } from "node:path";
 
-const expectedArtifactBytes = 344392;
+const expectedArtifactBytes = 348499;
 const expectedArtifactSha256 =
-  "166148fdcd5219f67f5b724fac1232ef7fe60863fd4f7a99aaf9ad0181139a09";
+  "c240b93d45f030a7c1c16c2d9b5428a20938cea757ecd69fb6f737f82ba8cb6b";
 const injectedId = "virtual:playwright-lite-injected";
 const resolvedInjectedId = `\0${injectedId}`;
 const evaluationId = "virtual:playwright-lite-evaluation";
 const resolvedEvaluationId = `\0${evaluationId}`;
 const expectedUtilitySha256 =
-  "8f1cf6795e3ea5ff2e94a33b63848d2757183e248599f8259484184394e649ea";
-const expectedUtilityBytes = 13382;
+  "4552b4fed9afe6263ef02ff796d65831f8a84e76cf12d121cf75ed065e6dab6a";
+const expectedUtilityBytes = 13445;
 const expectedProtocolBytes = 7709;
 const expectedProtocolSha256 =
   "4fb41bac369fe1202927bf0afb21bc558e6cc123166626d60f21fafd82e58949";

@@ -135,6 +135,7 @@ const nativeNavigationForSetupSpecs = new Set([
   "page-add-locator-handler.spec.ts",
   "page-add-script-tag.spec.ts",
   "page-add-style-tag.spec.ts",
+  "page-aria-snapshot-ai.spec.ts",
   "page-aria-snapshot.spec.ts",
   "page-autowaiting-no-hang.spec.ts",
   "page-basic.spec.ts",

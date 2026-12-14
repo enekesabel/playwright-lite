@@ -2,8 +2,7 @@ import { Error, TypeError, Object } from "virtual:playwright-lite-globals";
 
 /**
  * Client-boundary checks from the pinned Playwright protocol semantics.
- * See packages/protocol/src/validatorPrimitives.ts and spec/frame.yml at
- * 26a9e470a7b3c7822084b09fb7f13902c5f37b51.
+ * See packages/protocol/src/validatorPrimitives.ts and spec/frame.yml.
  */
 /** Pinned validatorPrimitives.ts `ValidationError`: a parameter failed its schema. */
 export class ValidationError extends Error {}
