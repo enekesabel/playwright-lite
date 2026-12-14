@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.10.0](https://github.com/enekesabel/playwright-lite/compare/v0.9.4...v0.10.0) (2026-12-14)
+
+
+### Features
+
+* add JSON snapshots, locator scopes and dialog closure events ([#308](https://github.com/enekesabel/playwright-lite/issues/308)) ([2f6f394](https://github.com/enekesabel/playwright-lite/commit/2f6f394e56094ec7c451da5c825045de2eadb770))
+* support ARIA references and align visibility with Playwright 1.64.1 ([#305](https://github.com/enekesabel/playwright-lite/issues/305)) ([616e765](https://github.com/enekesabel/playwright-lite/commit/616e765441ae8116c5ce808d347abc27dddd93c5))
+
+
+### Bug Fixes
+
+* align evaluation and clipped clicks with Playwright 1.66.0 ([#307](https://github.com/enekesabel/playwright-lite/issues/307)) ([6a3ae8f](https://github.com/enekesabel/playwright-lite/commit/6a3ae8ff61203cc49da41befed71309c3280ddb7))
+* align highlights and assertion logs with Playwright 1.63.0 ([#304](https://github.com/enekesabel/playwright-lite/issues/304)) ([17c4ed2](https://github.com/enekesabel/playwright-lite/commit/17c4ed2c8f9b5fc890904af4ceec29a8835cd9b1))
+* follow Playwright 1.65.2 for inert elements, fills and evaluation ([#306](https://github.com/enekesabel/playwright-lite/issues/306)) ([2902b4e](https://github.com/enekesabel/playwright-lite/commit/2902b4e3eae6c00a385332412e2daade622726d3))
+
 ## [0.9.4](https://github.com/enekesabel/playwright-lite/compare/v0.9.3...v0.9.4) (2026-10-26)
 
 
