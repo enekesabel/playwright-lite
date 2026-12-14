@@ -147,7 +147,7 @@ Browsers stop animation frames and slow timers down in a background tab. Playwri
 
 ## Compatibility
 
-Targets Playwright **1.64.1**. Statuses describe API compatibility within the runtime boundaries above. API links open Playwright's current documentation.
+Targets Playwright **1.65.2**. Statuses describe API compatibility within the runtime boundaries above. API links open Playwright's current documentation.
 
 ✅ Compatible · ⚠️ Partially compatible · ❌ Not implemented · 🚫 Intentionally excluded
 
