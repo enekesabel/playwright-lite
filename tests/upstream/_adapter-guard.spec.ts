@@ -505,6 +505,23 @@ test("a call the bridge dispatches to a missing adapter member is a transport fa
   ]);
 });
 
+test("a missing locator chain member is a transport failure", async ({
+  page,
+  adapterPage,
+}) => {
+  await page.evaluate(() => {
+    const locator = (window as any).__pwLiteAdapterPage.locator("button");
+    Object.getPrototypeOf(locator).nth = undefined;
+  });
+  const message = "__pwLiteAdapterLocator.nth is not a function";
+  await expect(adapterPage.locator("button").nth(0).count()).rejects.toThrow(
+    message
+  );
+  expect((page as any).__pwLiteTransportFailures).toEqual([
+    expect.stringContaining(message),
+  ]);
+});
+
 test("a page.mouse call to a missing adapter member is reported like a missing Page member", async ({
   page,
   adapterPage,

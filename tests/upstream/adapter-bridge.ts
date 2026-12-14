@@ -208,6 +208,8 @@ const LOCATOR_CHAIN_METHODS = new Set([
   "getByTitle",
   "getByAltText",
   "filter",
+  "visible",
+  "within",
   "nth",
   "first",
   "last",
@@ -3011,14 +3013,18 @@ function initializeAdapterBridge(
     for (let i = 0; i < chain.length; i++) {
       const method = chain[i][0];
       const args = chain[i][1];
-      current =
-        method === "__pwLiteLocatorRef"
-          ? host.__pwLiteLocators.get(args[0])
-          : apply(
-              current[method],
-              current,
-              host.__pwLiteDecodeBridgeValue(args)
-            );
+      if (method === "__pwLiteLocatorRef") {
+        current = host.__pwLiteLocators.get(args[0]);
+        continue;
+      }
+      const member = current[method];
+      if (typeof member !== "function") {
+        const owner = current === host.__pwLiteAdapterPage ? "Page" : "Locator";
+        throw new TypeError(
+          `__pwLiteAdapter${owner}.${method} is not a function`
+        );
+      }
+      current = apply(member, current, host.__pwLiteDecodeBridgeValue(args));
     }
     return current;
   };
