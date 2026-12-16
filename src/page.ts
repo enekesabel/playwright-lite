@@ -768,7 +768,7 @@ export class PageImpl {
     try {
       const injected = this.injected;
       this.highlighters.add(injected);
-      setHighlight(injected, selector, {
+      setHighlight(injected, this, selector, {
         selector: this.parseSelector(selector),
         cssStyle: style,
       });
@@ -778,12 +778,16 @@ export class PageImpl {
   }
 
   async removeHighlight(selector: string): Promise<void> {
-    for (const injected of this.highlighters) setHighlight(injected, selector);
+    for (const injected of this.highlighters)
+      setHighlight(injected, this, selector);
   }
 
   async hideHighlight(): Promise<void> {
-    clearHighlights(this.injected);
-    for (const injected of this.highlighters) clearHighlights(injected);
+    this.dropHighlights();
+  }
+
+  private dropHighlights() {
+    for (const injected of this.highlighters) clearHighlights(injected, this);
     this.highlighters.clear();
   }
 
@@ -2615,6 +2619,8 @@ export class PageImpl {
         feed.release();
       this.bindings.release(this.bindingOwner);
       this.pointer.dispose();
+      // Pinned close discards the page's document and its highlights with it.
+      this.dropHighlights();
       this.emit("close", this);
     });
   }

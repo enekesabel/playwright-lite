@@ -152,7 +152,6 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 - An assertion started after `close()` fails with the closed error in its call log, where Playwright rejects with the closed error.
 - A call with an invalid argument after `close()` rejects with the closed error, where Playwright reports the invalid argument.
 - A pending `request.response()` or `response.finished()` is not interrupted by `close()`, where Playwright rejects it.
-- Highlights added with `locator.highlight()` stay in the document, where Playwright's go with the closed page.
 - The closed error has no call log, where Playwright appends the log of the interrupted call.
 
 </details>

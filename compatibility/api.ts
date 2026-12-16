@@ -565,7 +565,9 @@ export const pageLedger = {
   goto: partial(
     "Returns no `Response` (`null` only for same-document navigation, including one the page's own `navigate` listener intercepts where Playwright loads a new document; a navigation that listener cancels times out instead); relative URLs resolve against `document.baseURI`, with no `baseURL`; rejects `referer` and `signal`; [`networkidle`](#network-idle) resolves no sooner than 500 ms after the call, even when already idle."
   ),
-  hideHighlight: implemented("Clears highlights in the current document."),
+  hideHighlight: implemented(
+    "Clears this page's highlights; other pages' highlights stay."
+  ),
   hover: implemented(),
   innerHTML: implemented(),
   innerText: implemented(),
@@ -724,10 +726,10 @@ export const locatorLedger = {
   getByText: implemented(),
   getByTitle: implemented(),
   hideHighlight: implemented(
-    "Removes this locator's highlight in the current document."
+    "Removes this page's highlight of this locator; other pages' highlights stay."
   ),
   highlight: implemented(
-    "Uses the pinned InjectedScript overlay in the current document."
+    "Uses the pinned InjectedScript overlay in the current document; each page owns its highlights, and they go when it closes."
   ),
   hover: implemented(),
   innerHTML: implemented(),
