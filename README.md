@@ -125,7 +125,7 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 <summary>Details</summary>
 
 - `close` fires with the page, and `isClosed()` returns `true` from then on.
-- Every pending call of the page, its locators, handles, `keyboard`, `mouse`, `touchscreen`, `localStorage` and `sessionStorage` rejects with `Target page, context or browser has been closed`, or with the `reason` passed to `close()`. Every later async call rejects with the default message; sync members such as `url()` and `locator()` keep working, as in Playwright.
+- Every pending call of the page, its locators, handles, `keyboard`, `mouse`, `touchscreen`, `localStorage`, `sessionStorage` and `webmcp` rejects with `Target page, context or browser has been closed`, or with the `reason` passed to `close()`. Every later async call rejects with the default message; sync members such as `url()` and `locator()` keep working, as in Playwright.
 - The functions the page exposed with `exposeFunction()` or `exposeBinding()` are removed.
 - `runBeforeUnload: true` is rejected, since nothing is unloaded; `false` closes as usual.
 
@@ -303,7 +303,7 @@ Targets Playwright **1.66.0**. Statuses describe API compatibility within the [l
 | [`waitForSelector`](https://playwright.dev/docs/api/class-page#page-wait-for-selector)                          |   ⚠️   | Returned `ElementHandle` methods and options differ; see [ElementHandle and JSHandle](#elementhandle-and-jshandle).                                                                                                                                                                                                                                                                                                                              |
 | [`waitForTimeout`](https://playwright.dev/docs/api/class-page#page-wait-for-timeout)                            |   ✅   |                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | [`waitForURL`](https://playwright.dev/docs/api/class-page#page-wait-for-url)                                    |   ⚠️   | `"networkidle"` resolves no sooner than 500 ms after the call, even when the document is already idle; see [Network idle](#network-idle).                                                                                                                                                                                                                                                                                                        |
-| [`webmcp`](https://playwright.dev/docs/api/class-page#page-webmcp)                                              |   🚫   | WebMCP needs a browser enabled for tool discovery and access to its isolated execution context.                                                                                                                                                                                                                                                                                                                                                  |
+| [`webmcp`](https://playwright.dev/docs/api/class-page#page-webmcp)                                              |   ⚠️   | Rejects when the document has no WebMCP entry point, whatever the browser was launched with; see [WebMCP](#webmcp).                                                                                                                                                                                                                                                                                                                              |
 | [`workers`](https://playwright.dev/docs/api/class-page#page-workers)                                            |   🚫   | Worker realms are outside the single-document boundary.                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ### Locator
@@ -720,6 +720,22 @@ The package exports `Request` and `Response` types listing exactly the available
 
 - A `touchstart` event is always cancelable. When no listener on its path is non-passive, the browser reports `cancelable` as `false`.
 - The touch lists report an element inside a shadow root to listeners outside it, where the browser reports the shadow host.
+
+</details>
+
+### WebMCP
+
+`page.webmcp` lists and calls the tools the document registers through the experimental [WebMCP](https://webmachinelearning.github.io/webmcp/) browser API.
+
+<details>
+<summary>Differences from Playwright</summary>
+
+- `tools()` and `callTool()` reject with Playwright's not-enabled error whenever the document has no `document.modelContext` or `navigator.modelContext`, whatever the browser was launched with; Playwright instead checks a browser it launched for the `--enable-features=WebMCP` argument.
+
+**Edge cases:**
+
+- With WebMCP enabled, a document the browser gives no entry point, such as one in an insecure context, rejects with the not-enabled error, where Playwright lists no tools.
+- The not-enabled error always names Chromium's launch argument, where Playwright names Firefox's preferences in Firefox and reports WebKit as unsupported.
 
 </details>
 

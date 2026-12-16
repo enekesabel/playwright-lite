@@ -67,6 +67,7 @@ import { inputFilePayloads, type InputFiles } from "./inputFiles";
 import { keyboardLayout, type KeyboardKeyDescription } from "./keyboardLayout";
 import { BrowserMouse, Pointer } from "./mouse";
 import { BrowserTouchscreen, supportsTouch } from "./touchscreen";
+import { PageWebMCP } from "./webmcp";
 import { inputTaskFor } from "./inputTask";
 import { timersFor } from "./timers";
 import type { Disposable, Keyboard, Locator, Page } from "@playwright/test";
@@ -146,6 +147,8 @@ const DEFAULT_EXPECT_TIMEOUT = 5_000;
 const EXPECT_RETRY_BACKOFF = [20, 50, 100, 100, 500];
 const DEFAULT_ACTION_TIMEOUT = 1_000;
 const DEFAULT_NAVIGATION_TIMEOUT = 30_000;
+/** Pinned client/timeoutSettings.ts `DEFAULT_PLAYWRIGHT_TIMEOUT`. */
+const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
 const DEFAULT_QUERY_TIMEOUT = 0;
 const QUERY_RETRY_DELAY = 50;
@@ -522,6 +525,8 @@ export class PageImpl {
   readonly evaluation: Evaluation;
   readonly localStorage: PageWebStorage;
   readonly sessionStorage: PageWebStorage;
+  /** The main frame's, which is this page's: `mainFrame()` returns the page. */
+  readonly webmcp: PageWebMCP;
   private defaultTimeout: number | undefined;
   private defaultNavigationTimeout: number | undefined;
   private readonly listeners = new Map<string, ListenerEntry[]>();
@@ -591,6 +596,9 @@ export class PageImpl {
     this.evaluation = new Evaluation(this);
     this.localStorage = new PageWebStorage(this, "local");
     this.sessionStorage = new PageWebStorage(this, "session");
+    this.webmcp = new PageWebMCP(this, (timeout) =>
+      this.resolveTimeout(timeout, DEFAULT_PLAYWRIGHT_TIMEOUT)
+    );
     this.network = networkObservationFor(browserWindow);
     this.dialogs = dialogObservationFor(browserWindow);
     this.bindings = bindingsFor(browserWindow);

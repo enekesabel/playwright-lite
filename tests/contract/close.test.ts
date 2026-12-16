@@ -88,6 +88,8 @@ describe("Page.close", () => {
       ["touchscreen.tap", () => page.touchscreen.tap(1, 1)],
       ["webStorage.getItem", () => page.localStorage.getItem("a")],
       ["webStorage.setItem", () => page.sessionStorage.setItem("a", "b")],
+      ["webMCP.tools", () => page.webmcp.tools()],
+      ["webMCP.callTool", () => page.webmcp.callTool("a")],
       ["elementHandle.click", () => handle.click()],
       ["elementHandle.evaluate", () => handle.evaluate((e) => e.id)],
       ["jsHandle.jsonValue", () => jsHandle.jsonValue()],

@@ -135,6 +135,26 @@ declare module "virtual:playwright-lite-mime" {
   export const extensionToType: ReadonlyMap<string, string>;
 }
 
+declare module "virtual:playwright-lite-webmcp" {
+  /** Pinned injected/webMCP.ts `WebMCPScript`. */
+  export class WebMCPScript {
+    constructor(global: typeof globalThis);
+    tools(): Promise<
+      {
+        name: string;
+        description: string;
+        inputSchema?: unknown;
+        annotations?: {
+          readOnly?: boolean;
+          untrustedContent?: boolean;
+          consequential?: boolean;
+        };
+      }[]
+    >;
+    callTool(name: string, input: object): Promise<unknown>;
+  }
+}
+
 /**
  * The page globals the adapter keeps (build/playwrightInjectedPlugin.ts
  * `pageGlobalsModule`): each binding is the page's global as it was when the

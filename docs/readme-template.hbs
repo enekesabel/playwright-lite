@@ -140,7 +140,7 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 <summary>Details</summary>
 
 - `close` fires with the page, and `isClosed()` returns `true` from then on.
-- Every pending call of the page, its locators, handles, `keyboard`, `mouse`, `touchscreen`, `localStorage` and `sessionStorage` rejects with `Target page, context or browser has been closed`, or with the `reason` passed to `close()`. Every later async call rejects with the default message; sync members such as `url()` and `locator()` keep working, as in Playwright.
+- Every pending call of the page, its locators, handles, `keyboard`, `mouse`, `touchscreen`, `localStorage`, `sessionStorage` and `webmcp` rejects with `Target page, context or browser has been closed`, or with the `reason` passed to `close()`. Every later async call rejects with the default message; sync members such as `url()` and `locator()` keep working, as in Playwright.
 - The functions the page exposed with `exposeFunction()` or `exposeBinding()` are removed.
 - `runBeforeUnload: true` is rejected, since nothing is unloaded; `false` closes as usual.
 

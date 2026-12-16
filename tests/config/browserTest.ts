@@ -76,6 +76,15 @@ export async function capture(record: ContextRecord, result: Evidence) {
  * test and all their assertions still execute through the browser adapter.
  */
 export const browserTest = pageTest.extend<{ _libraryEvidence: void }>({
+  // The pinned browserTest's `page` comes from Playwright Test's per-test
+  // context, whose factory reads members of `browser` that the library
+  // `browser` below refuses. A library spec's `page` is therefore one context
+  // and page created through that `browser`, as the spec would create them
+  // itself, recorded with the rest of the test's library evidence.
+  page: async ({ browser }, use) => {
+    const context = await browser.newContext();
+    await use(await context.newPage());
+  },
   server: async ({ server, asset }, use) => {
     server.serveFile("/input/button.html", asset("input/button.html"));
     server.setRoute("/input/mouse-helper.js", (req, res) => {

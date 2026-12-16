@@ -491,6 +491,18 @@ export const objectSections: readonly ObjectSection[] = [
       "The touch lists report an element inside a shadow root to listeners outside it, where the browser reports the shadow host.",
     ],
   },
+  {
+    name: "WebMCP",
+    covers:
+      "`page.webmcp` lists and calls the tools the document registers through the experimental [WebMCP](https://webmachinelearning.github.io/webmcp/) browser API.",
+    differences: [
+      "`tools()` and `callTool()` reject with Playwright's not-enabled error whenever the document has no `document.modelContext` or `navigator.modelContext`, whatever the browser was launched with; Playwright instead checks a browser it launched for the `--enable-features=WebMCP` argument.",
+    ],
+    edgeCases: [
+      "With WebMCP enabled, a document the browser gives no entry point, such as one in an insecure context, rejects with the not-enabled error, where Playwright lists no tools.",
+      "The not-enabled error always names Chromium's launch argument, where Playwright names Firefox's preferences in Firefox and reports WebKit as unsupported.",
+    ],
+  },
 ];
 
 export const pageLedger = {
@@ -671,8 +683,8 @@ export const pageLedger = {
   waitForSelector: partial(elementHandleNote),
   waitForTimeout: implemented(),
   waitForURL: partial(networkIdleNote),
-  webmcp: outOfScope(
-    "WebMCP needs a browser enabled for tool discovery and access to its isolated execution context."
+  webmcp: partial(
+    "Rejects when the document has no WebMCP entry point, whatever the browser was launched with; see [WebMCP](#webmcp)."
   ),
   workers: outOfScope(
     "Worker realms are outside the single-document boundary."

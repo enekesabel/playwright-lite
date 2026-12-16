@@ -1,0 +1,152 @@
+import type { WebMCP } from "@playwright/test";
+import { WebMCPScript } from "virtual:playwright-lite-webmcp";
+import { Error, Object, Promise } from "virtual:playwright-lite-globals";
+
+import { AdapterTimeoutError } from "./errors";
+import {
+  guardLifetimeCalls,
+  isTargetClosedError,
+  type LifetimeCalls,
+} from "./lifetime";
+import type { PageImpl } from "./page";
+import { validateString } from "./protocolValidation";
+
+type WebMCPTool = Awaited<ReturnType<WebMCP["tools"]>>[number];
+type WebMCPToolDescription = Awaited<ReturnType<WebMCPScript["tools"]>>[number];
+type TimeoutOptions = { timeout?: number };
+
+/** Refused once the page has closed; see `guardLifetimeCalls`. */
+const WEBMCP_LIFETIME_CALLS: Record<LifetimeCalls<PageWebMCP, WebMCP>, true> = {
+  tools: true,
+  callTool: true,
+};
+
+/**
+ * `page.webmcp`: pinned server/webmcp.ts `WebMCP` for the main frame. The
+ * pinned `WebMCPScript` runs in the document, through the by-value
+ * evaluation `page.evaluate()` uses, where Playwright runs it in a utility
+ * world. Playwright checks the browser's launch arguments for WebMCP; a
+ * document cannot see them, so this checks for the entry point the script
+ * reads.
+ */
+export class PageWebMCP implements WebMCP {
+  static {
+    guardLifetimeCalls(
+      PageWebMCP.prototype,
+      WEBMCP_LIFETIME_CALLS,
+      "webMCP",
+      (webmcp) => webmcp.page.lifetime
+    );
+  }
+
+  constructor(
+    private readonly page: PageImpl,
+    /** The page's input timeout for an explicit `timeout`, validated. */
+    private readonly inputTimeout: (timeout: number | undefined) => number
+  ) {}
+
+  async tools(options: TimeoutOptions = {}): Promise<WebMCPTool[]> {
+    return this.run("webMCP.tools", options, () => this.listTools());
+  }
+
+  async callTool(
+    name: string,
+    input?: unknown,
+    options: TimeoutOptions = {}
+  ): Promise<unknown> {
+    // Pinned client/webmcp.ts serializes the input before the call starts,
+    // so an input it cannot serialize fails first, without the API name.
+    this.page.evaluation.unwrapHandles(input);
+    return this.run("webMCP.callTool", options, async () => {
+      name = validateString(name, "name");
+      const tools = await this.listTools();
+      if (!tools.some((tool) => tool.name === name)) {
+        const available = tools.map((tool) => tool.name);
+        throw new Error(
+          `No WebMCP tool named "${name}".` +
+            (available.length
+              ? ` Available tools: ${available.join(", ")}.`
+              : " The frame does not register any WebMCP tools.")
+        );
+      }
+      return this.page.evaluation.byValue(
+        (params: { name: string; input: object }) =>
+          new WebMCPScript(this.page.window).callTool(
+            params.name,
+            params.input
+          ),
+        true,
+        { name, input: input ?? {} }
+      );
+    });
+  }
+
+  private async listTools(): Promise<WebMCPTool[]> {
+    const document = this.page.window.document as { modelContext?: unknown };
+    const navigator = this.page.window.navigator as { modelContext?: unknown };
+    if (!(document.modelContext ?? navigator.modelContext))
+      throw new Error(
+        'WebMCP is not enabled. Launch the browser with the "--enable-features=WebMCP" argument.'
+      );
+    const tools = await this.page.evaluation.byValue(
+      () => new WebMCPScript(this.page.window).tools(),
+      true
+    );
+    return tools.map(normalizeTool);
+  }
+
+  /**
+   * Runs `work` against the input timeout, as the pinned progress races the
+   * evaluations it awaits: a tool still running when the time is up keeps
+   * running. Every error carries the API name, as the pinned client adds it.
+   */
+  private async run<T>(
+    apiName: string,
+    options: TimeoutOptions,
+    work: () => Promise<T>
+  ): Promise<T> {
+    try {
+      const timeout = this.inputTimeout(options.timeout);
+      const result = work();
+      if (timeout === 0) return await result;
+      const timers = this.page.timers;
+      return await new Promise<T>((resolve, reject) => {
+        const timer = timers.setTimeout(
+          () =>
+            reject(new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`)),
+          timeout
+        );
+        result.then(
+          (value) => {
+            timers.clearTimeout(timer);
+            resolve(value);
+          },
+          (error: unknown) => {
+            timers.clearTimeout(timer);
+            reject(error);
+          }
+        );
+      });
+    } catch (error) {
+      if (error instanceof Error && !isTargetClosedError(error))
+        error.message = `${apiName}: ${error.message}`;
+      throw error;
+    }
+  }
+}
+
+/** Pinned server/webmcp.ts `normalizeTool`: drops `false` annotations. */
+function normalizeTool(tool: WebMCPToolDescription): WebMCPTool {
+  const annotations: NonNullable<WebMCPTool["annotations"]> = {};
+  if (tool.annotations?.readOnly) annotations.readOnly = true;
+  if (tool.annotations?.untrustedContent) annotations.untrustedContent = true;
+  if (tool.annotations?.consequential) annotations.consequential = true;
+  return {
+    name: tool.name,
+    description: tool.description,
+    ...(tool.inputSchema !== undefined
+      ? { inputSchema: tool.inputSchema as WebMCPTool["inputSchema"] }
+      : {}),
+    ...(Object.keys(annotations).length ? { annotations } : {}),
+  };
+}

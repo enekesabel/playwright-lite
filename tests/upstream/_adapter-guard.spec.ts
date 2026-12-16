@@ -2475,3 +2475,41 @@ test("touchscreen.tap transports its coordinates to the adapter's touchscreen", 
   expect(await page.evaluate(() => (window as any).taps)).toEqual([[40, 60]]);
   expect((page as any).__pwLiteTransportFailures).toEqual([]);
 });
+
+test("page.webmcp transports its calls to the adapter's webmcp", async ({
+  page,
+  adapterPage,
+}) => {
+  // The native page.webmcp must never answer for the adapter.
+  for (const method of ["tools", "callTool"])
+    (page.webmcp as any)[method] = () => {
+      throw new Error(`native webmcp.${method} must not be used`);
+    };
+  await page.evaluate(() => {
+    const host = window as any;
+    host.webmcpCalls = [];
+    host.__pwLiteAdapterPage.webmcp = {
+      async tools(...args: unknown[]) {
+        host.webmcpCalls.push(["tools", args]);
+        return [{ name: "add", description: "Adds" }];
+      },
+      async callTool(...args: unknown[]) {
+        host.webmcpCalls.push(["callTool", args]);
+        return { content: [{ type: "text", text: "42" }] };
+      },
+    };
+  });
+
+  expect(await adapterPage.webmcp.tools({ timeout: 5 })).toEqual([
+    { name: "add", description: "Adds" },
+  ]);
+  expect(
+    await adapterPage.mainFrame().webmcp.callTool("add", { a: 2 }, { timeout: 5 })
+  ).toEqual({ content: [{ type: "text", text: "42" }] });
+  expect(await page.evaluate(() => (window as any).webmcpCalls)).toEqual([
+    ["tools", [{ timeout: 5 }]],
+    ["callTool", ["add", { a: 2 }, { timeout: 5 }]],
+  ]);
+  expect((page as any).__pwLiteTransportFailures).toEqual([]);
+  expect((page as any).__pwLiteNativeOperations).toEqual([]);
+});
