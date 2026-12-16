@@ -26,8 +26,8 @@ export function parseOrigins(list: string | undefined) {
     .filter(Boolean);
 }
 
-/** A chat run carries the whole conversation, page states included; this bounds it. */
-const defaultMaxBodyBytes = 256 * 1024;
+/** A chat run carries the whole conversation, each step's page snapshot included, about 13 KB a task; this bounds it. */
+const defaultMaxBodyBytes = 1024 * 1024;
 
 const allowedMethods = ["GET", "POST", "OPTIONS"];
 
