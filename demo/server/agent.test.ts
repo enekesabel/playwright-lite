@@ -71,6 +71,32 @@ test("without Jev, a typed request is told the live agent is off, and a suggeste
   );
 });
 
+test("with Jev live, a suggested prompt still runs its script and never asks Jev or spends the budget", async () => {
+  const { jev, asked } = fakeJev({ intent: "show", operation: "none" });
+  let spent = 0;
+  const live: AgentDeps = {
+    jev,
+    allowJev: async () => {
+      spent += 1;
+      return true;
+    },
+  };
+  const turn: Turn = { goal: 'Add a task "Buy milk"', steps: [] };
+  const moves = [];
+  for (;;) {
+    const move = await nextMove(turn, live);
+    moves.push(move);
+    if (move.kind === "reply") break;
+    turn.steps.push(step(move.tool, move.args, ok()));
+  }
+  assert.deepEqual(
+    moves.map((move) => (move.kind === "call" ? move.tool : move.text)),
+    ["read_page", "fill", "click", replies.done]
+  );
+  assert.equal(asked.length, 0);
+  assert.equal(spent, 0);
+});
+
 test("a visitor past their budget is told so before Jev is asked", async () => {
   const { jev, asked } = fakeJev({ intent: "do" });
   const move = await nextMove(
