@@ -26,11 +26,11 @@ Inside the repository's Devbox shell:
 
 ```sh
 cd demo && pnpm install
-JEV_STAND_IN=1 pnpm runtime   # the runtime on :4181, with the local Jev stand-in
-pnpm dev                      # the app on http://localhost:5181
+JEV_STAND_IN=1 pnpm run runtime   # the runtime on :4181, with the local Jev stand-in
+pnpm dev                          # the app on http://localhost:5181
 ```
 
-`pnpm runtime` also reads `demo/.env.local` when it exists, so an
+`pnpm run runtime` also reads `demo/.env.local` when it exists, so an
 `OPENROUTER_API_KEY` placed there makes local runs use the live Jev. Variables
 set in the environment win over the file, even when empty.
 
