@@ -79,9 +79,10 @@ const frontendTools: ReactFrontendTool<any>[] = [
   },
   {
     name: tools.selectOption,
-    description: "Choose an option in a dropdown.",
-    parameters: z.object({ ref, element, option: z.string() }),
-    handler: async (args: { ref: string; option: string }) =>
+    description:
+      "Choose an option in a dropdown: click it open, then click the option. Without an option, only open it.",
+    parameters: z.object({ ref, element, option: z.string().optional() }),
+    handler: async (args: { ref: string; option?: string }) =>
       pageTools.select_option(args),
   },
 ];

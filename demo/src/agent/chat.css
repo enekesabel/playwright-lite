@@ -1,11 +1,36 @@
-/* The chat's own parts, on the app's tokens (`src/styles.css`). */
+/*
+ * The chat on the app's shadcn tokens (`src/styles.css`). CopilotKit scopes
+ * its own shadcn tokens to `[data-copilotkit]`; these take the app's light
+ * values, so the chat matches the app.
+ */
+:root [data-copilotkit] {
+  --radius: 0.625rem;
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.21 0.034 264.665);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.034 264.665);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.034 264.665);
+  --primary: oklch(0.546 0.245 262.881);
+  --primary-foreground: oklch(0.985 0.002 247.839);
+  --secondary: oklch(0.967 0.003 264.542);
+  --secondary-foreground: oklch(0.21 0.034 264.665);
+  --muted: oklch(0.967 0.003 264.542);
+  --muted-foreground: oklch(0.551 0.027 264.364);
+  --accent: oklch(0.967 0.003 264.542);
+  --accent-foreground: oklch(0.21 0.034 264.665);
+  --border: oklch(0.928 0.006 264.531);
+  --input: oklch(0.872 0.01 258.338);
+  --ring: oklch(0.623 0.214 259.815);
+  font-family: inherit;
+}
 
 .chat-header {
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 12px 12px 12px 20px;
-  border-bottom: 1px solid var(--line);
+  border-bottom: 1px solid var(--border);
 }
 
 .chat-heading {
@@ -18,7 +43,7 @@
   font-size: 15px;
   font-weight: 600;
   line-height: 1.35;
-  color: var(--ink);
+  color: var(--foreground);
   white-space: nowrap;
 }
 
@@ -27,15 +52,16 @@
   overflow: hidden;
   font-size: 12.5px;
   line-height: 1.4;
-  color: var(--ink-muted);
+  color: var(--muted-foreground);
   white-space: nowrap;
   text-overflow: ellipsis;
 }
 
 .chat-subtitle a {
   font-weight: 500;
-  color: var(--ink);
-  text-decoration-color: var(--line-strong);
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: var(--input);
   text-underline-offset: 2px;
 }
 
@@ -60,21 +86,21 @@
   font-size: 18px;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--ink);
+  color: var(--foreground);
 }
 
 .start-text {
   margin: 0 0 28px;
   font-size: 14px;
   line-height: 1.55;
-  color: var(--ink-muted);
+  color: var(--muted-foreground);
 }
 
 .start-hint {
   margin: 0 0 8px;
   padding: 0 49px;
   font-size: 12.5px;
-  color: var(--ink-muted);
+  color: var(--muted-foreground);
 }
 
 /* Things to try */
@@ -83,12 +109,12 @@
   margin: 0 0 8px;
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--ink);
+  color: var(--foreground);
 }
 
 .try-label span {
   font-weight: 400;
-  color: var(--ink-muted);
+  color: var(--muted-foreground);
 }
 
 /* Flush with the label above it, which CopilotKit's container is not. */
@@ -104,23 +130,27 @@
   padding: 0;
 }
 
+/* Each thing to try as a shadcn outline button. */
 .start .try-item {
   justify-content: space-between;
   height: auto;
   padding: 10px 12px;
   font-size: 13.5px;
-  background: var(--surface);
-  border-color: var(--line);
-  border-radius: var(--r-sm);
+  font-weight: 500;
+  color: var(--foreground);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
   transition:
     background-color 150ms ease,
     border-color 150ms ease,
-    transform 160ms var(--ease-out);
+    transform 160ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .start .try-item::after {
   content: "→" / "";
-  color: var(--ink-muted);
+  color: var(--muted-foreground);
 }
 
 .start .try-item:active {
@@ -129,8 +159,8 @@
 
 @media (hover: hover) and (pointer: fine) {
   .start .try-item:hover {
-    background: var(--surface-hover);
-    border-color: var(--line-strong);
+    background: var(--accent);
+    border-color: var(--input);
   }
 }
 
@@ -143,38 +173,58 @@
 
 .agent-step {
   display: flex;
-  gap: 8px;
+  gap: 10px;
   margin: 6px 0;
-  padding: 8px 10px;
+  padding: 10px 12px;
   font-size: 13px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-sm);
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) - 2px);
+  box-shadow: 0 1px 2px 0 rgb(0 0 0 / 0.05);
 }
 
 .agent-step-icon {
-  width: 16px;
-  text-align: center;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  margin-top: 1px;
+  font-size: 11px;
+  font-weight: 700;
+  border-radius: 999px;
+  color: var(--muted-foreground);
+  background: var(--muted);
 }
 
 .agent-step[data-state="done"] .agent-step-icon {
-  color: #18794e;
+  color: oklch(0.527 0.154 150.069);
+  background: oklch(0.962 0.044 156.743);
 }
 
-.agent-step[data-state="failed"] .agent-step-icon,
+.agent-step[data-state="failed"] .agent-step-icon {
+  color: oklch(0.577 0.245 27.325);
+  background: oklch(0.971 0.013 17.38);
+}
+
 .agent-step-error {
-  color: #ce2c31;
+  color: oklch(0.577 0.245 27.325);
 }
 
 .agent-step-body {
   min-width: 0;
 }
 
+.agent-step-label {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
 .agent-step-code {
   display: block;
-  margin-top: 2px;
+  margin-top: 3px;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: 11.5px;
-  color: var(--ink-muted);
+  color: var(--muted-foreground);
   overflow-wrap: anywhere;
 }

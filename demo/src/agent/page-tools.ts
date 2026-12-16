@@ -1,4 +1,5 @@
 import { createPage } from "@enekesabel/playwright-lite";
+import type { Locator } from "@playwright/test";
 import {
   pageLimits,
   type PageElement,
@@ -22,6 +23,8 @@ type SnapshotNode = {
   url?: string;
   checked?: boolean | "mixed";
   selected?: boolean;
+  /** Hidden from assistive technology, as everything but an open dropdown is. */
+  ariaHidden?: boolean;
   children?: (SnapshotNode | string)[];
 };
 
@@ -42,6 +45,15 @@ const keptRoles = new Set([
   "img",
 ]);
 
+const checkable = new Set(["checkbox", "switch", "radio"]);
+
+/** The text a node shows, such as a closed dropdown's value. */
+function textOf(node: SnapshotNode | string): string {
+  if (typeof node === "string") return node.trim();
+  if (node.text) return node.text.trim();
+  return (node.children ?? []).map(textOf).filter(Boolean).join(" ");
+}
+
 function clip(text: string) {
   return text.length > 120 ? `${text.slice(0, 119)}…` : text;
 }
@@ -59,18 +71,23 @@ function toElement(
   if (heading && heading !== element.name) element.heading = heading;
   if (near && near !== heading && near !== element.name) element.near = near;
   if (node.url) element.url = node.url;
-  if (node.checked !== undefined) element.checked = node.checked === true;
+  // An unticked ARIA checkbox, such as shadcn's, has no `checked` in the snapshot.
+  if (checkable.has(node.role)) element.checked = node.checked === true;
   if (node.role === "textbox" && node.text) element.value = clip(node.text);
   if (node.role === "combobox" || node.role === "listbox") {
     const options = (node.children ?? []).filter(
       (child): child is SnapshotNode =>
         typeof child === "object" && child.role === "option"
     );
-    element.options = options
-      .slice(0, pageLimits.options)
-      .map((option) => clip(option.name ?? ""));
+    // A closed shadcn Select lists no options, only the value it shows.
+    if (options.length > 0)
+      element.options = options
+        .slice(0, pageLimits.options)
+        .map((option) => clip(option.name ?? ""));
     const selected = options.find((option) => option.selected);
+    const shown = textOf(node);
     if (selected?.name) element.selected = clip(selected.name);
+    else if (options.length === 0 && shown) element.selected = clip(shown);
   }
   return element;
 }
@@ -89,6 +106,8 @@ export async function readPage(): Promise<PageState> {
       if (node.trim()) near = clip(node.trim());
       return;
     }
+    // What an open dropdown hides is out of reach until it closes.
+    if (node.ariaHidden) return;
     if (
       node.ref &&
       node.role &&
@@ -147,22 +166,77 @@ function message(error: unknown) {
   )[0];
 }
 
+/** Cues the click at `target`, then clicks it. */
+async function clickWithCue(target: Locator) {
+  await target.scrollIntoViewIfNeeded();
+  const box = await target.boundingBox();
+  if (box) await showClickCue(box);
+  await target.click();
+}
+
+/** What a step did: the Playwright Lite calls the visitor sees in its card. */
+type Calls = string[];
+
+const quote = (text: string) => JSON.stringify(text);
+
 /**
  * Runs `action` and reads the page after it. A failure comes back as a result,
  * not a throw: CopilotKit ends the run when a tool throws, and the agent
  * would never learn why.
  */
-async function act(action: () => Promise<void>): Promise<ToolResult> {
+async function act(
+  action: () => Promise<Calls | void>
+): Promise<ToolResult & { calls?: Calls }> {
   try {
     await clearHighlight();
     const before = JSON.stringify(await readPage());
-    await action();
+    const calls = await action();
     await settle();
     const after = await readPage();
-    return { ok: true, changed: JSON.stringify(after) !== before, page: after };
+    const changed = JSON.stringify(after) !== before;
+    return calls
+      ? { ok: true, changed, page: after, calls }
+      : { ok: true, changed, page: after };
   } catch (error) {
     return { ok: false, error: message(error) };
   }
+}
+
+/** How a Playwright Lite call on `ref` reads in the step's card. */
+const onRef = (ref: string) => `page.getByRef(${quote(ref)})`;
+
+/**
+ * Chooses `option` in the dropdown `ref` names: shadcn's Select, which opens
+ * on a click on its trigger and lists its options in a listbox. Without an
+ * `option`, it only opens the dropdown, so the agent can read its options.
+ * `ref` may also name the listbox of a dropdown already open.
+ */
+async function choose(ref: string, option: string | undefined) {
+  const calls: Calls = [];
+  const { role } = await snapshotEntry(ref);
+  const list =
+    role === "listbox" ? page.getByRef(ref) : app.getByRole("listbox");
+  if (role !== "listbox") {
+    const trigger = page.getByRef(ref);
+    if ((await trigger.getAttribute("aria-expanded")) !== "true") {
+      await clickWithCue(trigger);
+      calls.push(`${onRef(ref)}.click()`);
+    }
+    await list.waitFor();
+  }
+  if (option === undefined) return calls;
+  const choice = list.getByRole("option", { name: option, exact: true });
+  try {
+    await clickWithCue(choice);
+  } catch (error) {
+    // An open dropdown blocks the rest of the page, so a failed choice closes it.
+    await page.keyboard.press("Escape");
+    throw error;
+  }
+  // Until its closing animation ends, the dropdown still hides the rest of the page.
+  await list.waitFor({ state: "hidden" });
+  calls.push(`page.getByRole("option", { name: ${quote(option)} }).click()`);
+  return calls;
 }
 
 /** The page operations the agent calls, by tool name. Each runs on Playwright Lite. */
@@ -192,13 +266,7 @@ export const pageTools = {
   },
 
   click: ({ ref }: { ref: string }) =>
-    act(async () => {
-      const target = page.getByRef(ref);
-      await target.scrollIntoViewIfNeeded();
-      const box = await target.boundingBox();
-      if (box) await showClickCue(box);
-      await target.click();
-    }),
+    act(() => clickWithCue(page.getByRef(ref))),
 
   fill: ({ ref, text }: { ref: string; text: string }) =>
     act(() => page.getByRef(ref).fill(text)),
@@ -208,10 +276,8 @@ export const pageTools = {
   uncheck: ({ ref }: { ref: string }) =>
     act(() => page.getByRef(ref).uncheck()),
 
-  select_option: ({ ref, option }: { ref: string; option: string }) =>
-    act(async () => {
-      await page.getByRef(ref).selectOption({ label: option });
-    }),
+  select_option: ({ ref, option }: { ref: string; option?: string }) =>
+    act(() => choose(ref, option)),
 };
 
 /** What a visitor does when they act on the page themselves. */

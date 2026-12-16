@@ -179,6 +179,64 @@ test("a show request offers only showing operations and ends on its highlight", 
   });
 });
 
+test("a closed dropdown is opened first, then only its option is asked", async () => {
+  const { jev, asked } = fakeJev({
+    operation: "select_option",
+    goal_met: 0,
+    goal_remaining: 1,
+    target: "e26",
+    option: "Garden",
+  });
+  // shadcn's Select lists its options only while open.
+  const closed: PageState = {
+    ...inbox,
+    elements: inbox.elements.map((element) =>
+      element.ref === "e26" ? { ...element, options: undefined } : element
+    ),
+  };
+  const turn: Turn = {
+    goal: "Choose Garden as the project",
+    steps: [step("read_page", { intent: "do" }, ok(false))],
+  };
+  turn.steps[0].result = { ok: true, changed: false, page: closed };
+  const element = 'combobox "Project"';
+  assert.deepEqual(await nextMove(turn, deps(jev)), {
+    kind: "call",
+    tool: "select_option",
+    args: { ref: "e26", element },
+  });
+
+  const open: PageState = {
+    route: "#/inbox",
+    elements: [
+      {
+        ref: "e50",
+        role: "listbox",
+        name: "",
+        options: ["Home", "Garden", "Work"],
+        selected: "Home",
+      },
+    ],
+  };
+  turn.steps.push(
+    step(
+      "select_option",
+      { ref: "e26", element },
+      { ok: true, changed: true, page: open }
+    )
+  );
+  asked.length = 0;
+  assert.deepEqual(await nextMove(turn, deps(jev)), {
+    kind: "call",
+    tool: "select_option",
+    args: { ref: "e50", element, option: "Garden" },
+  });
+  assert.deepEqual(
+    asked.map((body) => Object.keys(body.questions)),
+    [["option"]]
+  );
+});
+
 test("the turn stops after two failed actions in a row", async () => {
   const { jev, asked } = fakeJev({});
   const click = step(

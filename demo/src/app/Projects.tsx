@@ -1,5 +1,12 @@
-import { useState, type FormEvent } from "react";
+import { ArrowLeftIcon } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+import { Badge } from "../components/ui/badge.tsx";
+import { Button } from "../components/ui/button.tsx";
+import { Card } from "../components/ui/card.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { Label } from "../components/ui/label.tsx";
 import { isFreeName, projectPath, type Project, type Task } from "./model.ts";
+import { PageHeader } from "./PageHeader.tsx";
 import { TaskList } from "./TaskList.tsx";
 
 function counts(tasks: Task[], project: Project) {
@@ -17,6 +24,7 @@ export function Projects({
   tasks: Task[];
   onCreate: (name: string) => void;
 }) {
+  const nameId = useId();
   const [draft, setDraft] = useState("");
   const active = projects.filter((project) => !project.archived);
   const archived = projects.filter((project) => project.archived);
@@ -28,43 +36,57 @@ export function Projects({
     setDraft("");
   };
   return (
-    <section className="page">
-      <header className="page-header">
-        <div>
-          <h1>Projects</h1>
-          <p className="subtitle">{active.length} active</p>
-        </div>
-      </header>
-      <div className="cards">
+    <section className="space-y-4">
+      <PageHeader title="Projects" subtitle={`${active.length} active`} />
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(200px,1fr))] gap-3">
         {active.map((project) => (
-          <article key={project.id} className="card project-card">
-            <h2>
-              <a href={projectPath(project)}>{project.name}</a>
-            </h2>
-            <p className="subtitle">{counts(tasks, project)}</p>
+          <article key={project.id}>
+            {/* The whole card opens the project. */}
+            <Card className="hover:border-ring/40 has-[a:focus-visible]:ring-ring/50 relative h-full gap-1.5 px-5 py-4 transition-[border-color,box-shadow] has-[a:focus-visible]:ring-[3px]">
+              <h2 className="leading-none font-semibold">
+                <a
+                  href={projectPath(project)}
+                  className="outline-none after:absolute after:inset-0 after:rounded-[inherit]"
+                >
+                  {project.name}
+                </a>
+              </h2>
+              <p className="text-muted-foreground text-sm">
+                {counts(tasks, project)}
+              </p>
+            </Card>
           </article>
         ))}
       </div>
-      <form className="card form-row" onSubmit={submit}>
-        <label className="field grow">
-          New project
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Project name"
-          />
-        </label>
-        <button className="button primary" type="submit">
-          Create project
-        </button>
-      </form>
+      <Card className="py-0">
+        <form className="flex items-end gap-3 p-4" onSubmit={submit}>
+          <div className="grid flex-1 gap-2">
+            <Label htmlFor={nameId}>New project</Label>
+            <Input
+              id={nameId}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              placeholder="Project name"
+            />
+          </div>
+          <Button type="submit">Create project</Button>
+        </form>
+      </Card>
       {archived.length > 0 && (
         <>
-          <h2 className="section-title">Archived</h2>
-          <ul className="archived">
+          <h2 className="text-muted-foreground pt-4 text-sm font-medium">
+            Archived
+          </h2>
+          <ul className="flex flex-wrap gap-2">
             {archived.map((project) => (
               <li key={project.id}>
-                <a href={projectPath(project)}>{project.name}</a>
+                <Badge
+                  asChild
+                  variant="outline"
+                  className="bg-card text-muted-foreground rounded-full px-3 py-1 text-sm"
+                >
+                  <a href={projectPath(project)}>{project.name}</a>
+                </Badge>
               </li>
             ))}
           </ul>
@@ -90,17 +112,28 @@ export function ProjectPage({
   onRename: (name: string) => void;
   onArchive: (archived: boolean) => void;
 }) {
+  const nameId = useId();
   const [name, setName] = useState(project?.name ?? "");
   const back = (
-    <a className="back-link" href="#/projects">
-      <span aria-hidden="true">←</span> All projects
-    </a>
+    <Button
+      asChild
+      variant="ghost"
+      size="sm"
+      className="text-muted-foreground -ml-3"
+    >
+      <a href="#/projects">
+        <ArrowLeftIcon aria-hidden />
+        All projects
+      </a>
+    </Button>
   );
   if (!project)
     return (
-      <section className="page">
+      <section className="space-y-4">
         {back}
-        <h1>No such project</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">
+          No such project
+        </h1>
       </section>
     );
   const lastActive =
@@ -112,52 +145,51 @@ export function ProjectPage({
       onRename(next);
   };
   return (
-    <section className="page">
+    <section className="space-y-4">
       {back}
-      <header className="page-header">
-        <div>
-          <div className="title-row">
-            <h1>{project.name}</h1>
-            {project.archived && <span className="badge">Archived</span>}
-          </div>
-          <p className="subtitle">{counts(tasks, project)}</p>
-        </div>
-      </header>
+      <PageHeader
+        title={project.name}
+        badge={project.archived && <Badge variant="secondary">Archived</Badge>}
+        subtitle={counts(tasks, project)}
+      />
       <TaskList
         tasks={tasks.filter((task) => task.projectId === project.id)}
         empty="No tasks in this project yet."
         onToggle={onToggle}
       />
-      <div className="card">
-        <form className="form-row" onSubmit={rename}>
-          <label className="field grow">
-            Project name
-            <input
+      <Card className="gap-0 divide-y py-0">
+        <form className="flex items-end gap-3 p-4" onSubmit={rename}>
+          <div className="grid flex-1 gap-2">
+            <Label htmlFor={nameId}>Project name</Label>
+            <Input
+              id={nameId}
               value={name}
               onChange={(event) => setName(event.target.value)}
             />
-          </label>
-          <button className="button" type="submit">
+          </div>
+          <Button variant="outline" type="submit">
             Rename
-          </button>
+          </Button>
         </form>
-        <div className="card-row">
-          <p className="subtitle">
+        <div className="flex items-center justify-between gap-4 p-4">
+          <p className="text-muted-foreground text-sm">
             {project.archived
               ? "This project is out of your lists. Its tasks stay in the Inbox."
               : "Archiving takes the project out of your lists. Its tasks stay in the Inbox."}
           </p>
-          <button
-            className="button"
+          <Button
+            variant="outline"
             type="button"
             disabled={lastActive}
             title={lastActive ? "Keep at least one active project" : undefined}
+            // Takes pointer events while disabled, so its title still shows.
+            className="disabled:pointer-events-auto disabled:cursor-not-allowed"
             onClick={() => onArchive(!project.archived)}
           >
             {project.archived ? "Restore project" : "Archive project"}
-          </button>
+          </Button>
         </div>
-      </div>
+      </Card>
     </section>
   );
 }

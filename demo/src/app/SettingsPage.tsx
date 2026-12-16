@@ -1,4 +1,29 @@
+import { useId, type ReactNode } from "react";
+import { Card } from "../components/ui/card.tsx";
+import { Checkbox } from "../components/ui/checkbox.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { Label } from "../components/ui/label.tsx";
+import { Dropdown } from "./Dropdown.tsx";
 import type { Project, Settings } from "./model.ts";
+import { PageHeader } from "./PageHeader.tsx";
+
+/** One setting: its label, which names the control, and the control. */
+function Row({
+  id,
+  label,
+  children,
+}: {
+  id: string;
+  label: string;
+  children: ReactNode;
+}) {
+  return (
+    <div className="flex min-h-15 items-center justify-between gap-4 px-5 py-3">
+      <Label htmlFor={id}>{label}</Label>
+      {children}
+    </div>
+  );
+}
 
 export function SettingsPage({
   settings,
@@ -11,63 +36,61 @@ export function SettingsPage({
   defaultProjectId: number;
   onChange: (settings: Settings) => void;
 }) {
+  const ids = {
+    name: useId(),
+    email: useId(),
+    project: useId(),
+    theme: useId(),
+  };
   const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
   return (
-    <section className="page">
-      <header className="page-header">
-        <div>
-          <h1>Settings</h1>
-          <p className="subtitle">Changes apply right away.</p>
-        </div>
-      </header>
-      <div className="card">
-        <label className="card-row">
-          Display name
-          <input
+    <section className="space-y-4">
+      <PageHeader title="Settings" subtitle="Changes apply right away." />
+      <Card className="gap-0 divide-y py-0">
+        <Row id={ids.name} label="Display name">
+          <Input
+            id={ids.name}
             value={settings.displayName}
             onChange={(event) => set({ displayName: event.target.value })}
+            className="w-60"
           />
-        </label>
-        <label className="card-row">
-          Email notifications
-          <input
-            type="checkbox"
+        </Row>
+        <Row id={ids.email} label="Email notifications">
+          <Checkbox
+            id={ids.email}
             checked={settings.emailNotifications}
-            onChange={(event) =>
-              set({ emailNotifications: event.target.checked })
+            onCheckedChange={(checked) =>
+              set({ emailNotifications: checked === true })
             }
           />
-        </label>
-        <label className="card-row">
-          Default project
-          <select
-            value={defaultProjectId}
-            onChange={(event) =>
-              set({ defaultProjectId: Number(event.target.value) })
-            }
-          >
-            {projects
+        </Row>
+        <Row id={ids.project} label="Default project">
+          <Dropdown
+            id={ids.project}
+            value={String(defaultProjectId)}
+            options={projects
               .filter((project) => !project.archived)
-              .map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <label className="card-row">
-          Theme
-          <select
+              .map((project) => ({
+                value: String(project.id),
+                label: project.name,
+              }))}
+            onChange={(value) => set({ defaultProjectId: Number(value) })}
+            className="w-60"
+          />
+        </Row>
+        <Row id={ids.theme} label="Theme">
+          <Dropdown
+            id={ids.theme}
             value={settings.theme}
-            onChange={(event) =>
-              set({ theme: event.target.value as Settings["theme"] })
-            }
-          >
-            <option>Light</option>
-            <option>Dark</option>
-          </select>
-        </label>
-      </div>
+            options={["Light", "Dark"].map((theme) => ({
+              value: theme,
+              label: theme,
+            }))}
+            onChange={(value) => set({ theme: value as Settings["theme"] })}
+            className="w-60"
+          />
+        </Row>
+      </Card>
     </section>
   );
 }

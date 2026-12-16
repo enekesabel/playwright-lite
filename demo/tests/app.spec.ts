@@ -8,8 +8,15 @@ const row = (page: Page, task: string) =>
     .getByRole("listitem")
     .filter({ has: page.getByRole("checkbox", { name: task }) });
 
+/** What a dropdown shows: shadcn's Select lists its options only while open. */
 const selected = (page: Page, name: string) =>
-  app(page).getByRole("combobox", { name }).locator("option:checked");
+  app(page).getByRole("combobox", { name });
+
+/** Opens the dropdown `name` and clicks `option` in the list it opens. */
+async function choose(page: Page, name: string, option: string) {
+  await app(page).getByRole("combobox", { name }).click();
+  await app(page).getByRole("option", { name: option, exact: true }).click();
+}
 
 async function addTask(page: Page, title: string) {
   await app(page).getByRole("textbox", { name: "New task" }).fill(title);
@@ -20,18 +27,14 @@ test("a new task goes to the project chosen, which starts at the default project
   page,
 }) => {
   await page.goto("/#/settings");
-  await app(page)
-    .getByRole("combobox", { name: "Default project" })
-    .selectOption({ label: "Garden" });
+  await choose(page, "Default project", "Garden");
   await app(page).getByRole("link", { name: "Inbox" }).click();
 
   await expect(selected(page, "Project")).toHaveText("Garden");
   await addTask(page, "Plant tulips");
   await expect(row(page, "Plant tulips")).toContainText("Garden");
 
-  await app(page)
-    .getByRole("combobox", { name: "Project" })
-    .selectOption({ label: "Work" });
+  await choose(page, "Project", "Work");
   await addTask(page, "Call the bank");
   await expect(row(page, "Call the bank")).toContainText("Work");
   await expect(selected(page, "Project")).toHaveText("Garden");
@@ -83,10 +86,10 @@ test("an archived project leaves the lists until it is restored, and its tasks s
   ).toBeVisible();
 
   await app(page).getByRole("link", { name: "Inbox" }).click();
-  await expect(
-    app(page).getByRole("combobox", { name: "Project" }).getByRole("option")
-  ).toHaveText(["Garden", "Work"]);
   await expect(selected(page, "Project")).toHaveText("Garden");
+  await app(page).getByRole("combobox", { name: "Project" }).click();
+  await expect(app(page).getByRole("option")).toHaveText(["Garden", "Work"]);
+  await page.keyboard.press("Escape");
   await expect(row(page, "Book the dentist")).toContainText("Home");
 
   await app(page).getByRole("link", { name: "Projects" }).click();
@@ -98,14 +101,13 @@ test("an archived project leaves the lists until it is restored, and its tasks s
 
 test("the inbox shows all, open or done tasks", async ({ page }) => {
   await page.goto("/");
-  const show = app(page).getByRole("combobox", { name: "Show" });
   const tasks = app(page).getByRole("checkbox");
 
-  await show.selectOption("Open");
+  await choose(page, "Show", "Open");
   await expect(tasks).toHaveCount(2);
-  await show.selectOption("Done");
+  await choose(page, "Show", "Done");
   await expect(tasks).toHaveCount(1);
   await expect(tasks).toBeChecked();
-  await show.selectOption("All");
+  await choose(page, "Show", "All");
   await expect(tasks).toHaveCount(3);
 });

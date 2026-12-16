@@ -7,7 +7,9 @@ bank" to Work`), and an agent does it inside the page with
 
 - The page operations (read the page, go to a page, point at, click, fill,
   tick, choose) are CopilotKit frontend tools that run on Playwright Lite in
-  the browser: [`src/agent/page-tools.ts`](src/agent/page-tools.ts).
+  the browser: [`src/agent/page-tools.ts`](src/agent/page-tools.ts). The app
+  is built with [shadcn/ui](https://ui.shadcn.com), so choosing is two clicks,
+  one on the Select's trigger and one on the option in the list it opens.
 - The CopilotKit runtime has no chat model. For each step it asks Jev,
   TypeSafe's decision model, which operation to run and on which element, and
   answers in templated text: [`server/agent.ts`](server/agent.ts). The only

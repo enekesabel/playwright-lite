@@ -54,10 +54,13 @@ function describe(
     case "uncheck":
       return { label: `Untick ${args.element}`, code: `${target}.uncheck()` };
     case "select_option":
-      return {
-        label: `Choose ${quote(args.option)} in ${args.element}`,
-        code: `${target}.selectOption({ label: ${quote(args.option)} })`,
-      };
+      // Without an option, the step only opens the dropdown to read its options.
+      return args.option === undefined
+        ? { label: `Open ${args.element}`, code: `${target}.click()` }
+        : {
+            label: `Choose ${quote(args.option)} in ${args.element}`,
+            code: `page.getByRole("option", { name: ${quote(args.option)} }).click()`,
+          };
     default:
       return { label: name, code: "" };
   }
@@ -94,6 +97,8 @@ export function ToolCallCard({
 }: ToolCallCardProps) {
   const output = parsed(result);
   const { label, code } = describe(name, record(parameters), output.locator);
+  // The calls the step ran, when its result lists them, such as a dropdown's two clicks.
+  const calls = Array.isArray(output.calls) ? output.calls.map(String) : [code];
   const { state, error } = outcome(status, output);
   return (
     <div className="agent-step" data-state={state} data-testid="agent-step">
@@ -106,7 +111,11 @@ export function ToolCallCard({
       </span>
       <div className="agent-step-body">
         <div className="agent-step-label">{label}</div>
-        {code && <code className="agent-step-code">await {code}</code>}
+        {calls.filter(Boolean).map((call, index) => (
+          <code key={index} className="agent-step-code">
+            await {call}
+          </code>
+        ))}
         {error && <div className="agent-step-error">{error}</div>}
       </div>
     </div>

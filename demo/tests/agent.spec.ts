@@ -197,3 +197,29 @@ for (const [prompt, reply, check] of thingsToTry)
     await expect(lastReply(page)).toHaveText(reply);
     await check(page);
   });
+
+test("a do request chooses a project in the shadcn Select, opening it first", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await ask(page, "Choose Garden as the project");
+
+  await expect(lastReply(page)).toHaveText("Done.");
+  await expect(
+    page.locator("#app").getByRole("combobox", { name: "Project" })
+  ).toHaveText("Garden");
+  const steps = page.getByTestId("agent-step");
+  await expect(steps.nth(1)).toContainText('Open combobox "Project"');
+  await expect(steps.nth(2)).toContainText(
+    'await page.getByRole("option", { name: "Garden" }).click()'
+  );
+});
+
+test("a do request ticks a task's shadcn checkbox", async ({ page }) => {
+  await page.goto("/");
+  await ask(page, "Tick Water the plants");
+
+  await expect(lastReply(page)).toHaveText("Done.");
+  await expect(task(page, "Water the plants")).toBeChecked();
+  await expect(task(page, "Book the dentist")).not.toBeChecked();
+});

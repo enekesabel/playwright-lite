@@ -165,7 +165,8 @@ const operationLabels: Record<Exclude<ToolName, "read_page">, string> = {
   fill: "Type the text the visitor quoted into a text field.",
   check: "Tick a checkbox that is not ticked.",
   uncheck: "Untick a checkbox that is ticked.",
-  select_option: "Choose an option in a dropdown.",
+  select_option:
+    "Choose an option in a dropdown. A closed dropdown is opened first, so its options can be read.",
 };
 
 export function candidatesFor(
@@ -203,7 +204,7 @@ function describeCandidate(element: PageElement) {
     element.checked !== undefined &&
       (element.checked ? "ticked" : "not ticked"),
     element.value && `value "${element.value}"`,
-    element.options && `options: ${element.options.join(", ")}`,
+    element.options?.length && `options: ${element.options.join(", ")}`,
     element.selected && `selected "${element.selected}"`,
   ]
     .filter(Boolean)
@@ -218,6 +219,9 @@ function historyOf(steps: readonly Step[]) {
       operation: step.tool,
       ...(typeof step.args.element === "string"
         ? { element: step.args.element }
+        : {}),
+      ...(typeof step.args.option === "string"
+        ? { option: step.args.option }
         : {}),
       result: step.result?.ok ? "ok" : "failed",
       ...(step.result?.ok ? { changed: step.result.changed } : {}),
@@ -327,17 +331,19 @@ function pageRequest(
   };
 }
 
+/** Which of `element`'s options to choose; `dropdown` is how the dropdown reads. */
 function optionRequest(
   goal: string,
   steps: readonly Step[],
-  element: PageElement
+  element: PageElement,
+  dropdown = describeElement(element)
 ): DecisionRequest {
   return {
     state: { goal, history: historyOf(steps), element },
     questions: {
       option: {
         type: "choice",
-        instructions: `Which option of ${describeElement(element)} should be chosen?`,
+        instructions: `Which option of ${dropdown} should be chosen?`,
         criteria: Object.fromEntries(
           (element.options ?? []).map((option) => [option, option])
         ),
@@ -388,6 +394,24 @@ function stopBeforeDeciding(turn: Turn, intent: Intent): Move | undefined {
   return undefined;
 }
 
+/**
+ * The dropdown the last step opened to read its options, as the page now lists
+ * it: shadcn's Select shows its options only while open, in a listbox.
+ */
+function openedDropdown(steps: readonly Step[], page: PageState) {
+  const last = steps.at(-1);
+  if (
+    last?.tool !== tools.selectOption ||
+    last.args.option !== undefined ||
+    !last.result?.ok
+  )
+    return undefined;
+  const list = page.elements.find(
+    (element) => element.role === "listbox" && element.options?.length
+  );
+  return list && { list, element: String(last.args.element) };
+}
+
 /** Why the turn ends when Jev chose no operation, by the Goal Loop's bars. */
 function whyNone(answers: Answers, steps: readonly Step[], intent: Intent) {
   const met = scoreOf(answers, "goal_met");
@@ -425,6 +449,23 @@ async function decidedMove(
   const page = latestPage(steps);
   if (!page) return reply(stopped("The page did not answer."));
   if (!(await allowJev())) return reply(replies.limited);
+
+  // A dropdown opened to read its options: only which option is left to ask.
+  const opened = openedDropdown(steps, page);
+  if (opened) {
+    const option = choiceOf(
+      await decide(
+        jev,
+        optionRequest(goal, steps, opened.list, opened.element)
+      ),
+      "option"
+    );
+    return call(tools.selectOption, {
+      ref: opened.list.ref,
+      element: opened.element,
+      option,
+    });
+  }
 
   const offered = offeredOperations(intent, page);
   const stage1 = await decide(
@@ -488,7 +529,8 @@ async function argumentsFor(
   const args = { ref, element: describeElement(element) };
   if (operation === tools.fill) return call(operation, { ...args, text });
   if (operation === tools.selectOption) {
-    if (!element.options?.length) return reply(replies.noWay);
+    // A closed shadcn Select lists no options: open it, and choose on the next step.
+    if (!element.options?.length) return call(operation, args);
     const option = choiceOf(
       await decide(jev, optionRequest(goal, steps, element)),
       "option"

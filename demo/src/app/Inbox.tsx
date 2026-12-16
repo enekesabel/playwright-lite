@@ -1,5 +1,11 @@
-import { useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
+import { Button } from "../components/ui/button.tsx";
+import { Card } from "../components/ui/card.tsx";
+import { Input } from "../components/ui/input.tsx";
+import { Label } from "../components/ui/label.tsx";
+import { Dropdown } from "./Dropdown.tsx";
 import { filters, type Filter, type Project, type Task } from "./model.ts";
+import { PageHeader } from "./PageHeader.tsx";
 import { TaskList } from "./TaskList.tsx";
 
 export function Inbox({
@@ -19,6 +25,7 @@ export function Inbox({
   onToggle: (id: number, done: boolean) => void;
   onAdd: (title: string, projectId: number) => void;
 }) {
+  const ids = { show: useId(), title: useId(), project: useId() };
   const [title, setTitle] = useState("");
   const [projectId, setProjectId] = useState(defaultProjectId);
   const open = tasks.filter((task) => !task.done).length;
@@ -33,26 +40,24 @@ export function Inbox({
     setProjectId(defaultProjectId);
   };
   return (
-    <section className="page">
-      <header className="page-header">
-        <div>
-          <h1>Inbox</h1>
-          <p className="subtitle">
-            {open} open {open === 1 ? "task" : "tasks"}
-          </p>
-        </div>
-        <label className="inline-field">
-          Show
-          <select
+    <section className="space-y-4">
+      <PageHeader
+        title="Inbox"
+        subtitle={`${open} open ${open === 1 ? "task" : "tasks"}`}
+      >
+        <div className="flex items-center gap-2">
+          <Label htmlFor={ids.show} className="text-muted-foreground">
+            Show
+          </Label>
+          <Dropdown
+            id={ids.show}
             value={filter}
-            onChange={(event) => onFilter(event.target.value as Filter)}
-          >
-            {filters.map((name) => (
-              <option key={name}>{name}</option>
-            ))}
-          </select>
-        </label>
-      </header>
+            options={filters.map((name) => ({ value: name, label: name }))}
+            onChange={(value) => onFilter(value as Filter)}
+            className="bg-card w-28"
+          />
+        </div>
+      </PageHeader>
       <TaskList
         tasks={listed}
         projects={projects}
@@ -63,34 +68,35 @@ export function Inbox({
         }
         onToggle={onToggle}
       />
-      <form className="card form-row" onSubmit={submit}>
-        <label className="field grow">
-          New task
-          <input
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            placeholder="What needs doing?"
-          />
-        </label>
-        <label className="field">
-          Project
-          <select
-            value={projectId}
-            onChange={(event) => setProjectId(Number(event.target.value))}
-          >
-            {projects
-              .filter((project) => !project.archived)
-              .map((project) => (
-                <option key={project.id} value={project.id}>
-                  {project.name}
-                </option>
-              ))}
-          </select>
-        </label>
-        <button className="button primary" type="submit">
-          Add task
-        </button>
-      </form>
+      <Card className="py-0">
+        <form className="flex items-end gap-3 p-4" onSubmit={submit}>
+          <div className="grid flex-1 gap-2">
+            <Label htmlFor={ids.title}>New task</Label>
+            <Input
+              id={ids.title}
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              placeholder="What needs doing?"
+            />
+          </div>
+          <div className="grid gap-2">
+            <Label htmlFor={ids.project}>Project</Label>
+            <Dropdown
+              id={ids.project}
+              value={String(projectId)}
+              options={projects
+                .filter((project) => !project.archived)
+                .map((project) => ({
+                  value: String(project.id),
+                  label: project.name,
+                }))}
+              onChange={(value) => setProjectId(Number(value))}
+              className="w-36"
+            />
+          </div>
+          <Button type="submit">Add task</Button>
+        </form>
+      </Card>
     </section>
   );
 }

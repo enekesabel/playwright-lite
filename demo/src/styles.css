@@ -1,511 +1,100 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+
+/* The app's Theme setting puts `.theme-dark` on `#app`, so only the app turns dark. */
+@custom-variant dark (&:is(.theme-dark *));
+
 /*
- * One small set of tokens for the app and the chat's own parts. The names
- * avoid CopilotKit's (`--border`, `--accent`, `--radius`…), which it sets on
- * its own elements.
+ * shadcn/ui's theme tokens, on Tailwind's gray and blue. The chat takes the
+ * same values in `src/agent/chat.css`.
  */
 :root {
-  --page: #f6f7f9;
-  --surface: #ffffff;
-  --surface-hover: #f9fafb;
-  --line: #e4e7ec;
-  --line-strong: #d0d5dd;
-  --ink: #101828;
-  --ink-muted: #667085;
-  --chip: #f2f4f7;
-  --brand: #3e63dd;
-  --brand-hover: #3358d4;
-  --brand-soft: #edf2fe;
-  --brand-ink: #3a5bc7;
-  --focus: rgb(62 99 221 / 0.28);
-  --r-sm: 8px;
-  --r-lg: 12px;
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / 0.05);
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 6l4 4 4-4' fill='none' stroke='%238b919a' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-
-  font-family:
-    Inter,
-    system-ui,
-    -apple-system,
-    "Segoe UI",
-    Roboto,
-    sans-serif;
-  font-size: 14px;
-  line-height: 1.5;
-  color: var(--ink);
-  background: var(--page);
-  -webkit-font-smoothing: antialiased;
+  --radius: 0.625rem;
+  --background: oklch(0.985 0.002 247.839);
+  --foreground: oklch(0.21 0.034 264.665);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.21 0.034 264.665);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.21 0.034 264.665);
+  --primary: oklch(0.546 0.245 262.881);
+  --primary-foreground: oklch(0.985 0.002 247.839);
+  --secondary: oklch(0.967 0.003 264.542);
+  --secondary-foreground: oklch(0.21 0.034 264.665);
+  --muted: oklch(0.967 0.003 264.542);
+  --muted-foreground: oklch(0.551 0.027 264.364);
+  --accent: oklch(0.967 0.003 264.542);
+  --accent-foreground: oklch(0.21 0.034 264.665);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.928 0.006 264.531);
+  --input: oklch(0.872 0.01 258.338);
+  --ring: oklch(0.623 0.214 259.815);
 }
 
 .theme-dark {
-  --page: #111315;
-  --surface: #1a1d21;
-  --surface-hover: #202328;
-  --line: #2b2f36;
-  --line-strong: #3a3f47;
-  --ink: #eceef0;
-  --ink-muted: #9ba1a6;
-  --chip: #262a30;
-  --brand-soft: #1d2a52;
-  --brand-ink: #a5b8ff;
+  --background: oklch(0.13 0.028 261.692);
+  --foreground: oklch(0.985 0.002 247.839);
+  --card: oklch(0.21 0.034 264.665);
+  --card-foreground: oklch(0.985 0.002 247.839);
+  --popover: oklch(0.21 0.034 264.665);
+  --popover-foreground: oklch(0.985 0.002 247.839);
+  --primary: oklch(0.623 0.214 259.815);
+  --primary-foreground: oklch(0.985 0.002 247.839);
+  --secondary: oklch(0.278 0.033 256.848);
+  --secondary-foreground: oklch(0.985 0.002 247.839);
+  --muted: oklch(0.278 0.033 256.848);
+  --muted-foreground: oklch(0.707 0.022 261.325);
+  --accent: oklch(0.278 0.033 256.848);
+  --accent-foreground: oklch(0.985 0.002 247.839);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 10%);
+  --input: oklch(1 0 0 / 15%);
+  --ring: oklch(0.623 0.214 259.815);
   color-scheme: dark;
 }
 
-body {
-  margin: 0;
+@theme inline {
+  --font-sans:
+    Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+    sans-serif;
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
 }
 
-#root {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
-}
-
-/* The demo's own note, outside the app the agent reads. */
-.demo-banner {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin: 0;
-  padding: 7px 32px;
-  font-size: 12.5px;
-  color: var(--ink-muted);
-  border-bottom: 1px solid var(--line);
-}
-
-.demo-tag {
-  padding: 1px 6px;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.03em;
-  text-transform: uppercase;
-  color: var(--brand-ink);
-  background: var(--brand-soft);
-  border-radius: 4px;
-}
-
-.demo-banner a {
-  color: var(--ink);
-  font-weight: 500;
-  text-decoration-color: var(--line-strong);
-  text-underline-offset: 2px;
-}
-
-.app {
-  flex: 1;
-  color: var(--ink);
-  background: var(--page);
-}
-
-/* Top bar */
-
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 28px;
-  height: 56px;
-  padding: 0 32px;
-  background: var(--surface);
-  border-bottom: 1px solid var(--line);
-}
-
-.brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  color: white;
-  background: var(--brand);
-  border-radius: 6px;
-}
-
-nav {
-  display: flex;
-  gap: 2px;
-}
-
-.nav-link {
-  padding: 6px 10px;
-  font-weight: 500;
-  color: var(--ink-muted);
-  text-decoration: none;
-  border-radius: 6px;
-  transition:
-    background-color 150ms ease,
-    color 150ms ease;
-}
-
-.nav-link[aria-current="page"] {
-  color: var(--brand-ink);
-  background: var(--brand-soft);
-}
-
-.user {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-left: auto;
-  color: var(--ink-muted);
-}
-
-.avatar {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--brand-ink);
-  background: var(--brand-soft);
-  border-radius: 50%;
-}
-
-/* Pages */
-
-main {
-  box-sizing: border-box;
-  max-width: 784px;
-  padding: 32px;
-}
-
-.page-header {
-  display: flex;
-  align-items: flex-end;
-  justify-content: space-between;
-  gap: 16px;
-  margin-bottom: 16px;
-}
-
-h1 {
-  margin: 0;
-  font-size: 22px;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-}
-
-.title-row {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.subtitle {
-  margin: 2px 0 0;
-  color: var(--ink-muted);
-}
-
-.section-title {
-  margin: 28px 0 10px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--ink-muted);
-}
-
-.back-link {
-  display: inline-flex;
-  gap: 6px;
-  margin-bottom: 12px;
-  font-weight: 500;
-  color: var(--ink-muted);
-  text-decoration: none;
-}
-
-/* Surfaces */
-
-.card,
-.tasks,
-.empty {
-  margin: 0 0 16px;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--r-lg);
-  box-shadow: var(--shadow-sm);
-}
-
-.card-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 14px 16px;
-  font-weight: 500;
-}
-
-.card > * + .card-row {
-  border-top: 1px solid var(--line);
-}
-
-.card-row .subtitle {
-  margin: 0;
-  font-weight: 400;
-}
-
-.card-row input:not([type="checkbox"]),
-.card-row select {
-  width: 240px;
-}
-
-.empty {
-  padding: 28px 16px;
-  text-align: center;
-  color: var(--ink-muted);
-}
-
-/* Tasks */
-
-.tasks {
-  padding: 0;
-  overflow: hidden;
-  list-style: none;
-}
-
-.task {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 11px 16px;
-}
-
-.task + .task {
-  border-top: 1px solid var(--line);
-}
-
-.task label {
-  display: flex;
-  flex: 1;
-  align-items: center;
-  gap: 12px;
-  cursor: pointer;
-}
-
-.task.done label {
-  color: var(--ink-muted);
-  text-decoration: line-through;
-  text-decoration-color: var(--line-strong);
-}
-
-.badge {
-  padding: 1px 8px;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-muted);
-  background: var(--chip);
-  border-radius: 999px;
-}
-
-/* Projects */
-
-.cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-  margin-bottom: 16px;
-}
-
-.project-card {
-  position: relative;
-  margin: 0;
-  padding: 16px;
-  transition: border-color 150ms ease;
-}
-
-.project-card h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.project-card a {
-  color: inherit;
-  text-decoration: none;
-}
-
-/* The whole card opens the project. */
-.project-card a::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-
-.project-card a:focus-visible {
-  outline: none;
-}
-
-.project-card:has(a:focus-visible) {
-  box-shadow: 0 0 0 3px var(--focus);
-}
-
-.archived {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.archived a {
-  display: block;
-  padding: 4px 12px;
-  color: var(--ink-muted);
-  text-decoration: none;
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: 999px;
-}
-
-/* Forms */
-
-.form-row {
-  display: flex;
-  align-items: flex-end;
-  gap: 12px;
-  padding: 16px;
-}
-
-.field {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  font-size: 13px;
-  font-weight: 500;
-}
-
-.field.grow {
-  flex: 1;
-}
-
-.inline-field {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--ink-muted);
-}
-
-.app input:not([type="checkbox"]),
-.app select {
-  box-sizing: border-box;
-  height: 36px;
-  padding: 0 12px;
-  font: inherit;
-  font-size: 14px;
-  font-weight: 400;
-  color: var(--ink);
-  background-color: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  box-shadow: var(--shadow-sm);
-  transition:
-    border-color 150ms ease,
-    box-shadow 150ms ease;
-}
-
-.app select {
-  appearance: none;
-  min-width: 120px;
-  padding-right: 34px;
-  background-image: var(--chevron);
-  background-repeat: no-repeat;
-  background-position: right 10px center;
-  background-size: 16px;
-  cursor: pointer;
-}
-
-.app input::placeholder {
-  color: var(--ink-muted);
-}
-
-.app input:not([type="checkbox"]):focus-visible,
-.app select:focus-visible {
-  outline: none;
-  border-color: var(--brand);
-  box-shadow: 0 0 0 3px var(--focus);
-}
-
-.app input[type="checkbox"] {
-  width: 16px;
-  height: 16px;
-  margin: 0;
-  accent-color: var(--brand);
-  cursor: pointer;
-}
-
-.button {
-  height: 36px;
-  padding: 0 14px;
-  font: inherit;
-  font-weight: 500;
-  white-space: nowrap;
-  color: var(--ink);
-  background: var(--surface);
-  border: 1px solid var(--line-strong);
-  border-radius: var(--r-sm);
-  box-shadow: var(--shadow-sm);
-  cursor: pointer;
-  transition:
-    transform 160ms var(--ease-out),
-    background-color 150ms ease,
-    border-color 150ms ease;
-}
-
-.button.primary {
-  color: white;
-  background: var(--brand);
-  border-color: var(--brand);
-}
-
-.button:active:not(:disabled) {
-  transform: scale(0.97);
-}
-
-.button:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 3px var(--focus);
-}
-
-.button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .nav-link:hover {
-    color: var(--ink);
-    background: var(--surface-hover);
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
   }
 
-  .nav-link[aria-current="page"]:hover {
-    color: var(--brand-ink);
-    background: var(--brand-soft);
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
   }
+}
 
-  .back-link:hover,
-  .archived a:hover {
-    color: var(--ink);
-  }
-
-  .project-card:hover,
-  .archived a:hover {
-    border-color: var(--line-strong);
-  }
-
-  .button:hover:not(:disabled) {
-    background: var(--surface-hover);
-  }
-
-  .button.primary:hover:not(:disabled) {
-    background: var(--brand-hover);
-  }
+/*
+ * An open Select locks scrolling with react-remove-scroll-bar, which counts
+ * the margin CopilotKit's sidebar puts on <body> as a scrollbar gap and adds
+ * it again as padding, halving the page. Its margin already keeps the gap.
+ */
+html body[data-scroll-locked] {
+  padding-right: 0;
 }

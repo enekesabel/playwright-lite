@@ -171,12 +171,17 @@ function operationFor(state: Record<string, unknown>, offered: string[]) {
           overlap(goal, element.name) > 0
       ));
   const goElsewhere = can("go_to") && !done(state, "go_to") ? "go_to" : "none";
+  const verb = state.intent === "show" ? undefined : verbOperation(goal);
+  const next = verb === "fill" && done(state, "fill") ? "click" : verb;
+  // A goal done here, or one this page has the element for, stays on this page,
+  // even when its words also name another page, as "the project" names Projects.
+  if (next !== undefined && next !== "go_to") {
+    if (done(state, next)) return "none";
+    if (can(next)) return next;
+  }
   if (namesAnotherPage(goal, page) && goElsewhere === "go_to") return "go_to";
   if (state.intent === "show")
     return can("point_at") && !done(state, "point_at") ? "point_at" : "none";
-  const verb = verbOperation(goal);
-  if (verb === undefined || verb === "go_to") return "none";
-  const next = verb === "fill" && done(state, "fill") ? "click" : verb;
-  if (done(state, next)) return "none";
-  return can(next) ? next : goElsewhere;
+  if (next === undefined || next === "go_to") return "none";
+  return goElsewhere;
 }

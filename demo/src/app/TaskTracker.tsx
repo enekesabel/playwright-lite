@@ -1,4 +1,7 @@
+import { CheckIcon } from "lucide-react";
 import { useState, useSyncExternalStore } from "react";
+import { cn } from "../lib/utils.ts";
+import { DropdownContainer } from "./Dropdown.tsx";
 import { Inbox } from "./Inbox.tsx";
 import {
   initialProjects,
@@ -24,30 +27,18 @@ function useRoute() {
   return parseRoute(useSyncExternalStore(subscribeToHash, () => location.hash));
 }
 
+/** A main navigation link, styled as one of shadcn's tabs. */
 function NavLink({ page, current }: { page: Page; current: Page }) {
   return (
     <a
       href={`#/${page}`}
       aria-current={page === current ? "page" : undefined}
-      className="nav-link"
+      className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 aria-[current=page]:bg-card aria-[current=page]:text-foreground rounded-md px-3 py-1 text-sm font-medium transition-[color,box-shadow] outline-none focus-visible:ring-[3px] aria-[current=page]:shadow-sm dark:aria-[current=page]:bg-input/30"
     >
       {page[0].toUpperCase() + page.slice(1)}
     </a>
   );
 }
-
-const checkIcon = (
-  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
-    <path
-      d="M3.5 8.5l3 3 6-7"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="2"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-    />
-  </svg>
-);
 
 /** The sample app the agent drives: a small task tracker on hash-routed pages. */
 export function TaskTracker() {
@@ -56,6 +47,7 @@ export function TaskTracker() {
   const [projects, setProjects] = useState(initialProjects);
   const [settings, setSettings] = useState<Settings>(initialSettings);
   const [filter, setFilter] = useState<Filter>("All");
+  const [appElement, setAppElement] = useState<HTMLElement | null>(null);
 
   const active = projects.filter((project) => !project.archived);
   // The setting may name a project archived since; new tasks then go to the first active one.
@@ -84,13 +76,25 @@ export function TaskTracker() {
     );
 
   return (
-    <div id="app" className={`app theme-${settings.theme.toLowerCase()}`}>
-      <header className="topbar">
-        <span className="brand">
-          <span className="brand-mark">{checkIcon}</span>
+    <div
+      id="app"
+      ref={setAppElement}
+      className={cn(
+        `theme-${settings.theme.toLowerCase()}`,
+        "bg-background text-foreground flex-1"
+      )}
+    >
+      <header className="bg-card flex h-14 items-center gap-6 border-b px-8">
+        <span className="flex items-center gap-2 text-[15px] font-semibold">
+          <span className="bg-primary text-primary-foreground grid size-6 place-items-center rounded-md">
+            <CheckIcon className="size-3.5" strokeWidth={3} aria-hidden />
+          </span>
           Tasks
         </span>
-        <nav aria-label="Main">
+        <nav
+          aria-label="Main"
+          className="bg-muted flex items-center gap-0.5 rounded-lg p-[3px]"
+        >
           {pages.map((page) => (
             <NavLink
               key={page}
@@ -99,56 +103,61 @@ export function TaskTracker() {
             />
           ))}
         </nav>
-        <span className="user">
-          <span className="avatar" aria-hidden="true">
+        <span className="text-muted-foreground ml-auto flex items-center gap-2 text-sm">
+          <span
+            className="bg-primary/10 text-primary grid size-7 place-items-center rounded-full text-xs font-semibold"
+            aria-hidden="true"
+          >
             {settings.displayName.trim()[0]?.toUpperCase()}
           </span>
           {settings.displayName}
         </span>
       </header>
-      <main>
-        {route.page === "inbox" && (
-          <Inbox
-            tasks={tasks}
-            projects={projects}
-            defaultProjectId={defaultProjectId}
-            filter={filter}
-            onFilter={setFilter}
-            onToggle={toggleTask}
-            onAdd={addTask}
-          />
-        )}
-        {route.page === "projects" && (
-          <Projects
-            projects={projects}
-            tasks={tasks}
-            onCreate={(name) =>
-              setProjects((current) => [
-                ...current,
-                { id: nextId(current), name, archived: false },
-              ])
-            }
-          />
-        )}
-        {route.page === "project" && (
-          <ProjectPage
-            key={route.id}
-            project={projects.find((project) => project.id === route.id)}
-            projects={projects}
-            tasks={tasks}
-            onToggle={toggleTask}
-            onRename={(name) => updateProject(route.id, { name })}
-            onArchive={(archived) => updateProject(route.id, { archived })}
-          />
-        )}
-        {route.page === "settings" && (
-          <SettingsPage
-            settings={settings}
-            projects={projects}
-            defaultProjectId={defaultProjectId}
-            onChange={setSettings}
-          />
-        )}
+      <main className="max-w-3xl px-8 py-8">
+        <DropdownContainer value={appElement}>
+          {route.page === "inbox" && (
+            <Inbox
+              tasks={tasks}
+              projects={projects}
+              defaultProjectId={defaultProjectId}
+              filter={filter}
+              onFilter={setFilter}
+              onToggle={toggleTask}
+              onAdd={addTask}
+            />
+          )}
+          {route.page === "projects" && (
+            <Projects
+              projects={projects}
+              tasks={tasks}
+              onCreate={(name) =>
+                setProjects((current) => [
+                  ...current,
+                  { id: nextId(current), name, archived: false },
+                ])
+              }
+            />
+          )}
+          {route.page === "project" && (
+            <ProjectPage
+              key={route.id}
+              project={projects.find((project) => project.id === route.id)}
+              projects={projects}
+              tasks={tasks}
+              onToggle={toggleTask}
+              onRename={(name) => updateProject(route.id, { name })}
+              onArchive={(archived) => updateProject(route.id, { archived })}
+            />
+          )}
+          {route.page === "settings" && (
+            <SettingsPage
+              settings={settings}
+              projects={projects}
+              defaultProjectId={defaultProjectId}
+              onChange={setSettings}
+            />
+          )}
+        </DropdownContainer>
       </main>
     </div>
   );
