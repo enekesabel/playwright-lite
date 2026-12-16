@@ -645,15 +645,20 @@ describe("Locator.click", () => {
     });
 
     // Pinned injectedScript.ts keeps one hit-target interceptor, which the
-    // later click replaces, so Playwright 1.66 delivers only the last click.
+    // later click replaces, so Playwright 1.66 usually delivers only the last
+    // click; both calls still resolve.
     it("delivers only the last of clicks on two elements", async () => {
       const { page, clicks } = setup();
 
-      await Promise.allSettled([
+      const settled = await Promise.allSettled([
         page.locator("#x").click(),
         page.locator("#y").click(),
       ]);
 
+      expect(settled.map(({ status }) => status)).toEqual([
+        "fulfilled",
+        "fulfilled",
+      ]);
       expect(clicks).toEqual(["y"]);
     });
   });

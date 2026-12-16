@@ -323,11 +323,15 @@ export class Pointer {
     if (!delay && steps <= 1) input = { ...this.unexpiring(input), batch };
     await this.moveTo(point, input, steps);
     if (!delay) input = { ...this.unexpiring(input), batch };
+    // Without a delay pinned Mouse.click sends its move, down and up back to
+    // back at `point`; with one it awaits each, so down and up land where the
+    // mouse is then, which a concurrent move can change.
+    const at = delay ? undefined : point;
     for (let count = 1; count <= clickCount; count++) {
       beforePress?.();
-      await this.press(button, count, input, point);
+      await this.press(button, count, input, at);
       await this.host.wait(delay, input.deadline, input.action);
-      await this.release(button, count, input, point);
+      await this.release(button, count, input, at);
       if (count < clickCount)
         await this.host.wait(delay, input.deadline, input.action);
     }
