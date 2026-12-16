@@ -1,0 +1,11 @@
+# Upload only what the runtime function needs: never a .env file, and never the app.
+/*
+!/api
+!/server
+!/shared
+!/package.json
+!/pnpm-lock.yaml
+!/pnpm-workspace.yaml
+!/tsconfig.json
+!/vercel.json
+**/*.test.ts

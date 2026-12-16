@@ -1,9 +1,9 @@
 import "./telemetry-off.ts";
 import { createServer } from "node:http";
-import { createDemoHandler } from "./handler.ts";
+import { createDemoHandler, parseOrigins } from "./handler.ts";
 import { standInJev } from "./jev-stand-in.ts";
 import { liveJev } from "./jev.ts";
-import { memoryLimiter } from "./limiter.ts";
+import { jevStepsPerHour, memoryLimiter } from "./limiter.ts";
 import { nodeListener } from "./node-adapter.ts";
 
 /**
@@ -13,10 +13,9 @@ import { nodeListener } from "./node-adapter.ts";
  */
 const env = process.env;
 const port = Number(env.PORT ?? 4181);
-const allowedOrigins = (env.ALLOWED_ORIGINS ?? "http://localhost:5181")
-  .split(",")
-  .map((origin) => origin.trim())
-  .filter(Boolean);
+const allowedOrigins = parseOrigins(
+  env.ALLOWED_ORIGINS ?? "http://localhost:5181"
+);
 const standIn = env.JEV_STAND_IN === "1";
 const apiKey = env.OPENROUTER_API_KEY;
 const jev = standIn ? standInJev : apiKey ? liveJev(apiKey) : undefined;
@@ -24,7 +23,7 @@ const jev = standIn ? standInJev : apiKey ? liveJev(apiKey) : undefined;
 const handler = createDemoHandler({
   allowedOrigins,
   jev,
-  limiter: memoryLimiter({ limit: 120, windowMs: 60 * 60 * 1000 }),
+  limiter: memoryLimiter({ limit: jevStepsPerHour, windowMs: 60 * 60 * 1000 }),
 });
 
 createServer(nodeListener(handler)).listen(port, () => {

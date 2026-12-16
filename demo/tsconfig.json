@@ -6,6 +6,8 @@
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
     "allowImportingTsExtensions": true,
+    // Vercel compiles each file to .js, so its `./x.ts` imports must become `./x.js`.
+    "rewriteRelativeImportExtensions": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "target": "ES2024",

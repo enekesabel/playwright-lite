@@ -18,6 +18,14 @@ export type DemoHandlerOptions = {
   maxBodyBytes?: number;
 };
 
+/** The origins in a comma-separated list, such as `ALLOWED_ORIGINS`. */
+export function parseOrigins(list: string | undefined) {
+  return (list ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+}
+
 /** A chat run carries the whole conversation, page states included; this bounds it. */
 const defaultMaxBodyBytes = 256 * 1024;
 
@@ -41,7 +49,8 @@ export function createDemoHandler({
   const copilot = createCopilotRuntimeHandler({
     runtime: new CopilotRuntime({
       // One agent per request: an agent refuses a second concurrent run.
-      agents: ({ request }) => ({
+      // Typed here because Vercel's type check resolves CopilotKit's types without it.
+      agents: ({ request }: { request: Request }) => ({
         default: new BuiltInAgent({
           model: demoModel({
             jev,
