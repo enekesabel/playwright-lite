@@ -216,7 +216,7 @@ test("a do request chooses a project in the shadcn Select, opening it first", as
   const steps = page.getByTestId("agent-step");
   await expect(steps.nth(1)).toContainText('Open combobox "Project"');
   await expect(steps.nth(2)).toContainText(
-    'await page.getByRole("option", { name: "Garden" }).click()'
+    "getByRole('option', { name: 'Garden', exact: true }).click()"
   );
 });
 

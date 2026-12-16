@@ -1,11 +1,7 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import { Readable } from "node:stream";
 
-/**
- * Serves a fetch handler from Node's HTTP server, streaming the response as
- * it is produced. It sets `x-forwarded-for` from the socket, overwriting any
- * the client sent, so the rate limit keys on the real address.
- */
+/** Serves a fetch handler from Node's HTTP server, streaming the response as it is produced. */
 export function nodeListener(handler: (request: Request) => Promise<Response>) {
   return async (incoming: IncomingMessage, outgoing: ServerResponse) => {
     const headers = new Headers();
@@ -14,7 +10,6 @@ export function nodeListener(handler: (request: Request) => Promise<Response>) {
       for (const item of Array.isArray(value) ? value : [value])
         headers.append(name, item);
     }
-    headers.set("x-forwarded-for", incoming.socket.remoteAddress ?? "unknown");
     const aborted = new AbortController();
     outgoing.on("close", () => aborted.abort());
     const hasBody = incoming.method !== "GET" && incoming.method !== "HEAD";

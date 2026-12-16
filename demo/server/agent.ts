@@ -1,17 +1,4 @@
-import type {
-  LanguageModelV3Prompt,
-  LanguageModelV3ToolResultOutput,
-} from "@ai-sdk/provider";
-import {
-  describeElement,
-  isToolName,
-  parseToolResult,
-  tools,
-  type Intent,
-  type PageElement,
-  type PageState,
-  type ToolName,
-} from "../shared/protocol.ts";
+import { tools, type Intent, type ToolName } from "../shared/protocol.ts";
 import { quotedValues } from "../shared/suggested-prompts.ts";
 import {
   decide,
@@ -34,75 +21,11 @@ import {
   type Step,
   type Turn,
 } from "./moves.ts";
+import { describeElement, type PageElement, type PageState } from "./page.ts";
 import { scriptFor, scriptedMove } from "./scripts.ts";
 
 const maxSteps = 10;
 const maxGoalLength = 300;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function jsonRecord(value: unknown): Record<string, unknown> {
-  if (isRecord(value)) return value;
-  if (typeof value !== "string") return {};
-  try {
-    const parsed: unknown = JSON.parse(value);
-    return isRecord(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function outputValue(output: LanguageModelV3ToolResultOutput): unknown {
-  switch (output.type) {
-    case "text":
-    case "json":
-      return output.value;
-    case "error-text":
-      return { ok: false, error: output.value };
-    default:
-      return undefined;
-  }
-}
-
-/** Reads the turn from the conversation CopilotKit sends: the latest user message and the tool calls after it. */
-export function readTurn(prompt: LanguageModelV3Prompt): Turn {
-  const start = prompt.findLastIndex((message) => message.role === "user");
-  const visitor = prompt[start];
-  const goal =
-    visitor?.role === "user"
-      ? visitor.content
-          .map((part) => (part.type === "text" ? part.text : ""))
-          .join("")
-          .trim()
-      : "";
-  const steps: Step[] = [];
-  const byCallId = new Map<string, Step>();
-  for (const message of prompt.slice(start + 1)) {
-    if (message.role !== "assistant" && message.role !== "tool") continue;
-    for (const part of message.content) {
-      if (part.type === "tool-call" && isToolName(part.toolName)) {
-        const step: Step = {
-          tool: part.toolName,
-          args: jsonRecord(part.input),
-          result: undefined,
-        };
-        steps.push(step);
-        byCallId.set(part.toolCallId, step);
-      }
-      if (part.type === "tool-result") {
-        const step = byCallId.get(part.toolCallId);
-        if (step)
-          step.result = parseToolResult(outputValue(part.output)) ?? {
-            ok: false,
-            error: "The step gave back no page state.",
-          };
-      }
-    }
-  }
-  return { goal, steps };
-}
 
 export type AgentDeps = {
   /** Undefined when neither the live Jev nor the stand-in is configured. */
@@ -409,10 +332,16 @@ function openedDropdown(steps: readonly Step[], page: PageState) {
   const list = page.elements.find(
     (element) => element.role === "listbox" && element.options?.length
   );
-  return list && { list, element: String(last.args.element) };
+  return (
+    list && {
+      list,
+      ref: String(last.args.ref),
+      element: String(last.args.element),
+    }
+  );
 }
 
-/** Why the turn ends when Jev chose no operation, by the Goal Loop's bars. */
+/** Why the turn ends when Jev chose no operation, judged by its scores. */
 function whyNone(answers: Answers, steps: readonly Step[], intent: Intent) {
   const met = scoreOf(answers, "goal_met");
   const remaining = scoreOf(answers, "goal_remaining");
@@ -461,7 +390,7 @@ async function decidedMove(
       "option"
     );
     return call(tools.selectOption, {
-      ref: opened.list.ref,
+      ref: opened.ref,
       element: opened.element,
       option,
     });
@@ -528,6 +457,8 @@ async function argumentsFor(
   );
   const element = candidates.find((candidate) => candidate.ref === ref)!;
   const args = { ref, element: describeElement(element) };
+  if (operation === tools.pointAt)
+    return call(operation, { ...args, role: element.role, name: element.name });
   if (operation === tools.fill) return call(operation, { ...args, text });
   if (operation === tools.selectOption) {
     // A closed shadcn Select lists no options: open it, and choose on the next step.

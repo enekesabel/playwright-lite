@@ -1,11 +1,17 @@
-import type { PageState, ToolName, ToolResult } from "../shared/protocol.ts";
+import type { ToolName } from "../shared/protocol.ts";
+import type { PageState } from "./page.ts";
+
+/** What a step did, as the runtime reads it from the tool's result. */
+export type StepResult =
+  | { ok: true; changed: boolean; page: PageState }
+  | { ok: false; error: string };
 
 /** One tool call the agent made since the visitor's message, and what it gave back. */
 export type Step = {
   tool: ToolName;
   args: Record<string, unknown>;
   /** Undefined when the browser sent no result, which counts as a failure. */
-  result: ToolResult | undefined;
+  result: StepResult | undefined;
 };
 
 /** The visitor's latest message and the steps taken for it so far. */
@@ -45,7 +51,7 @@ export function stopped(error: string) {
   return `That step didn't work, so I stopped. ${error.split("\n")[0]}`;
 }
 
-/** The scores Jev's Goal Loop stops by: a goal met at 0.7 or more is done, under 0.3 it is not. */
+/** Where Jev's 0-to-1 scores count: a goal met at 0.7 or more is done, under 0.3 it is not. */
 export const DONE_BAR = 0.7;
 export const LOWER_BAR = 0.3;
 

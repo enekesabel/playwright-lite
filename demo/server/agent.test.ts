@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import type { PageState, ToolResult } from "../shared/protocol.ts";
-import { nextMove, readTurn, type AgentDeps } from "./agent.ts";
+import { nextMove, type AgentDeps } from "./agent.ts";
 import type { DecisionBody, Jev } from "./jev.ts";
-import { replies, type Step, type Turn } from "./moves.ts";
+import { replies, type Step, type StepResult, type Turn } from "./moves.ts";
+import type { PageState } from "./page.ts";
 
 const inbox: PageState = {
   route: "#/inbox",
@@ -23,13 +23,13 @@ const inbox: PageState = {
   ],
 };
 
-const ok = (changed = true): ToolResult => ({ ok: true, changed, page: inbox });
-const failed: ToolResult = { ok: false, error: "Element is not visible" };
+const ok = (changed = true): StepResult => ({ ok: true, changed, page: inbox });
+const failed: StepResult = { ok: false, error: "Element is not visible" };
 
 function step(
   tool: Step["tool"],
   args: Step["args"],
-  result: ToolResult
+  result: StepResult
 ): Step {
   return { tool, args, result };
 }
@@ -161,7 +161,12 @@ test("a show request offers only showing operations and ends on its highlight", 
   assert.deepEqual(move, {
     kind: "call",
     tool: "point_at",
-    args: { ref: "e9", element: 'heading "Inbox"' },
+    args: {
+      ref: "e9",
+      element: 'heading "Inbox"',
+      role: "heading",
+      name: "Inbox",
+    },
   });
   const operation = asked[0].questions.operation;
   assert.equal(operation.type, "choice");
@@ -229,7 +234,7 @@ test("a closed dropdown is opened first, then only its option is asked", async (
   assert.deepEqual(await nextMove(turn, deps(jev)), {
     kind: "call",
     tool: "select_option",
-    args: { ref: "e50", element, option: "Garden" },
+    args: { ref: "e26", element, option: "Garden" },
   });
   assert.deepEqual(
     asked.map((body) => Object.keys(body.questions)),
@@ -273,7 +278,7 @@ test("a step that changed nothing is not repeated", async () => {
   );
 });
 
-test("Jev choosing nothing ends the turn by the Goal Loop's bars", async () => {
+test("Jev choosing nothing ends the turn by its scores", async () => {
   const fill = step(
     "fill",
     { ref: "e23", element: 'textbox "New task"' },
@@ -291,71 +296,4 @@ test("Jev choosing nothing ends the turn by the Goal Loop's bars", async () => {
     text: replies.unverified,
   });
   assert.deepEqual(await ask(0.1, 0.9), { kind: "reply", text: replies.stuck });
-});
-
-test("the turn is read from the conversation CopilotKit sends", () => {
-  const turn = readTurn([
-    { role: "system", content: "ignored" },
-    { role: "user", content: [{ type: "text", text: "Earlier" }] },
-    {
-      role: "user",
-      content: [{ type: "text", text: ' Add a task "Buy milk" ' }],
-    },
-    {
-      role: "assistant",
-      content: [
-        {
-          type: "tool-call",
-          toolCallId: "1",
-          toolName: "read_page",
-          input: { intent: "do" },
-        },
-      ],
-    },
-    {
-      role: "tool",
-      content: [
-        {
-          type: "tool-result",
-          toolCallId: "1",
-          toolName: "read_page",
-          output: { type: "text", value: JSON.stringify(ok(false)) },
-        },
-      ],
-    },
-    {
-      role: "assistant",
-      content: [
-        {
-          type: "tool-call",
-          toolCallId: "2",
-          toolName: "fill",
-          input: '{"ref":"e23"}',
-        },
-      ],
-    },
-    {
-      role: "tool",
-      content: [
-        {
-          type: "tool-result",
-          toolCallId: "2",
-          toolName: "fill",
-          output: {
-            type: "json",
-            value: { ok: true, changed: true, page: { route: 7 } },
-          },
-        },
-      ],
-    },
-  ]);
-  assert.equal(turn.goal, 'Add a task "Buy milk"');
-  assert.deepEqual(turn.steps[0], {
-    tool: "read_page",
-    args: { intent: "do" },
-    result: ok(false),
-  });
-  assert.deepEqual(turn.steps[1].args, { ref: "e23" });
-  // A result that does not parse as a page state counts as a failure.
-  assert.equal(turn.steps[1].result?.ok, false);
 });

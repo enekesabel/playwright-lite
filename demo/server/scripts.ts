@@ -1,10 +1,4 @@
-import {
-  describeElement,
-  tools,
-  type Intent,
-  type PageElement,
-  type PageState,
-} from "../shared/protocol.ts";
+import { tools, type Intent } from "../shared/protocol.ts";
 import {
   isSuggestedMessage,
   quotedValues,
@@ -21,6 +15,7 @@ import {
   type Move,
   type Turn,
 } from "./moves.ts";
+import { describeElement, type PageElement, type PageState } from "./page.ts";
 
 /** An element a script acts on, found on the page by its role and name. */
 type Target = { role: string; name: string };
@@ -163,6 +158,8 @@ export function scriptedMove(script: Script, turn: Turn): Move {
       return call(step.tool, { ...args, text: quotedValues(turn.goal)[0] });
     if (step.tool === tools.selectOption)
       return call(step.tool, { ...args, option: step.option });
+    if (step.tool === tools.pointAt)
+      return call(step.tool, { ...args, role: target.role, name: target.name });
     return call(step.tool, args);
   }
   const pointed = actions.findLast((step) => step.tool === tools.pointAt);

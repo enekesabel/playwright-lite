@@ -1,13 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { createDemoHandler } from "./handler.ts";
-import { memoryLimiter } from "./limiter.ts";
 
 const page = "https://demo.example";
 const handler = createDemoHandler({
   allowedOrigins: [page],
   jev: undefined,
-  limiter: memoryLimiter({ limit: 10, windowMs: 1000 }),
   maxBodyBytes: 1024,
 });
 
@@ -64,7 +62,7 @@ test("a method the chat never uses is refused", async () => {
   assert.equal(response.status, 405);
 });
 
-test("a body over the limit is refused before the runtime reads it", async () => {
+test("a body over the limit is refused before the runtime gets it", async () => {
   const body = JSON.stringify({ padding: "x".repeat(2048) });
   const declared = await request("/agent/default/run", {
     method: "POST",

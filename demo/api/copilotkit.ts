@@ -1,7 +1,7 @@
 import "../server/telemetry-off.ts";
 import { createDemoHandler, parseOrigins } from "../server/handler.ts";
 import { liveJev } from "../server/jev.ts";
-import { deployedLimiter } from "../server/upstash-limiter.ts";
+import { deployedLimiter } from "../server/limiter.ts";
 
 /**
  * The runtime as a Vercel function, which `vercel.json` routes every path

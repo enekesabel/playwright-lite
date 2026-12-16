@@ -1,19 +1,19 @@
 import "./telemetry-off.ts";
 import {
-  BuiltInAgent,
   CopilotRuntime,
   createCopilotRuntimeHandler,
 } from "@copilotkit/runtime/v2";
+import { copilotKitAgent } from "./copilotkit-agent.ts";
 import type { Jev } from "./jev.ts";
 import { allow, clientKey, type RateLimiter } from "./limiter.ts";
-import { demoModel } from "./model.ts";
 
 export type DemoHandlerOptions = {
   /** The pages that may use the agent, such as `https://enekesabel.github.io`. */
   allowedOrigins: readonly string[];
   /** Undefined when the live agent is off: only suggested prompts then work. */
   jev: Jev | undefined;
-  limiter: RateLimiter;
+  /** Counts each visitor's Jev steps; without one, as locally, there is no limit. */
+  limiter?: RateLimiter;
   basePath?: string;
   maxBodyBytes?: number;
 };
@@ -51,14 +51,10 @@ export function createDemoHandler({
       // One agent per request: an agent refuses a second concurrent run.
       // Typed here because Vercel's type check resolves CopilotKit's types without it.
       agents: ({ request }: { request: Request }) => ({
-        default: new BuiltInAgent({
-          model: demoModel({
-            jev,
-            allowJev: () => allow(limiter, clientKey(request)),
-          }),
-          // Each run is one move; the browser starts the next run after a tool call.
-          maxSteps: 1,
-          maxRetries: 0,
+        default: copilotKitAgent({
+          jev,
+          allowJev: async () =>
+            !limiter || (await allow(limiter, clientKey(request))),
         }),
       }),
     }),
@@ -81,8 +77,10 @@ export function createDemoHandler({
     if (!allowedMethods.includes(request.method))
       return refusal(405, "Method not allowed.", origin);
     if (request.method !== "POST") return copilot(request);
-    const body = await readBody(request, maxBodyBytes);
-    if (!body) return refusal(413, "The request is too large.", origin);
+    // shortcut: reads the whole body before checking its size; Vercel caps bodies at 4.5 MB first.
+    const body = await request.arrayBuffer();
+    if (body.byteLength > maxBodyBytes)
+      return refusal(413, "The request is too large.", origin);
     return copilot(
       new Request(request.url, {
         method: request.method,
@@ -102,31 +100,4 @@ function refusal(status: number, error: string, origin?: string) {
     headers.set("Vary", "Origin");
   }
   return new Response(JSON.stringify({ error }), { status, headers });
-}
-
-/** The body, or undefined once it passes `limit` bytes, read no further. */
-async function readBody(request: Request, limit: number) {
-  if (Number(request.headers.get("content-length") ?? 0) > limit)
-    return undefined;
-  if (!request.body) return new Uint8Array();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  const reader = request.body.getReader();
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > limit) {
-      await reader.cancel();
-      return undefined;
-    }
-    chunks.push(value);
-  }
-  const body = new Uint8Array(size);
-  let offset = 0;
-  for (const chunk of chunks) {
-    body.set(chunk, offset);
-    offset += chunk.byteLength;
-  }
-  return body;
 }

@@ -1,4 +1,4 @@
-import type { PageState } from "../shared/protocol.ts";
+import type { PageState } from "./page.ts";
 import type { DecisionBody, Jev } from "./jev.ts";
 
 /**

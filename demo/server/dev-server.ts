@@ -3,7 +3,6 @@ import { createServer } from "node:http";
 import { createDemoHandler, parseOrigins } from "./handler.ts";
 import { standInJev } from "./jev-stand-in.ts";
 import { liveJev } from "./jev.ts";
-import { jevStepsPerHour, memoryLimiter } from "./limiter.ts";
 import { nodeListener } from "./node-adapter.ts";
 
 /**
@@ -20,11 +19,8 @@ const standIn = env.JEV_STAND_IN === "1";
 const apiKey = env.OPENROUTER_API_KEY;
 const jev = standIn ? standInJev : apiKey ? liveJev(apiKey) : undefined;
 
-const handler = createDemoHandler({
-  allowedOrigins,
-  jev,
-  limiter: memoryLimiter({ limit: jevStepsPerHour, windowMs: 60 * 60 * 1000 }),
-});
+// No rate limit locally: only the deployed runtime counts steps.
+const handler = createDemoHandler({ allowedOrigins, jev });
 
 createServer(nodeListener(handler)).listen(port, () => {
   const mode = standIn ? "local stand-in" : jev ? "live" : "off";

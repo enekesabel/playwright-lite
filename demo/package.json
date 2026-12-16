@@ -15,7 +15,6 @@
     "test:e2e": "playwright test"
   },
   "dependencies": {
-    "@ai-sdk/provider": "3.0.19",
     "@copilotkit/react-core": "1.92.1",
     "@copilotkit/runtime": "1.92.1",
     "@enekesabel/playwright-lite": "0.10.0",

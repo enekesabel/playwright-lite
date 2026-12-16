@@ -5,23 +5,36 @@ A small task tracker with a CopilotKit chat. Ask it to show you something
 bank" to Work`), and an agent does it inside the page with
 [Playwright Lite](https://github.com/enekesabel/playwright-lite).
 
-- The page operations (read the page, go to a page, point at, click, type,
-  tick, choose) are CopilotKit frontend tools that run on Playwright Lite in
-  the browser: [`src/agent/page-tools.ts`](src/agent/page-tools.ts). The app
-  is built with [shadcn/ui](https://ui.shadcn.com), so choosing is two clicks,
-  one on the Select's trigger and one on the option in the list it opens.
-- Each step plays out at a person's pace, so a visitor can follow it: the
-  pointer glides to the element and rests, a click cue plays before each
-  click, and text types a character at a time. The timings are in
+## Where Playwright Lite comes in
+
+[`src/agent/page-tools.ts`](src/agent/page-tools.ts) is the whole
+integration. It creates Playwright Lite's page for this document with one
+call, `createPage()`, and gives CopilotKit one frontend tool per operation
+(read the page, go to a page, point at, click, type, tick, choose). Each tool
+is a few Playwright Lite calls, such as `page.getByRef(ref).click()`, and
+sends back the app's AI snapshot from `ariaSnapshotJSON()`, whose refs
+`getByRef` takes. The chat shows each step with the calls it made.
+
+The rest is the demo around it:
+
+- **The agent** runs in a CopilotKit runtime and has no chat model. For each
+  step it asks Jev, TypeSafe's decision model, which operation to run and on
+  which element, and answers in templated text:
+  [`server/agent.ts`](server/agent.ts). It reads the page from the snapshot
+  the browser sent ([`server/page.ts`](server/page.ts)), and reaches
+  CopilotKit as a custom agent that sends its tool calls and replies as
+  AG-UI events ([`server/copilotkit-agent.ts`](server/copilotkit-agent.ts)).
+  The only text it types is what the visitor's message quotes.
+- **The things to try** run fixed scripts instead of asking Jev, so they cost
+  nothing and work without Jev: [`server/scripts.ts`](server/scripts.ts).
+- **The pace:** each step plays out so a visitor can follow it. The pointer
+  glides to the element and rests, a click cue plays before each click, and
+  text types a character at a time. The timings are in
   [`src/agent/pacing.ts`](src/agent/pacing.ts); reduced motion shortens the
   animations and keeps the typing.
-- The CopilotKit runtime has no chat model. For each step it asks Jev,
-  TypeSafe's decision model, which operation to run and on which element, and
-  answers in templated text: [`server/agent.ts`](server/agent.ts). The only
-  text the agent types is what the visitor's message quotes.
-- The chat's things to try run fixed scripts instead of asking Jev, so they
-  cost nothing and work without Jev:
-  [`server/scripts.ts`](server/scripts.ts).
+- **The app** is built with [shadcn/ui](https://ui.shadcn.com), so choosing
+  is two clicks, one on the Select's trigger and one on the option in the
+  list it opens.
 
 The demo installs on its own, outside the repository's pnpm workspace, and uses
 the published package. The app is a static site on GitHub Pages, which
@@ -63,11 +76,10 @@ It serves the same handler as the local server, never runs the stand-in, and
 reads `OPENROUTER_API_KEY` and `ALLOWED_ORIGINS`.
 [`.vercelignore`](.vercelignore) uploads only what the function needs.
 
-It counts each visitor's Jev steps in an Upstash store, through the variables
-the Vercel Marketplace store sets: `KV_REST_API_URL` and `KV_REST_API_TOKEN`,
-or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Without a store
-it refuses every Jev step, except under `vercel dev`, where it counts in
-memory: [`server/upstash-limiter.ts`](server/upstash-limiter.ts).
+It counts each visitor's Jev steps in the Upstash store the Vercel
+Marketplace connects, through `KV_REST_API_URL` and `KV_REST_API_TOKEN`, and
+refuses every Jev step without one:
+[`server/limiter.ts`](server/limiter.ts). The local runtime counts nothing.
 
 ## Tests
 
