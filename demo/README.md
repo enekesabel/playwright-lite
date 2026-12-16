@@ -24,8 +24,9 @@ bank" to Work`), and an agent does it inside the page with
   [`server/scripts.ts`](server/scripts.ts).
 
 The demo installs on its own, outside the repository's pnpm workspace, and uses
-the published package. The app is a static site; the runtime runs on another
-origin.
+the published package. The app is a static site on GitHub Pages, which
+[`pages.yml`](../.github/workflows/pages.yml) builds and deploys; the runtime
+runs on another origin.
 
 ## Run it locally
 
@@ -81,3 +82,6 @@ without a browser. `pnpm test:e2e` starts the app and its runtimes itself on
 ports 5181, 4181 and 4182, with the key blanked, so no spec reaches the live
 Jev. Specs that do not judge the pacing open the app with `?pace=fast`, which
 only a development build honours.
+
+The Demo job in [`ci.yml`](../.github/workflows/ci.yml) runs all three on a
+pull request that changes the demo.
