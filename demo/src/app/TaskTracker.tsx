@@ -1,27 +1,18 @@
-import { useState, useSyncExternalStore, type FormEvent } from "react";
-
-type Task = { id: number; title: string; project: string; done: boolean };
-
-type Settings = {
-  displayName: string;
-  emailNotifications: boolean;
-  defaultProject: string;
-  theme: "Light" | "Dark";
-};
-
-const routes = ["inbox", "projects", "settings"] as const;
-type Route = (typeof routes)[number];
-
-const initialTasks: Task[] = [
-  { id: 1, title: "Water the plants", project: "Garden", done: false },
-  { id: 2, title: "Book the dentist", project: "Home", done: false },
-  { id: 3, title: "Send the weekly report", project: "Work", done: true },
-];
-
-function currentRoute(): Route {
-  const name = location.hash.replace(/^#\/?/, "");
-  return routes.find((route) => route === name) ?? "inbox";
-}
+import { useState, useSyncExternalStore } from "react";
+import { Inbox } from "./Inbox.tsx";
+import {
+  initialProjects,
+  initialSettings,
+  initialTasks,
+  nextId,
+  pages,
+  parseRoute,
+  type Filter,
+  type Page,
+  type Settings,
+} from "./model.ts";
+import { ProjectPage, Projects } from "./Projects.tsx";
+import { SettingsPage } from "./SettingsPage.tsx";
 
 function subscribeToHash(onChange: () => void) {
   window.addEventListener("hashchange", onChange);
@@ -30,235 +21,131 @@ function subscribeToHash(onChange: () => void) {
 
 /** Hash routing keeps every page in one document, which is all an in-page agent can drive. */
 function useRoute() {
-  return useSyncExternalStore(subscribeToHash, currentRoute);
+  return parseRoute(useSyncExternalStore(subscribeToHash, () => location.hash));
 }
 
-function NavLink({ route, current }: { route: Route; current: Route }) {
+function NavLink({ page, current }: { page: Page; current: Page }) {
   return (
     <a
-      href={`#/${route}`}
-      aria-current={route === current ? "page" : undefined}
+      href={`#/${page}`}
+      aria-current={page === current ? "page" : undefined}
       className="nav-link"
     >
-      {route[0].toUpperCase() + route.slice(1)}
+      {page[0].toUpperCase() + page.slice(1)}
     </a>
   );
 }
 
-function Inbox({
-  tasks,
-  onToggle,
-  onAdd,
-}: {
-  tasks: Task[];
-  onToggle: (id: number, done: boolean) => void;
-  onAdd: (title: string) => void;
-}) {
-  const [draft, setDraft] = useState("");
-  const open = tasks.filter((task) => !task.done).length;
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (!draft.trim()) return;
-    onAdd(draft.trim());
-    setDraft("");
-  };
-  return (
-    <section className="page">
-      <h1>Inbox</h1>
-      <p className="muted">
-        {open} open {open === 1 ? "task" : "tasks"}
-      </p>
-      <ul className="tasks" aria-label="Tasks">
-        {tasks.map((task) => (
-          <li key={task.id} className={task.done ? "task done" : "task"}>
-            <label>
-              <input
-                type="checkbox"
-                checked={task.done}
-                onChange={(event) => onToggle(task.id, event.target.checked)}
-              />
-              {task.title}
-            </label>
-            <span className="badge">{task.project}</span>
-          </li>
-        ))}
-      </ul>
-      <form className="add-form" onSubmit={submit}>
-        <label className="field">
-          New task
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="What needs doing?"
-          />
-        </label>
-        <button type="submit">Add task</button>
-      </form>
-    </section>
-  );
-}
+const checkIcon = (
+  <svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+    <path
+      d="M3.5 8.5l3 3 6-7"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    />
+  </svg>
+);
 
-function Projects({
-  projects,
-  tasks,
-  onCreate,
-}: {
-  projects: string[];
-  tasks: Task[];
-  onCreate: (name: string) => void;
-}) {
-  const [draft, setDraft] = useState("");
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    const name = draft.trim();
-    if (!name || projects.includes(name)) return;
-    onCreate(name);
-    setDraft("");
-  };
-  return (
-    <section className="page">
-      <h1>Projects</h1>
-      <div className="cards">
-        {projects.map((project) => {
-          const own = tasks.filter((task) => task.project === project);
-          const open = own.filter((task) => !task.done).length;
-          return (
-            <article key={project} className="card">
-              <h2>{project}</h2>
-              <p className="muted">
-                {open} open · {own.length - open} done
-              </p>
-            </article>
-          );
-        })}
-      </div>
-      <form className="add-form" onSubmit={submit}>
-        <label className="field">
-          New project
-          <input
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder="Project name"
-          />
-        </label>
-        <button type="submit">Create project</button>
-      </form>
-    </section>
-  );
-}
-
-function SettingsPage({
-  settings,
-  projects,
-  onChange,
-}: {
-  settings: Settings;
-  projects: string[];
-  onChange: (settings: Settings) => void;
-}) {
-  const set = (patch: Partial<Settings>) => onChange({ ...settings, ...patch });
-  return (
-    <section className="page">
-      <h1>Settings</h1>
-      <div className="settings">
-        <label className="field">
-          Display name
-          <input
-            value={settings.displayName}
-            onChange={(event) => set({ displayName: event.target.value })}
-          />
-        </label>
-        <label className="toggle">
-          <input
-            type="checkbox"
-            checked={settings.emailNotifications}
-            onChange={(event) =>
-              set({ emailNotifications: event.target.checked })
-            }
-          />
-          Email notifications
-        </label>
-        <label className="field">
-          Default project
-          <select
-            value={settings.defaultProject}
-            onChange={(event) => set({ defaultProject: event.target.value })}
-          >
-            {projects.map((project) => (
-              <option key={project}>{project}</option>
-            ))}
-          </select>
-        </label>
-        <label className="field">
-          Theme
-          <select
-            value={settings.theme}
-            onChange={(event) =>
-              set({ theme: event.target.value as Settings["theme"] })
-            }
-          >
-            <option>Light</option>
-            <option>Dark</option>
-          </select>
-        </label>
-      </div>
-    </section>
-  );
-}
-
-/** The sample app the agent drives: a small task tracker with three hash-routed pages. */
+/** The sample app the agent drives: a small task tracker on hash-routed pages. */
 export function TaskTracker() {
   const route = useRoute();
   const [tasks, setTasks] = useState(initialTasks);
-  const [projects, setProjects] = useState(["Home", "Garden", "Work"]);
-  const [settings, setSettings] = useState<Settings>({
-    displayName: "Sam",
-    emailNotifications: false,
-    defaultProject: "Home",
-    theme: "Light",
-  });
+  const [projects, setProjects] = useState(initialProjects);
+  const [settings, setSettings] = useState<Settings>(initialSettings);
+  const [filter, setFilter] = useState<Filter>("All");
 
-  const addTask = (title: string) =>
+  const active = projects.filter((project) => !project.archived);
+  // The setting may name a project archived since; new tasks then go to the first active one.
+  const defaultProjectId = (
+    active.find((project) => project.id === settings.defaultProjectId) ??
+    active[0]
+  ).id;
+
+  const addTask = (title: string, projectId: number) =>
     setTasks((current) => [
       ...current,
-      {
-        id: Math.max(0, ...current.map((task) => task.id)) + 1,
-        title,
-        project: settings.defaultProject,
-        done: false,
-      },
+      { id: nextId(current), title, projectId, done: false },
     ]);
   const toggleTask = (id: number, done: boolean) =>
     setTasks((current) =>
       current.map((task) => (task.id === id ? { ...task, done } : task))
     );
+  const updateProject = (
+    id: number,
+    patch: { name?: string; archived?: boolean }
+  ) =>
+    setProjects((current) =>
+      current.map((project) =>
+        project.id === id ? { ...project, ...patch } : project
+      )
+    );
 
   return (
     <div id="app" className={`app theme-${settings.theme.toLowerCase()}`}>
       <header className="topbar">
-        <span className="brand">Tasks</span>
+        <span className="brand">
+          <span className="brand-mark">{checkIcon}</span>
+          Tasks
+        </span>
         <nav aria-label="Main">
-          {routes.map((name) => (
-            <NavLink key={name} route={name} current={route} />
+          {pages.map((page) => (
+            <NavLink
+              key={page}
+              page={page}
+              current={route.page === "project" ? "projects" : route.page}
+            />
           ))}
         </nav>
-        <span className="muted user">{settings.displayName}</span>
+        <span className="user">
+          <span className="avatar" aria-hidden="true">
+            {settings.displayName.trim()[0]?.toUpperCase()}
+          </span>
+          {settings.displayName}
+        </span>
       </header>
       <main>
-        {route === "inbox" && (
-          <Inbox tasks={tasks} onToggle={toggleTask} onAdd={addTask} />
+        {route.page === "inbox" && (
+          <Inbox
+            tasks={tasks}
+            projects={projects}
+            defaultProjectId={defaultProjectId}
+            filter={filter}
+            onFilter={setFilter}
+            onToggle={toggleTask}
+            onAdd={addTask}
+          />
         )}
-        {route === "projects" && (
+        {route.page === "projects" && (
           <Projects
             projects={projects}
             tasks={tasks}
-            onCreate={(name) => setProjects((current) => [...current, name])}
+            onCreate={(name) =>
+              setProjects((current) => [
+                ...current,
+                { id: nextId(current), name, archived: false },
+              ])
+            }
           />
         )}
-        {route === "settings" && (
+        {route.page === "project" && (
+          <ProjectPage
+            key={route.id}
+            project={projects.find((project) => project.id === route.id)}
+            projects={projects}
+            tasks={tasks}
+            onToggle={toggleTask}
+            onRename={(name) => updateProject(route.id, { name })}
+            onArchive={(archived) => updateProject(route.id, { archived })}
+          />
+        )}
+        {route.page === "settings" && (
           <SettingsPage
             settings={settings}
             projects={projects}
+            defaultProjectId={defaultProjectId}
             onChange={setSettings}
           />
         )}
