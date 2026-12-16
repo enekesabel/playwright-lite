@@ -149,7 +149,11 @@ export function scriptedMove(script: Script, turn: Turn): Move {
       if (!target) return reply(stopped(`The page has no ${step.link} link.`));
       const url = routeOf(target.url);
       if (url === page.route) continue;
-      return call(tools.goTo, { url, element: describeElement(target) });
+      return call(tools.goTo, {
+        url,
+        element: describeElement(target),
+        ref: target.ref,
+      });
     }
     const target = find(page, step);
     if (!target)

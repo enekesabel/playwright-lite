@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { pacing } from "../src/agent/pacing.ts";
 
 async function ask(page: Page, message: string) {
   const input = page.getByPlaceholder("Ask me to show or do something");
@@ -13,8 +14,12 @@ function lastReply(page: Page) {
 const task = (page: Page, name: string) =>
   page.locator("#app").getByRole("checkbox", { name });
 
+/** The app with its agent unpaced, for tests that do not judge the pacing. */
+const fast = "/?pace=fast";
+
 /** The app on a runtime with the live agent off. */
-const offline = "/?runtime=http://localhost:4182/api/copilotkit";
+const offlinePaced = "/?runtime=http://localhost:4182/api/copilotkit";
+const offline = `${offlinePaced}&pace=fast`;
 
 type DomNode = {
   nodeName: string;
@@ -45,7 +50,7 @@ async function highlightLabels(page: Page) {
 test("a show-me request takes the visitor there and points at it", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto(fast);
   await ask(page, "Show me where the projects are");
 
   await expect(lastReply(page)).toHaveText('Here it is: heading "Projects".');
@@ -71,7 +76,7 @@ test("a show-me request takes the visitor there and points at it", async ({
 test("a do request types the quoted text and clicks, cueing the click", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto(fast);
   // Records each click cue, which lasts only a moment.
   await page.evaluate(() => {
     const counter = window as unknown as { clickCues: number };
@@ -102,7 +107,7 @@ test("a do request types the quoted text and clicks, cueing the click", async ({
 test("a request that needs text without quotes asks for it", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto(fast);
   await ask(page, "Add a task");
 
   await expect(lastReply(page)).toHaveText(
@@ -201,7 +206,7 @@ for (const [prompt, reply, check] of thingsToTry)
 test("a do request chooses a project in the shadcn Select, opening it first", async ({
   page,
 }) => {
-  await page.goto("/");
+  await page.goto(fast);
   await ask(page, "Choose Garden as the project");
 
   await expect(lastReply(page)).toHaveText("Done.");
@@ -216,10 +221,56 @@ test("a do request chooses a project in the shadcn Select, opening it first", as
 });
 
 test("a do request ticks a task's shadcn checkbox", async ({ page }) => {
-  await page.goto("/");
+  await page.goto(fast);
   await ask(page, "Tick Water the plants");
 
   await expect(lastReply(page)).toHaveText("Done.");
   await expect(task(page, "Water the plants")).toBeChecked();
   await expect(task(page, "Book the dentist")).not.toBeChecked();
+});
+
+test("a paced run glides the pointer and types a character at a time", async ({
+  page,
+}) => {
+  const text = "Call the bank";
+  test.setTimeout(60_000);
+  await page.goto(offlinePaced);
+  // Records the field's value at each keystroke, and when.
+  await page.evaluate(() => {
+    const typed: { value: string; at: number }[] = [];
+    (window as unknown as { typed: typeof typed }).typed = typed;
+    document.addEventListener(
+      "input",
+      (event) => {
+        if (
+          event.target instanceof HTMLInputElement &&
+          document.getElementById("app")?.contains(event.target)
+        )
+          typed.push({ value: event.target.value, at: performance.now() });
+      },
+      true
+    );
+  });
+
+  await page
+    .getByRole("button", { name: `Add "${text}" to Work`, exact: true })
+    .click();
+  await expect(page.getByTestId("agent-pointer")).toHaveCSS(
+    "transition-duration",
+    `${pacing.pointerMove / 1000}s`
+  );
+  await expect(lastReply(page)).toHaveText("Done.", { timeout: 45_000 });
+
+  const typed = await page.evaluate(
+    () =>
+      (window as unknown as { typed: { value: string; at: number }[] }).typed
+  );
+  expect(typed.map(({ value }) => value)).toEqual(
+    [...text].map((_, index) => text.slice(0, index + 1))
+  );
+  // Spread out as a person types, not set at once.
+  expect(typed.at(-1)!.at - typed[0].at).toBeGreaterThanOrEqual(
+    (text.length - 1) * pacing.typeDelay * 0.8
+  );
+  await expect(task(page, text)).toBeVisible();
 });

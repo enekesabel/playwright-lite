@@ -509,6 +509,7 @@ async function argumentsFor(
     return call(tools.goTo, {
       url: routeOf(link.url),
       element: describeElement(link),
+      ref: link.ref,
     });
   }
 

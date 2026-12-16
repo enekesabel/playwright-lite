@@ -42,9 +42,15 @@ const frontendTools: ReactFrontendTool<any>[] = [
   },
   {
     name: tools.goTo,
-    description: "Go to another page of the app.",
-    parameters: z.object({ url: z.string(), element }),
-    handler: async (args: { url: string }) => pageTools.go_to(args),
+    description:
+      "Go to another page of the app, pointing at the link it follows.",
+    parameters: z.object({
+      url: z.string(),
+      element,
+      ref: ref.optional(),
+    }),
+    handler: async (args: { url: string; ref?: string }) =>
+      pageTools.go_to(args),
   },
   {
     name: tools.pointAt,
@@ -60,7 +66,7 @@ const frontendTools: ReactFrontendTool<any>[] = [
   },
   {
     name: tools.fill,
-    description: "Type text into a field.",
+    description: "Type text into a field, a character at a time.",
     parameters: z.object({ ref, element, text: z.string() }),
     handler: async (args: { ref: string; text: string }) =>
       pageTools.fill(args),

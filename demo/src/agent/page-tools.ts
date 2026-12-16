@@ -6,11 +6,23 @@ import {
   type PageState,
   type ToolResult,
 } from "../../shared/protocol.ts";
-import { clearPointer, drawPointer, showClickCue } from "./cues.ts";
+import { clearPointer, movePointer, showClickCue, sleep } from "./cues.ts";
+import { choosePacing, typingTimeout, type Pacing } from "./pacing.ts";
 import { readableLocator, type SnapshotEntry } from "./readable-locator.ts";
 
+/** Each Playwright Lite call's own limit. The pauses between calls are outside it. */
+const actionTimeout = 5_000;
+
 /** Playwright Lite's page for this document: every tool runs through it. */
-const page = createPage({ actionTimeout: 5_000, navigationTimeout: 5_000 });
+const page = createPage({ actionTimeout, navigationTimeout: 5_000 });
+
+function currentPacing() {
+  return choosePacing({
+    reducedMotion: matchMedia("(prefers-reduced-motion: reduce)").matches,
+    dev: import.meta.env.DEV,
+    search: location.search,
+  });
+}
 
 /** The app the agent works on. The chat sits outside it, so the agent never reads or acts on the chat. */
 const app = page.locator("#app");
@@ -166,15 +178,45 @@ function message(error: unknown) {
   )[0];
 }
 
-/** Cues the click at `target`, then clicks it. */
-async function clickWithCue(target: Locator) {
+type Box = { x: number; y: number; width: number; height: number };
+
+const centre = (box: Box) => ({
+  x: box.x + box.width / 2,
+  y: box.y + box.height / 2,
+});
+
+/**
+ * Brings `target` into view and glides the pointer onto it, then rests there,
+ * as a person's hand would before acting. Hovering it moves Playwright Lite's
+ * own pointer there too, which highlights a dropdown option. Resolves to
+ * where the pointer rests.
+ */
+async function approach(target: Locator, pacing: Pacing) {
   await target.scrollIntoViewIfNeeded();
   const box = await target.boundingBox();
-  if (box) await showClickCue(box);
-  await target.click();
+  if (!box) throw new Error("The element has no box to point at.");
+  await movePointer(centre(box), pacing.pointerMove);
+  await target.hover();
+  await sleep(pacing.pointerRest);
+  return centre(box);
 }
 
-/** What a step did: the Playwright Lite calls the visitor sees in its card. */
+/** The pointer goes to `target`, the click cue plays, and after a short pause `act` clicks. */
+async function clickPaced(
+  target: Locator,
+  pacing: Pacing,
+  act: () => Promise<void> = () => target.click()
+) {
+  const point = await approach(target, pacing);
+  await showClickCue(point, pacing.clickCue);
+  await sleep(pacing.afterCue);
+  await act();
+}
+
+/**
+ * What a step did: the Playwright Lite calls the visitor sees in its card,
+ * such as `page.getByRef("e40").pressSequentially("Buy milk", { delay: 70 })`.
+ */
 type Calls = string[];
 
 const quote = (text: string) => JSON.stringify(text);
@@ -182,16 +224,20 @@ const quote = (text: string) => JSON.stringify(text);
 /**
  * Runs `action` and reads the page after it. A failure comes back as a result,
  * not a throw: CopilotKit ends the run when a tool throws, and the agent
- * would never learn why.
+ * would never learn why. An action that changes the page ends with a pause,
+ * so the change registers before the next step.
  */
 async function act(
-  action: () => Promise<Calls | void>
+  action: (pacing: Pacing) => Promise<Calls | void>,
+  { pause = true } = {}
 ): Promise<ToolResult & { calls?: Calls }> {
   try {
-    await clearHighlight();
+    await page.hideHighlight();
+    const pacing = currentPacing();
     const before = JSON.stringify(await readPage());
-    const calls = await action();
+    const calls = await action(pacing);
     await settle();
+    if (pause) await sleep(pacing.betweenSteps);
     const after = await readPage();
     const changed = JSON.stringify(after) !== before;
     return calls
@@ -211,7 +257,7 @@ const onRef = (ref: string) => `page.getByRef(${quote(ref)})`;
  * `option`, it only opens the dropdown, so the agent can read its options.
  * `ref` may also name the listbox of a dropdown already open.
  */
-async function choose(ref: string, option: string | undefined) {
+async function choose(ref: string, option: string | undefined, pacing: Pacing) {
   const calls: Calls = [];
   const { role } = await snapshotEntry(ref);
   const list =
@@ -219,7 +265,7 @@ async function choose(ref: string, option: string | undefined) {
   if (role !== "listbox") {
     const trigger = page.getByRef(ref);
     if ((await trigger.getAttribute("aria-expanded")) !== "true") {
-      await clickWithCue(trigger);
+      await clickPaced(trigger, pacing);
       calls.push(`${onRef(ref)}.click()`);
     }
     await list.waitFor();
@@ -227,7 +273,7 @@ async function choose(ref: string, option: string | undefined) {
   if (option === undefined) return calls;
   const choice = list.getByRole("option", { name: option, exact: true });
   try {
-    await clickWithCue(choice);
+    await clickPaced(choice, pacing);
   } catch (error) {
     // An open dropdown blocks the rest of the page, so a failed choice closes it.
     await page.keyboard.press("Escape");
@@ -241,43 +287,82 @@ async function choose(ref: string, option: string | undefined) {
 
 /** The page operations the agent calls, by tool name. Each runs on Playwright Lite. */
 export const pageTools = {
-  read_page: () => act(async () => {}),
+  read_page: () => act(async () => {}, { pause: false }),
 
-  go_to: ({ url }: { url: string }) =>
-    act(async () => {
+  go_to: ({ url, ref }: { url: string; ref?: string }) =>
+    act(async (pacing) => {
       // Same-document only: a page load would end every script on the page, this one included.
       if (!/^#\/[\w-]*$/.test(url))
         throw new Error(`${url} is not a page of this app.`);
-      await page.goto(url);
+      // The pointer follows the link the step names; the step itself goes to its URL.
+      const go = () => page.goto(url).then(() => {});
+      if (ref) await clickPaced(page.getByRef(ref), pacing, go);
+      else await go();
     }),
 
   /** Highlights with a role locator where one fits, since the highlight's label shows the locator. */
   point_at: async ({ ref }: { ref: string }) => {
     let target = page.getByRef(ref);
-    const result = await act(async () => {
-      target = await readableLocator(page, await snapshotEntry(ref));
-      await target.scrollIntoViewIfNeeded();
-      await target.highlight();
-      const box = await target.boundingBox();
-      if (box) drawPointer(box);
-    });
+    const result = await act(
+      async (pacing) => {
+        target = await readableLocator(page, await snapshotEntry(ref));
+        await target.scrollIntoViewIfNeeded();
+        const box = await target.boundingBox();
+        // Near the start of a wide element, such as a heading, rather than its middle.
+        if (box)
+          await movePointer(
+            {
+              x: box.x + Math.min(box.width * 0.75, 140),
+              y: box.y + box.height * 0.6,
+            },
+            pacing.pointerMove,
+            true
+          );
+        await target.highlight();
+      },
+      { pause: false }
+    );
     // The step's card shows the locator that ran.
     return result.ok ? { ...result, locator: `page.${target}` } : result;
   },
 
   click: ({ ref }: { ref: string }) =>
-    act(() => clickWithCue(page.getByRef(ref))),
+    act((pacing) => clickPaced(page.getByRef(ref), pacing)),
 
+  /** Types as a person would, a character at a time, into a field it empties first. */
   fill: ({ ref, text }: { ref: string; text: string }) =>
-    act(() => page.getByRef(ref).fill(text)),
+    act(async (pacing) => {
+      const target = page.getByRef(ref);
+      const calls: Calls = [];
+      await approach(target, pacing);
+      if (await target.inputValue()) {
+        await target.clear();
+        calls.push(`${onRef(ref)}.clear()`);
+      }
+      await target.pressSequentially(text, {
+        delay: pacing.typeDelay,
+        timeout: typingTimeout(text, pacing, actionTimeout),
+      });
+      calls.push(
+        `${onRef(ref)}.pressSequentially(${quote(text)}, { delay: ${pacing.typeDelay} })`
+      );
+      return calls;
+    }),
 
-  check: ({ ref }: { ref: string }) => act(() => page.getByRef(ref).check()),
+  check: ({ ref }: { ref: string }) =>
+    act((pacing) => {
+      const target = page.getByRef(ref);
+      return clickPaced(target, pacing, () => target.check());
+    }),
 
   uncheck: ({ ref }: { ref: string }) =>
-    act(() => page.getByRef(ref).uncheck()),
+    act((pacing) => {
+      const target = page.getByRef(ref);
+      return clickPaced(target, pacing, () => target.uncheck());
+    }),
 
   select_option: ({ ref, option }: { ref: string; option?: string }) =>
-    act(() => choose(ref, option)),
+    act((pacing) => choose(ref, option, pacing)),
 };
 
 /** What a visitor does when they act on the page themselves. */

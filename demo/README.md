@@ -5,11 +5,16 @@ A small task tracker with a CopilotKit chat. Ask it to show you something
 bank" to Work`), and an agent does it inside the page with
 [Playwright Lite](https://github.com/enekesabel/playwright-lite).
 
-- The page operations (read the page, go to a page, point at, click, fill,
+- The page operations (read the page, go to a page, point at, click, type,
   tick, choose) are CopilotKit frontend tools that run on Playwright Lite in
   the browser: [`src/agent/page-tools.ts`](src/agent/page-tools.ts). The app
   is built with [shadcn/ui](https://ui.shadcn.com), so choosing is two clicks,
   one on the Select's trigger and one on the option in the list it opens.
+- Each step plays out at a person's pace, so a visitor can follow it: the
+  pointer glides to the element and rests, a click cue plays before each
+  click, and text types a character at a time. The timings are in
+  [`src/agent/pacing.ts`](src/agent/pacing.ts); reduced motion shortens the
+  animations and keeps the typing.
 - The CopilotKit runtime has no chat model. For each step it asks Jev,
   TypeSafe's decision model, which operation to run and on which element, and
   answers in templated text: [`server/agent.ts`](server/agent.ts). The only
@@ -74,4 +79,5 @@ pnpm typecheck
 `pnpm test` runs every `server/**/*.test.ts` and `src/**/*.test.ts` in Node,
 without a browser. `pnpm test:e2e` starts the app and its runtimes itself on
 ports 5181, 4181 and 4182, with the key blanked, so no spec reaches the live
-Jev.
+Jev. Specs that do not judge the pacing open the app with `?pace=fast`, which
+only a development build honours.

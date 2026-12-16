@@ -47,7 +47,7 @@ function describe(
     case "fill":
       return {
         label: `Type ${quote(args.text)} into ${args.element}`,
-        code: `${target}.fill(${quote(args.text)})`,
+        code: `${target}.pressSequentially(${quote(args.text)})`,
       };
     case "check":
       return { label: `Tick ${args.element}`, code: `${target}.check()` };

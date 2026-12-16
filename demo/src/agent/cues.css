@@ -6,12 +6,17 @@
   z-index: 1000;
 }
 
+/* Placed by `transform`, which `movePointer` sets with the glide's duration. */
 .agent-pointer {
   position: fixed;
+  top: 0;
+  left: 0;
   width: 32px;
   height: 32px;
   filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
-  animation: agent-pointer-bob 1s ease-in-out infinite alternate;
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  animation: agent-pointer-in 150ms ease-out;
 }
 
 .agent-pointer path {
@@ -19,6 +24,16 @@
   stroke: white;
   stroke-width: 2;
   stroke-linejoin: round;
+}
+
+.agent-pointer.pointing svg {
+  animation: agent-pointer-bob 1s ease-in-out infinite alternate;
+}
+
+@keyframes agent-pointer-in {
+  from {
+    opacity: 0;
+  }
 }
 
 @keyframes agent-pointer-bob {
@@ -30,6 +45,7 @@
   }
 }
 
+/* Its duration comes from the pacing settings (`src/agent/pacing.ts`). */
 .agent-click-cue {
   position: fixed;
   width: 44px;
@@ -53,7 +69,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .agent-pointer {
+  .agent-pointer,
+  .agent-pointer.pointing svg {
     animation: none;
   }
 
