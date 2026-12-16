@@ -60,7 +60,7 @@ describe("Page.off", () => {
     expect(window.fetch).toBe(native);
   });
 
-  it("leaves a wrapper the document installed after ours in place", async () => {
+  it("leaves a wrapper the document installed after ours in place, reporting once after a new subscription", async () => {
     const page = createPage();
     const listener = () => {};
     page.on("request", listener);
@@ -80,6 +80,18 @@ describe("Page.off", () => {
       Response
     );
     expect(calls).toHaveLength(1);
+
+    const seen: string[] = [];
+    const resubscribed = (request: { url(): string }) =>
+      seen.push(request.url());
+    page.on("request", resubscribed);
+    try {
+      await window.fetch(contractUrl("."));
+      expect(calls).toHaveLength(2);
+      expect(seen).toEqual([contractUrl(".")]);
+    } finally {
+      page.off("request", resubscribed);
+    }
   });
 
   it("restores window.fetch only after every page has unsubscribed", async () => {
@@ -137,7 +149,7 @@ describe("Page.off", () => {
     expect(xhrMethods()).toEqual(native);
   });
 
-  it("leaves an XMLHttpRequest method the document replaced after ours in place", async () => {
+  it("leaves an XMLHttpRequest method the document replaced after ours in place, reporting once after a new subscription", async () => {
     const native = xhrMethods();
     const page = createPage();
     const listener = () => {};
@@ -163,6 +175,18 @@ describe("Page.off", () => {
       );
       await expect(sendXhr(contractUrl(".")).ended).resolves.toBe("load");
       expect(calls).toBe(1);
+
+      const seen: string[] = [];
+      const resubscribed = (request: { url(): string }) =>
+        seen.push(request.url());
+      page.on("request", resubscribed);
+      try {
+        await expect(sendXhr(contractUrl(".")).ended).resolves.toBe("load");
+        expect(calls).toBe(2);
+        expect(seen).toEqual([contractUrl(".")]);
+      } finally {
+        page.off("request", resubscribed);
+      }
     } finally {
       XMLHttpRequest.prototype.send = native.send;
     }
@@ -208,7 +232,7 @@ describe("Page.off", () => {
     expect(window.confirm).toBe(nativeConfirm);
   });
 
-  it("leaves a dialog function the document installed after ours in place, reaching the native one", () => {
+  it("leaves a dialog function the document installed after ours in place, reaching the native one and reporting once after a new subscription", () => {
     // Stand in for the native dialogs, which would block the runner.
     const shown: string[] = [];
     window.alert = (message?: unknown) => void shown.push(`alert:${message}`);
@@ -236,6 +260,14 @@ describe("Page.off", () => {
     window.alert("hi");
     expect(window.prompt("name?")).toBe("native answer");
     expect(shown).toEqual(["alert:site hi", "prompt:site name?"]);
+
+    const seen: string[] = [];
+    page.on("dialog", (dialog) => {
+      seen.push(dialog.message());
+      void dialog.dismiss();
+    });
+    window.alert("again");
+    expect(seen).toEqual(["again"]);
   });
 
   // ── Console events ──────────────────────────────────────────────
@@ -257,7 +289,7 @@ describe("Page.off", () => {
     expect(console.log).toBe(native);
   });
 
-  it("leaves a console.log the document installed after ours in place", () => {
+  it("leaves a console.log the document installed after ours in place, reporting once after a new subscription", () => {
     // Stands in for the native method, so the call can be observed.
     const native: unknown[][] = [];
     console.log = (...args: unknown[]) => void native.push(args);
@@ -274,6 +306,22 @@ describe("Page.off", () => {
     expect(console.log).toBe(theirs);
     console.log("hi");
     expect(native).toEqual([["site:", "hi"]]);
+
+    const seen: string[] = [];
+    const resubscribed = (m: { text(): string }) => seen.push(m.text());
+    page.on("console", resubscribed);
+    try {
+      console.log("again");
+      expect(native).toEqual([
+        ["site:", "hi"],
+        ["site:", "again"],
+      ]);
+      // The new subscription replaces the document's wrapper, so it reports
+      // the call the document made, not the one its wrapper forwards.
+      expect(seen).toEqual(["again"]);
+    } finally {
+      page.off("console", resubscribed);
+    }
   });
 
   it("restores console.log only after every page has unsubscribed", () => {

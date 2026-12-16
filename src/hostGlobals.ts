@@ -42,9 +42,9 @@ export interface HostMember<T extends HostFunction = HostFunction> {
  * The proxy traps only `apply`, so `name`, `length` and
  * `Function.prototype.toString` keep answering for the original function, and
  * `this` and the arguments reach it untouched: a call with a receiver the
- * platform object rejects still throws the same `TypeError`. While nothing
- * is installed, every proxy this object made forwards calls to its original
- * untouched, so a Site's wrapper that closed over one keeps working
+ * platform object rejects still throws the same `TypeError`. Every proxy
+ * this object made other than the current install's forwards calls to its
+ * original untouched, so a Site's wrapper that closed over one keeps working
  * unobserved.
  */
 class WrappedHostFunction {
@@ -56,9 +56,12 @@ class WrappedHostFunction {
   install() {
     const { holder, name } = this.member;
     const original = holder[name] as HostFunction;
-    const proxy = new Proxy(original, {
+    // Each proxy intercepts only while it is the current install's, so one a
+    // Site's wrapper closed over before a reinstall forwards instead of
+    // reporting the call a second time.
+    const proxy: HostFunction = new Proxy(original, {
       apply: (target, thisArg, args) =>
-        this.proxy !== undefined
+        this.proxy === proxy
           ? this.member.intercept(target, thisArg, args)
           : Reflect.apply(target, thisArg, args),
     });
