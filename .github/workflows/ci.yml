@@ -107,7 +107,7 @@ jobs:
           fi
           # --no-renames lists a move out of src/ as the deletion it also is.
           changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          skippable='^(docs/|LICENSES/|tests/contract/|\.claude/|src/.*\.test\.ts$|(README|AGENTS|CHANGELOG)\.md$|commitlint\.config\.js$|release-please-config\.json$|\.release-please-manifest\.json$)'
+          skippable='^(docs/|demo/|LICENSES/|tests/contract/|\.claude/|src/.*\.test\.ts$|(README|AGENTS|CHANGELOG)\.md$|commitlint\.config\.js$|release-please-config\.json$|\.release-please-manifest\.json$)'
           remaining=$(grep -Ev "$skippable" <<< "$changed" || true)
           if [[ -n "$changed" && -z "$remaining" ]]; then
             echo "corpus=false" >> "$GITHUB_OUTPUT"

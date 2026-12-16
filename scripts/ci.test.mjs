@@ -79,6 +79,7 @@ test("a PR touching only skip-listed paths skips the corpus", (t) => {
     ["AGENTS.md", "CHANGELOG.md", "LICENSES/playwright.txt"],
     ["tests/contract/on.test.ts", "src/page.test.ts"],
     ["src/nested/dialog.test.ts", ".claude/settings.json"],
+    ["demo/server/agent.ts", "demo/pnpm-lock.yaml"],
     [
       "commitlint.config.js",
       "release-please-config.json",
@@ -102,6 +103,7 @@ test("a PR touching any other path runs the corpus", (t) => {
     ["playwright.config.ts"],
     ["src/page.test.tsx"],
     ["docsx/new-input.ts"],
+    ["demox/new-input.ts"],
     ["unlisted-new-file.ts"],
   ]) {
     assert.equal(decideCorpus(t, edits(...paths)), "corpus=true\n", paths);
