@@ -1,4 +1,4 @@
-import { EventTarget, Promise, Set } from "virtual:playwright-lite-globals";
+import { EventTarget, Promise } from "virtual:playwright-lite-globals";
 
 import { perWindow } from "./hostGlobals";
 
@@ -40,12 +40,13 @@ export const inputTaskFor = perWindow(createInputTask);
 /** The host's own, taken before a page script such as zone.js can wrap it. */
 const addEventListener = EventTarget.prototype.addEventListener;
 
-type Queued = { run: () => void; batch?: object };
+/** A queued `start` of a new raw input has `start`, holding its batch. */
+type Queued = { run: () => void; start?: { batch?: object } };
 
 function createInputTask(browserWindow: Window & typeof globalThis): InputTask {
   let running: (() => void)[] = [];
-  let waiting: Queued[] = [];
-  let batches = new Set<object>();
+  const waiting: Queued[] = [];
+  let currentBatch: object | undefined;
   let dispatching = false;
   let posted = false;
   const { port1, port2 } = new browserWindow.MessageChannel();
@@ -72,9 +73,15 @@ function createInputTask(browserWindow: Window & typeof globalThis): InputTask {
       if (index === 0) {
         posted = false;
         dispatching = true;
-        running = waiting.map(({ run }) => run);
-        batches = new Set(waiting.flatMap(({ batch }) => batch ?? []));
-        waiting = [];
+        // One raw input per task: the events still queued for the input in
+        // progress, or else the next input to start, whose events would
+        // otherwise interleave with another's.
+        let taken = waiting.findIndex(({ start }) => start);
+        if (taken === 0) {
+          currentBatch = waiting[0].start!.batch;
+          taken = 1;
+        } else if (taken < 0) taken = waiting.length;
+        running = waiting.splice(0, taken).map(({ run }) => run);
       }
       const run = running.shift();
       if (run && index < EVENTS_PER_TASK - 1) return run();
@@ -94,10 +101,10 @@ function createInputTask(browserWindow: Window & typeof globalThis): InputTask {
   return {
     start: (batch) =>
       new Promise((resolve) => {
-        if (batch && dispatching && batches.has(batch))
+        if (batch && dispatching && batch === currentBatch)
           running.push(() => resolve());
         else {
-          waiting.push({ run: () => resolve(), batch });
+          waiting.push({ run: () => resolve(), start: { batch } });
           post();
         }
       }),

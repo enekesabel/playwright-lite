@@ -1,9 +1,18 @@
+import type { Page } from "@playwright/test";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPage } from "../../src/index";
 
+// Each page owns its highlights, so a test cleans up by closing its own pages.
+const pages: Page[] = [];
+function newPage() {
+  const page = createPage();
+  pages.push(page);
+  return page;
+}
+
 afterEach(async () => {
-  await createPage().hideHighlight();
+  for (const page of pages.splice(0)) await page.close();
   document.body.innerHTML = "";
   vi.restoreAllMocks();
 });
@@ -30,9 +39,9 @@ describe("Locator.highlight", () => {
       );
     document.body.innerHTML =
       '<button id="first">One</button><button id="second">Two</button>';
-    const page = createPage();
+    const page = newPage();
     const first = page.locator("#first");
-    const second = createPage().locator("#second");
+    const second = newPage().locator("#second");
     const disposable = await first.highlight({
       style: "background-color: red",
     });
@@ -76,7 +85,7 @@ describe("Locator.highlight", () => {
           (element) => element.isConnected
         )
       );
-    const page = createPage();
+    const page = newPage();
 
     await page.locator(".missing").highlight();
     expect(highlights()).toHaveLength(0);
