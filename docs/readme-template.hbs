@@ -8,44 +8,25 @@
 [![license](https://img.shields.io/npm/l/@enekesabel/playwright-lite)](https://github.com/enekesabel/playwright-lite/blob/main/LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/enekesabel/playwright-lite)](https://github.com/enekesabel/playwright-lite)
 
-Use Playwright's `Page` and `Locator` APIs in the browser document you're already in.
-`playwright-lite` runs inside your application, without launching a browser or connecting to a Playwright server.
+Playwright's `Page`, `Locator` and `expect`, running inside your web app.
 
-```ts
-import { createPage } from "@enekesabel/playwright-lite";
-
-const page = createPage({
-  testIdAttribute: "data-test",
-  actionTimeout: 5_000,
-  navigationTimeout: 10_000,
-});
-
-await page.getByRole("textbox", { name: "Name" }).fill("Ada");
-await page.getByRole("button", { name: "Save" }).click();
-```
+Code that lives in the page, such as an in-app agent or a guided onboarding flow, can drive that page with Playwright's API. `createPage()` returns a Playwright `Page` for the document your script runs in, without launching a browser or connecting to a Playwright server.
 
 {{!--
-Usage only. The matcher list and its differences live once, in the Expect
-section's tables.
+Demo slot: a short GIF of an in-app agent driving a page with playwright-lite
+goes here once the demo exists. Do not add a placeholder image.
 --}}
-## Assertions
-
 ```ts
 import { createPage, expect } from "@enekesabel/playwright-lite";
 
 const page = createPage();
-await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+
+await page.getByRole("textbox", { name: "Name" }).fill("Ada");
+await page.getByRole("button", { name: "Save" }).click();
 await expect(page.locator(".notice")).toContainText("Saved");
 ```
 
-See [Expect](#expect) for the supported matchers and how a failed assertion surfaces.
-
-## Use cases
-
-- Automate your own application in the browser you're using.
-- Let an in-app assistant inspect and interact with the page.
-- Build guided onboarding and automation flows.
-- Run the supported parts of existing Playwright scripts inside your application.
+Running inside one document has limits; see [Limits](#limits).
 
 ## Installation
 
@@ -56,23 +37,61 @@ npm add @enekesabel/playwright-lite
 ```
 
 {{!--
-Constraints of executing inside the current document, explained once here; an
-API keeps its status despite them. One short line per boundary. Mechanics that
-several APIs share (replaced page functions, network idle, closing) get a subsection
-here instead of a row note.
+How to use the package, in a few lines each. Behaviour and differences are
+explained once in Limits or Compatibility; link there instead of repeating them.
 --}}
-## Runtime boundaries
+## Usage
+
+`createPage()` takes three of Playwright's test options. Leave one out to keep its default.
+
+```ts
+const page = createPage({
+  testIdAttribute: "data-test",
+  actionTimeout: 5_000,
+  navigationTimeout: 10_000,
+});
+```
+
+To handle a failed assertion, catch it:
+
+```ts
+try {
+  await expect(page.getByRole("button", { name: "Save" })).toBeEnabled();
+} catch (error) {
+  console.error(error);
+}
+```
+
+See [Expect](#expect) for the supported matchers, [Events](#events) for the events you can listen to, and [Compatibility](#compatibility) for every other member.
+
+{{!--
+Constraints of executing inside the current document, each stated once here;
+an API keeps its status despite them. One short line per boundary. Mechanics
+that several APIs share get a subsection: a visible lead of one or two
+sentences, then the detail in a collapsed "Details" block and the differences a
+typical user never meets in a collapsed "Edge cases" block.
+--}}
+## Limits
+
+playwright-lite runs inside the document it automates, alongside the page's own scripts.
 
 - **Current document only.** No iframe traversal, `Frame`, or `FrameLocator` support.
-- **Navigation ends execution.** `goto()`, `reload()`, `goBack()` and `goForward()` can start navigation, but replacing the document destroys the JavaScript context running your script, so automation cannot continue across a full-page navigation or reload.
+- **Navigation ends execution.** `goto()`, `reload()`, `goBack()` and `goForward()` can start a navigation, but the new document destroys the script that called them, so automation cannot continue across a full-page navigation or reload.
 - **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated.
 - **No browser control.** No browser launch, browser contexts, or browser-level control over network traffic, downloads, or other tabs.
-- **Content Security Policy applies.** A string expression is evaluated with `eval`, which the page's policy must allow; a function runs as the function it is, needing no `eval` and keeping its closure and its strict mode, where Playwright evaluates its source in the page as sloppy-mode code unless its body says otherwise; a function whose source does not re-parse, such as a bound or native function, runs too.
+- **Content Security Policy applies.** A string expression is evaluated with `eval`, which the page's policy must allow; a function needs no `eval`.
+- **Functions run as themselves.** A function you pass to `evaluate()` and similar members keeps its closure and its strict mode, where Playwright evaluates its source in the page as sloppy-mode code unless its body says otherwise; a function whose source does not re-parse, such as a bound or native function, runs too.
+- **Some page functions are replaced while you listen.** See [Page functions playwright-lite replaces](#page-functions-playwright-lite-replaces).
 - **Closing keeps the document.** `close()` disposes the `Page` object, not the document; see [Closing a page](#closing-a-page).
 - **Hidden tabs keep their pace.** Actions and waits run at foreground speed in a background tab, with a few exceptions; see [Hidden tabs](#hidden-tabs).
-- **Shared JavaScript globals.** The library runs alongside the page's own scripts, so some changes the page makes to built-in globals reach it; see [Page globals](#page-globals).
+- **Shared JavaScript globals.** Some changes the page makes to built-in globals reach playwright-lite; see [Page globals](#page-globals).
 
 ### Page functions playwright-lite replaces
+
+Some listeners and waits replace page functions, such as `window.fetch` or `window.alert`, and put them back when the last of them ends. Nothing is replaced until you subscribe, and the replacements forward each call unchanged, except that a dialog is dismissed unless a listener settles it synchronously.
+
+<details>
+<summary>Details</summary>
 
 | Functions | Replaced when you first… | Put back when… |
 | --- | --- | --- |
@@ -82,17 +101,27 @@ here instead of a row note.
 | `HTMLElement.prototype.click` and `HTMLInputElement.prototype.showPicker` | add a `filechooser` listener | the last `filechooser` listener is removed. |
 | `Element.prototype.setPointerCapture`, `releasePointerCapture` and `hasPointerCapture`, and `moveBefore` on `Element`, `Document` and `DocumentFragment` | press a mouse button or tap, with `page.mouse`, `page.touchscreen` or a pointer action | every mouse button is up, no element holds the mouse's capture and the tap has ended. |
 
-Nothing is replaced until you subscribe, and a function the page replaced itself is never put back. Closing a page removes its listeners and waits, so the functions are put back once no open page still uses them. The network and console replacements forward every call unchanged. The dialog replacements dismiss a dialog unless a listener settles it synchronously. See [Dialog](#dialog). The `click()` replacement forwards every call, reporting a file input it activates outside the document, and the `showPicker()` replacement reports a file input; see [FileChooser](#filechooser). The pointer capture replacements forward every call and keep capture for playwright-lite's own pointers, which the browser does not know, including through a `moveBefore()` move; see [Mouse](#mouse).
+- A function the page replaced itself is never put back.
+- Closing a page removes its listeners and waits, so the functions are put back once no open page still uses them.
+- The dialog replacements are described in [Dialog](#dialog).
+- The `click()` replacement forwards every call, reporting a file input it activates outside the document, and the `showPicker()` replacement reports a file input; see [FileChooser](#filechooser).
+- The pointer capture replacements keep capture for playwright-lite's own pointers, which the browser does not know, including through a `moveBefore()` move; see [Mouse](#mouse).
+
+</details>
 
 ### Network idle
 
-`waitForLoadState("networkidle")` and `waitUntil: "networkidle"` resolve once no `fetch()` or `XMLHttpRequest` call of the current document has been in flight for 500 ms.
+`waitForLoadState("networkidle")` and `waitUntil: "networkidle"` resolve once no `fetch()` or `XMLHttpRequest` call of the current document has been in flight for 500 ms. Playwright documents `networkidle` as "**DISCOURAGED** consider operation to be finished when there are no network connections for at least `500` ms. Don't use this method for testing, rely on web assertions to assess readiness instead."
+
+<details>
+<summary>Details</summary>
 
 - Only `fetch()` and `XMLHttpRequest` calls count as in flight. An image, script, stylesheet or other resource that finishes loading restarts the 500 ms, but one still loading never holds it.
 - `/favicon.ico` requests are excluded, as in Playwright.
 - A call started before you subscribed is not seen, so a wait started while such a call is in flight can resolve before it ends.
 - Calls from iframes, workers and other realms are not seen.
-- Playwright documents `networkidle` as "**DISCOURAGED** consider operation to be finished when there are no network connections for at least `500` ms. Don't use this method for testing, rely on web assertions to assess readiness instead."
+
+</details>
 
 <details>
 <summary>Edge cases</summary>
@@ -105,10 +134,15 @@ Nothing is replaced until you subscribe, and a function the page replaced itself
 
 `close()` and `[Symbol.asyncDispose]()` dispose the `Page` object `createPage()` returned, where Playwright closes the browser page. The document stays open, and another `createPage()` can still automate it.
 
+<details>
+<summary>Details</summary>
+
 - `close` fires with the page, and `isClosed()` returns `true` from then on.
 - Every pending call of the page, its locators, handles, `keyboard`, `mouse`, `touchscreen`, `localStorage` and `sessionStorage` rejects with `Target page, context or browser has been closed`, or with the `reason` passed to `close()`. Every later async call rejects with the default message; sync members such as `url()` and `locator()` keep working, as in Playwright.
 - The functions the page exposed with `exposeFunction()` or `exposeBinding()` are removed.
 - `runBeforeUnload: true` is rejected, since nothing is unloaded; `false` closes as usual.
+
+</details>
 
 <details>
 <summary>Edge cases</summary>
@@ -124,12 +158,17 @@ Nothing is replaced until you subscribe, and a function the page replaced itself
 
 ### Page globals
 
-Playwright runs its page scripts in an isolated world, which no change the page makes to a global reaches. playwright-lite shares the page's globals and keeps its own reference to `Node`, `Element`, `NodeFilter`, `HTMLElement`, `Document`, `ShadowRoot`, `MutationObserver`, `Event`, `CustomEvent`, `EventTarget`, `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, `Symbol`, `Error`, `TypeError`, `RegExp`, `Array`, `Object`, `URL`, `Date`, `JSON` and `Math`. When you call `createPage()`, each is the page's current global while that is still a function (an object, for `JSON` and `Math`), and otherwise the one playwright-lite took when it loaded, as in Playwright's fallback for browsers without an isolated world. A page that deletes or replaces one of them after that does not affect playwright-lite.
+Playwright runs its page scripts in an isolated world, which no change the page makes to a global reaches. playwright-lite shares the page's globals: it keeps its own reference to the core built-ins, so deleting or replacing one of them later does not affect it, but a change to a built-in's methods or prototype does.
 
+<details>
+<summary>Details</summary>
+
+- The built-ins it keeps are `Node`, `Element`, `NodeFilter`, `HTMLElement`, `Document`, `ShadowRoot`, `MutationObserver`, `Event`, `CustomEvent`, `EventTarget`, `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, `Symbol`, `Error`, `TypeError`, `RegExp`, `Array`, `Object`, `URL`, `Date`, `JSON` and `Math`. Each is the page's global when you call `createPage()`, if that is still a function (an object, for `JSON` and `Math`), and otherwise the one playwright-lite took when it loaded.
 - A global the page deleted before playwright-lite loaded stays missing: with `Node` deleted, `click()` throws `Cannot read properties of undefined (reading 'ELEMENT_NODE')`.
 - A change to a built-in's methods or prototype reaches playwright-lite: after `Array.prototype.map = null` or `JSON.stringify = null`, `click()` throws a `TypeError`.
-- Every other global, such as `MouseEvent`, `KeyboardEvent`, `InputEvent`, `DataTransfer` or `getComputedStyle`, is read from the page when used: with `MouseEvent` deleted, `click()` throws a `TypeError`.
-- `setTimeout` is read from the page too, since Playwright's fallback does not keep it either: with it deleted, `click()`, `fill()` and `waitForTimeout()` throw a `TypeError`.
+- Every other global, such as `MouseEvent`, `KeyboardEvent`, `InputEvent`, `DataTransfer`, `getComputedStyle` or `setTimeout`, is read from the page when used: with `MouseEvent` deleted, `click()` throws a `TypeError`, and with `setTimeout` deleted, `click()`, `fill()` and `waitForTimeout()` do.
+
+</details>
 
 <details>
 <summary>Edge cases</summary>
@@ -151,10 +190,6 @@ Browsers stop animation frames and slow timers down in a background tab. Playwri
 
 </details>
 
-### Navigation timeouts
-
-`waitForNavigation()`, `waitForURL()`, `waitForLoadState()`, `goBack()`, `goForward()` and `reload()` time out with only `page.<method>: Timeout <n>ms exceeded.`, where Playwright appends the navigation steps it logged, such as `waiting for navigation until "load"`.
-
 {{!--
 The ledger in compatibility/api.ts owns statuses and every difference from
 Playwright's public JavaScript API. Keep contributor instructions out of this
@@ -174,7 +209,7 @@ consumer README.
 --}}
 ## Compatibility
 
-Targets Playwright **{{playwrightVersion}}**. Statuses describe API compatibility within the runtime boundaries above. API links open Playwright's current documentation.
+Targets Playwright **{{playwrightVersion}}**. Statuses describe API compatibility within the [limits](#limits) above. API links open Playwright's current documentation.
 
 ✅ Compatible · ⚠️ Partially compatible · ❌ Not implemented · 🚫 Intentionally excluded
 
@@ -200,7 +235,7 @@ server/callLog.ts `compressCallLog`.
 --}}
 ### Actions
 
-How the Page, Locator and ElementHandle actions report a failure.
+How the Page, Locator and ElementHandle actions, and the navigation waits, report a failure.
 
 <details>
 <summary>Edge cases</summary>
@@ -208,6 +243,7 @@ How the Page, Locator and ElementHandle actions report a failure.
 - An action timeout's first line also names the last failure, as in `locator.click: Timeout 5000ms exceeded. Element is not visible`, where Playwright ends it at `exceeded.`
 - `fill()`, `clear()` and `selectOption()` keep a shorter call log, where Playwright logs every step as it does for `click()`.
 - A pointer action looks its locator up again before each retry and moves on to a different element that now matches first, where Playwright keeps the element it resolved until that element leaves the DOM.
+- `waitForNavigation()`, `waitForURL()`, `waitForLoadState()`, `goBack()`, `goForward()` and `reload()` time out with only `page.<method>: Timeout <n>ms exceeded.`, where Playwright appends the navigation steps it logged, such as `waiting for navigation until "load"`.
 
 </details>
 
@@ -279,8 +315,9 @@ same layout, and an empty part is omitted:
 2. "Not available:" with the missing members.
 3. "Differences from Playwright:" as a Member | playwright-lite | Playwright
    table for differences tied to one member, then one-line bullets for the rest.
-4. An "Edge cases" fold for differences a typical user of the object never runs
-   into.
+4. Edge cases: differences a typical user of the object never runs into.
+Everything after "What it covers" sits in one collapsed block, so the page
+stays scannable while every difference stays on it.
 --}}
 {{#each objectSections}}
 ### {{name}}
@@ -295,12 +332,13 @@ same layout, and an empty part is omitted:
 {{{covers}}}
 
 {{/if}}
+<details>
+<summary>Differences from Playwright</summary>
+
 {{#if notAvailable}}
 **Not available:** {{{notAvailable}}}
 
 {{/if}}
-**Differences from Playwright:**
-
 {{#if members.length}}
 | Member | playwright-lite | Playwright |
 | --- | --- | --- |
@@ -314,16 +352,15 @@ same layout, and an empty part is omitted:
 {{/each}}
 
 {{#if edgeCases.length}}
-<details>
-<summary>Edge cases</summary>
+**Edge cases:**
 
 {{#each edgeCases}}
 - {{{this}}}
 {{/each}}
 
+{{/if}}
 </details>
 
-{{/if}}
 {{/each}}
 ## License
 

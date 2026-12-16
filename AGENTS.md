@@ -168,11 +168,18 @@ sources, not the output, then run `pnpm generate:readme`. `pnpm check` rejects d
 The README is for consumers. Keep contributor setup, Devbox, CI, implementation
 architecture, and corpus/baseline mechanics out of it. Installation instructions
 must describe a verified distribution path, not an assumed registry release.
+It stays one page, because there is no docs site to move detail to.
 
-Runtime boundaries are constraints of running inside the current document.
-Explain them once in that section, one short line per boundary, with a
-subsection for mechanics several APIs share; an API keeps its status despite
-them.
+Order the page by what a reader needs first: what the package does and an
+example, installation, usage, then Limits and Compatibility near the end. Usage
+shows how to call the package and links to Limits and Compatibility instead of
+restating a difference.
+
+Limits are the constraints of running inside the current document. State each
+one once in that section, one short line per boundary, with a subsection for
+mechanics several APIs share; an API keeps its status despite them. Keep detail
+a reader needs only when they hit the case in a collapsed block rather than
+deleting it.
 
 Compatibility documents only differences from the pinned Playwright public
 JavaScript API, each stated concretely as what Playwright does and what this
@@ -187,12 +194,13 @@ it, and every other mention is a link:
   `expect(locator)` matcher), Page assertions (one row per `expect(page)`
   matcher), and Generic expect (`expect(value)`, the `expect` members, and
   plain-text rows for assertion families with no in-document target).
-- Each returned-object section states what it covers, then "Not available:"
-  (the missing members, omitted when there are none), then "Differences from
-  Playwright:": a Member | playwright-lite | Playwright table for differences
-  tied to one member, and one-line bullets for the rest.
+- Each returned-object section states what it covers, then one collapsed
+  "Differences from Playwright" block holding "Not available:" (the missing
+  members, omitted when there are none), a Member | playwright-lite |
+  Playwright table for differences tied to one member, one-line bullets for the
+  rest, and "Edge cases:" last.
 - A difference a typical user of that API would not run into goes in the
-  section's collapsed "Edge cases" block.
+  section's edge cases, inside a collapsed block.
 - An explanation stays only when it lets the reader predict behaviour beyond the
   listed cases, as one short clause. How this package works inside stays in the
   source.

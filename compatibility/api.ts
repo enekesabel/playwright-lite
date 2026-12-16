@@ -12,7 +12,7 @@ export type CompatibilityStatus =
   "implemented" | "planned" | "undecided" | "out-of-scope";
 
 /**
- * API compatibility within the README runtime boundaries, not test coverage.
+ * API compatibility within the README limits, not test coverage.
  * Full means no known method-specific gap; partial requires a consumer-facing
  * explanation of missing options, return semantics, or behavior. Runtime-wide
  * constraints do not downgrade APIs. Review pinned signatures, runtime behavior,
@@ -604,7 +604,7 @@ export const pageLedger = {
   prependListener: partial(listenerNote),
   press: implemented(),
   reload: partial(
-    "Does not resolve in the old document, which the reload destroys, and returns no `Response`, since the reload [ends execution](#runtime-boundaries); rejects with a timeout only if the document is not replaced."
+    "Does not resolve in the old document, which the reload destroys, and returns no `Response`, since the reload [ends execution](#limits); rejects with a timeout only if the document is not replaced."
   ),
   removeAllListeners: partial(removalNote),
   removeListener: partial(removalNote),
@@ -661,7 +661,7 @@ export const pageLedger = {
   waitForFunction: partial(handlePreviewNote),
   waitForLoadState: partial(networkIdleNote),
   waitForNavigation: partial(
-    "Returns `null`, never a `Response`: only same-document URL changes resolve it, observed like [`framenavigated`](#events), so a `pushState` or `replaceState` to the current URL is not seen; a cancelled navigation, such as a `204`, times out instead of rejecting; [`networkidle`](#network-idle) resolves no sooner than 500 ms after the call; its [timeout error](#navigation-timeouts) has no navigation log."
+    "Returns `null`, never a `Response`: only same-document URL changes resolve it, observed like [`framenavigated`](#events), so a `pushState` or `replaceState` to the current URL is not seen; a cancelled navigation, such as a `204`, times out instead of rejecting; [`networkidle`](#network-idle) resolves no sooner than 500 ms after the call; its [timeout error](#actions) has no navigation log."
   ),
   waitForRequest: partial(networkObservationNote),
   waitForResponse: partial(networkObservationNote),

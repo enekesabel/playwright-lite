@@ -22,7 +22,7 @@ import {
 
 const root = new URL("../", import.meta.url);
 
-test("README renders API compatibility without repeating runtime boundaries", async () => {
+test("README renders API compatibility without repeating its limits", async () => {
   const readme = await renderReadme(root);
   const rows = readme.split("\n").filter((line) => line.startsWith("|"));
   const row = (name) => rows.find((line) => line.includes(`\`${name}\``));
@@ -36,10 +36,9 @@ test("README renders API compatibility without repeating runtime boundaries", as
   assert.match(row("[Symbol.asyncDispose]()"), /\|\s*⚠️\s*\|.+/u);
   const headings = [...readme.matchAll(/^## (.+)$/gm)].map((m) => m[1]);
   assert.deepEqual(headings, [
-    "Assertions",
-    "Use cases",
     "Installation",
-    "Runtime boundaries",
+    "Usage",
+    "Limits",
     "Compatibility",
     "License",
   ]);
@@ -170,13 +169,16 @@ test("event-emitter rows stay one line and link the Events table", async () => {
   );
 });
 
-test("Edge cases folds keep their Markdown content renderable", async () => {
+test("collapsed blocks keep their Markdown content renderable", async () => {
   const readme = await renderReadme(root);
   const folds = readme.split("<details>").slice(1);
   assert.ok(folds.length >= 5);
   for (const fold of folds) {
     // GitHub renders Markdown inside <details> only after a blank line.
-    assert.match(fold, /^\n<summary>Edge cases<\/summary>\n\n- /);
+    assert.match(
+      fold,
+      /^\n<summary>(Edge cases|Details|Differences from Playwright)<\/summary>\n\n(- |\| |\*\*)/
+    );
     assert.match(fold, /\n\n<\/details>\n/);
   }
   assert.doesNotMatch(readme, /\*\*Not available:\*\* none/);
