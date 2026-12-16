@@ -22,25 +22,45 @@ type CustomEngine =
   { name: string; source: string } | { name: string; create: () => unknown };
 const customEngines: CustomEngine[] = [];
 
-// Page wrappers share an overlay, so each update must include the other wrappers' selectors.
+// Page wrappers share an InjectedScript's overlay, which shows the union of
+// their highlights, each page owning its own as in pinned HighlightController.
 type Highlight = Parameters<InjectedScript["setHighlights"]>[0][number];
-const highlights = new WeakMap<InjectedScript, Map<string, Highlight>>();
+const highlights = new WeakMap<
+  InjectedScript,
+  Map<object, Map<string, Highlight>>
+>();
 
+/** Sets or, without `entry`, removes `owner`'s highlight of `selector`. */
 export function setHighlight(
   injected: InjectedScript,
+  owner: object,
   selector: string,
   entry?: Highlight
 ) {
-  let entries = highlights.get(injected);
-  if (!entries) highlights.set(injected, (entries = new Map()));
+  let owners = highlights.get(injected);
+  if (!owners) highlights.set(injected, (owners = new Map()));
+  let entries = owners.get(owner);
+  if (!entries) owners.set(owner, (entries = new Map()));
   if (entry) entries.set(selector, entry);
   else entries.delete(selector);
-  injected.setHighlights([...entries.values()]);
+  injected.setHighlights(shownHighlights(owners));
 }
 
-export function clearHighlights(injected: InjectedScript) {
-  highlights.delete(injected);
-  injected.hideHighlight();
+/**
+ * Removes `owner`'s highlights or, without an owner, every page's, taking
+ * the overlay down once none are left, as pinned `hideHighlights` does.
+ */
+export function clearHighlights(injected: InjectedScript, owner?: object) {
+  const owners = highlights.get(injected);
+  if (owner === undefined) owners?.clear();
+  else owners?.delete(owner);
+  const shown = owners ? shownHighlights(owners) : [];
+  if (shown.length) injected.setHighlights(shown);
+  else injected.hideHighlight();
+}
+
+function shownHighlights(owners: Map<object, Map<string, Highlight>>) {
+  return [...owners.values()].flatMap((entries) => [...entries.values()]);
 }
 
 /** Per window, one InjectedScript per test ID attribute. */

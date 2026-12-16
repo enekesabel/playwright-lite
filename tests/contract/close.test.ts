@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- the ledger walk calls members by name, and `window` properties the type does not know about */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { locatorLedger, pageLedger } from "../../compatibility/api";
 import { createPage } from "../../src/index";
@@ -261,6 +261,47 @@ describe("Page.close", () => {
 
     expect(document.body.innerHTML).toBe("<p>kept</p>");
     await expect(createPage().locator("p").textContent()).resolves.toBe("kept");
+  });
+
+  it("removes its highlights and keeps another page's", async () => {
+    // Read the boxes through the overlay's closed shadow root without
+    // changing its mode.
+    const roots: ShadowRoot[] = [];
+    const attachShadow = Element.prototype.attachShadow;
+    const spy = vi
+      .spyOn(Element.prototype, "attachShadow")
+      .mockImplementation(function (this: Element, options: ShadowRootInit) {
+        const root = attachShadow.call(this, options);
+        if (this.localName === "x-pw-glass") roots.push(root);
+        return root;
+      });
+    const colors = () =>
+      roots.flatMap((root) =>
+        Array.from(root.querySelectorAll<HTMLElement>("x-pw-highlight"))
+          .filter((element) => element.isConnected)
+          .map((element) => getComputedStyle(element).backgroundColor)
+      );
+    document.body.innerHTML =
+      '<button id="a">A</button><button id="b">B</button>';
+    const closing = createPage();
+    const other = createPage();
+    try {
+      await closing.locator("#a").highlight({ style: "background-color: red" });
+      await closing.locator("#b").highlight({ style: "background-color: red" });
+      await other.locator("#b").highlight({ style: "background-color: lime" });
+      await expect.poll(() => colors().length).toBe(3);
+
+      await closing.close();
+
+      await expect.poll(colors).toEqual(["rgb(0, 255, 0)"]);
+      await other.close();
+      await expect.poll(colors).toEqual([]);
+    } finally {
+      spy.mockRestore();
+      await closing.close();
+      await other.close();
+      document.body.innerHTML = "";
+    }
   });
 
   it("stays open when runBeforeUnload is requested, and closes with it false", async () => {
