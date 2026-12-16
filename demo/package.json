@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "vite",
-    "runtime": "node server/dev-server.ts",
+    "runtime": "node --env-file-if-exists=.env.local server/dev-server.ts",
     "build": "vite build",
     "typecheck": "tsc --noEmit",
     "test": "node --test \"server/**/*.test.ts\" \"src/**/*.test.ts\"",
