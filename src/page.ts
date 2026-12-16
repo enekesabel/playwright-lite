@@ -3803,7 +3803,10 @@ export class PageImpl {
     options: WaitForFunctionOptions | undefined,
     target?: { selector: string; label: string }
   ): Promise<unknown> {
-    const timeout = this.resolveTimeout(options?.timeout, 30_000);
+    const timeout = this.resolveTimeout(
+      options?.timeout,
+      DEFAULT_PLAYWRIGHT_TIMEOUT
+    );
     validateSignal("waitForFunction", options?.signal);
     const signal = this.lifetime.bind(options?.signal);
     const predicate = this.evaluation.predicate(pageFunction, isFunction, arg);

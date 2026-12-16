@@ -496,10 +496,10 @@ export const objectSections: readonly ObjectSection[] = [
     covers:
       "`page.webmcp` lists and calls the tools the document registers through the experimental [WebMCP](https://webmachinelearning.github.io/webmcp/) browser API.",
     differences: [
-      "`tools()` and `callTool()` reject with Playwright's not-enabled error whenever the document has no `document.modelContext` or `navigator.modelContext`, whatever the browser was launched with; Playwright instead checks a browser it launched for the `--enable-features=WebMCP` argument.",
+      "Support follows the document, not the launch: `tools()` and `callTool()` work in any document with a `document.modelContext` or `navigator.modelContext`, such as one enrolled in WebMCP's origin trial, and reject with Playwright's not-enabled error in any document without one, whatever the browser was launched with. Playwright checks a browser it launched for the `--enable-features=WebMCP` argument and rejects without it.",
     ],
     edgeCases: [
-      "With WebMCP enabled, a document the browser gives no entry point, such as one in an insecure context, rejects with the not-enabled error, where Playwright lists no tools.",
+      'With WebMCP enabled, a document the browser gives no entry point, such as one in an insecure context, rejects with the not-enabled error, where Playwright\'s `tools()` lists no tools and its `callTool()` rejects with `No WebMCP tool named "<name>". The frame does not register any WebMCP tools.`',
       "The not-enabled error always names Chromium's launch argument, where Playwright names Firefox's preferences in Firefox and reports WebKit as unsupported.",
     ],
   },

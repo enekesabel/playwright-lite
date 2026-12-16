@@ -107,23 +107,41 @@ describe("Page.close", () => {
 
   it("rejects pending calls no signal can stop", async () => {
     document.body.innerHTML = "<input id=input>";
-    const page = createPage();
-    const pending: [string, Promise<unknown>][] = [
-      ["page.evaluate", page.evaluate(() => new Promise(() => {}))],
-      [
-        "locator.evaluate",
-        page.locator("#input").evaluate(() => new Promise(() => {})),
+    // A WebMCP tool whose execution never settles, in the shape the pinned
+    // WebMCPScript reads from Chromium's `document.modelContext`.
+    let toolRunning = false;
+    (document as any).modelContext = {
+      getTools: async () => [
+        { name: "wait", description: "", inputSchema: "{}", source: window },
       ],
-      ["page.waitForTimeout", page.waitForTimeout(60_000)],
-      ["keyboard.type", page.keyboard.type("abc", { delay: 60_000 })],
-      ["mouse.click", page.mouse.click(1, 1, { delay: 60_000 })],
-    ];
-    await page.close();
+      executeTool: () => {
+        toolRunning = true;
+        return new Promise(() => {});
+      },
+    };
+    try {
+      const page = createPage();
+      const pending: [string, Promise<unknown>][] = [
+        ["page.evaluate", page.evaluate(() => new Promise(() => {}))],
+        [
+          "locator.evaluate",
+          page.locator("#input").evaluate(() => new Promise(() => {})),
+        ],
+        ["page.waitForTimeout", page.waitForTimeout(60_000)],
+        ["keyboard.type", page.keyboard.type("abc", { delay: 60_000 })],
+        ["mouse.click", page.mouse.click(1, 1, { delay: 60_000 })],
+        ["webMCP.callTool", page.webmcp.callTool("wait", {}, { timeout: 0 })],
+      ];
+      await vi.waitFor(() => expect(toolRunning).toBe(true));
+      await page.close();
 
-    for (const [apiName, promise] of pending)
-      expect((await rejection(promise))?.message, apiName).toBe(
-        `${apiName}: ${closedMessage}`
-      );
+      for (const [apiName, promise] of pending)
+        expect((await rejection(promise))?.message, apiName).toBe(
+          `${apiName}: ${closedMessage}`
+        );
+    } finally {
+      delete (document as any).modelContext;
+    }
   });
 
   it("stops a pending mouse call at its next raw input", async () => {

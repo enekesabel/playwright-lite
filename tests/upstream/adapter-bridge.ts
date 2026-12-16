@@ -1522,6 +1522,8 @@ function createPageProxy(realPage: Page, state: AdapterPageState): Page {
     localStorage: createWebStorageProxy(realPage, "localStorage"),
     sessionStorage: createWebStorageProxy(realPage, "sessionStorage"),
   };
+  // One per page, as Playwright's `page.webmcp` is one object.
+  const webmcp = createWebMCPProxy(realPage, state);
 
   // Route a member through the adapter page in the browser. Both method calls
   // and property accesses go through the adapter so that unsupported members
@@ -1588,7 +1590,7 @@ function createPageProxy(realPage: Page, state: AdapterPageState): Page {
         return storage[prop];
       // WebMCP is the same kind of property; tools() and callTool() execute
       // in the browser adapter and never on the native page.webmcp.
-      if (prop === "webmcp") return createWebMCPProxy(realPage, state);
+      if (prop === "webmcp") return webmcp;
 
       // Explicit fixture setup, never fallback after an adapter failure. Only
       // opted-in spec files reach this branch, and only until the test first
