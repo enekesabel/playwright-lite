@@ -91,6 +91,11 @@
   color: var(--ink-muted);
 }
 
+/* Flush with the label above it, which CopilotKit's container is not. */
+.try-list {
+  margin-inline: 0;
+}
+
 .start .try-list {
   flex-direction: column;
   align-items: stretch;
