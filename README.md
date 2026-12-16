@@ -73,7 +73,7 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 
 ### Page functions playwright-lite replaces
 
-Some listeners and waits replace page functions, such as `window.fetch` or `window.alert`, and put them back once no listener or wait needs them, or, after a `requests()` or `consoleMessages()` call, when the page is closed. Nothing is replaced until you subscribe, and the replacements forward each call unchanged, except that a dialog is dismissed unless a listener settles it synchronously.
+Some listeners and waits replace page functions, such as `window.fetch` or `window.alert`, while they need them. Nothing is replaced until you subscribe; the details below say when each function is replaced and put back, and what its replacement does.
 
 <details>
 <summary>Details</summary>
