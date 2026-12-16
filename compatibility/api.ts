@@ -392,6 +392,7 @@ export const objectSections: readonly ObjectSection[] = [
     ],
     edgeCases: [
       "Pages sharing one window share one dialog settlement: the first `accept()` or `dismiss()` call from any of them wins, and a later one rejects.",
+      "A wrapper the page put on `alert()`, `confirm()` or `prompt()` before playwright-lite replaced it does not run while you listen, so `message()` is the text the calling code passed; Playwright runs the wrapper and reports the message it passes on.",
     ],
   },
   {
