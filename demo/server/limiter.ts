@@ -1,9 +1,12 @@
 import { createHash } from "node:crypto";
 
+/** The Jev-backed steps a visitor may take in an hour. */
+export const jevStepsPerHour = 120;
+
 /**
  * A per-visitor budget of agent steps. The in-memory one below counts per
- * process; a deployed runtime runs many short-lived processes, so it needs a
- * shared store (Upstash) behind this same interface.
+ * process; a deployed runtime runs many short-lived processes, so it counts
+ * in Upstash instead (`upstash-limiter.ts`).
  */
 export interface RateLimiter {
   /** Spends one unit of `key`'s budget; false when none is left. */
