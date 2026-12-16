@@ -1,8 +1,8 @@
 # Playwright Lite in-app agent demo
 
 A small task tracker with a CopilotKit chat. Ask it to show you something
-("show me where the projects are") or to do something (`add a task "Call the
-bank"`), and an agent does it inside the page with
+("show me where to create a project") or to do something (`Add "Call the
+bank" to Work`), and an agent does it inside the page with
 [Playwright Lite](https://github.com/enekesabel/playwright-lite).
 
 - The page operations (read the page, go to a page, point at, click, fill,
@@ -10,12 +10,15 @@ bank"`), and an agent does it inside the page with
   the browser: [`src/agent/page-tools.ts`](src/agent/page-tools.ts).
 - The CopilotKit runtime has no chat model. For each step it asks Jev,
   TypeSafe's decision model, which operation to run and on which element, and
-  answers in templated text: [`server/agent.ts`](server/agent.ts).
-- Suggested prompts run fixed scripts with preset values, so they cost nothing
-  and work without Jev: [`server/scripts.ts`](server/scripts.ts).
+  answers in templated text: [`server/agent.ts`](server/agent.ts). The only
+  text the agent types is what the visitor's message quotes.
+- The chat's things to try run fixed scripts instead of asking Jev, so they
+  cost nothing and work without Jev:
+  [`server/scripts.ts`](server/scripts.ts).
 
 The demo installs on its own, outside the repository's pnpm workspace, and uses
-the published package.
+the published package. The app is a static site; the runtime runs on another
+origin.
 
 ## Run it locally
 
@@ -27,21 +30,46 @@ JEV_STAND_IN=1 pnpm runtime   # the runtime on :4181, with the local Jev stand-i
 pnpm dev                      # the app on http://localhost:5181
 ```
 
+`pnpm runtime` also reads `demo/.env.local` when it exists, so an
+`OPENROUTER_API_KEY` placed there makes local runs use the live Jev. Variables
+set in the environment win over the file, even when empty.
+
 The runtime chooses how it decides, in this order:
 
 | Setting              | Decisions come from                                          |
 | -------------------- | ------------------------------------------------------------ |
 | `JEV_STAND_IN=1`     | The deterministic local stand-in, for development and tests. |
 | `OPENROUTER_API_KEY` | The live Jev on OpenRouter.                                  |
-| Neither              | Nothing: the chat says so, and suggested prompts still work. |
+| Neither              | Nothing: the chat says so, and the things to try still work. |
 
 `ALLOWED_ORIGINS` (comma-separated) lists the pages that may use the runtime,
 `PORT` sets its port, and `VITE_RUNTIME_URL` tells an app build where the
 runtime is.
 
+## The deployed runtime
+
+On Vercel the runtime is one function,
+[`api/copilotkit.ts`](api/copilotkit.ts), which
+[`vercel.json`](vercel.json) routes every path under `/api/copilotkit` to.
+It serves the same handler as the local server, never runs the stand-in, and
+reads `OPENROUTER_API_KEY` and `ALLOWED_ORIGINS`.
+[`.vercelignore`](.vercelignore) uploads only what the function needs.
+
+It counts each visitor's Jev steps in an Upstash store, through the variables
+the Vercel Marketplace store sets: `KV_REST_API_URL` and `KV_REST_API_TOKEN`,
+or `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. Without a store
+it refuses every Jev step, except under `vercel dev`, where it counts in
+memory: [`server/upstash-limiter.ts`](server/upstash-limiter.ts).
+
 ## Tests
 
 ```sh
-pnpm test       # the runtime's unit tests
+pnpm test       # node --test: the runtime's unit tests and the page tools' locator choice
 pnpm test:e2e   # Playwright specs against the app and two runtimes, stand-in and off
+pnpm typecheck
 ```
+
+`pnpm test` runs every `server/**/*.test.ts` and `src/**/*.test.ts` in Node,
+without a browser. `pnpm test:e2e` starts the app and its runtimes itself on
+ports 5181, 4181 and 4182, with the key blanked, so no spec reaches the live
+Jev.
