@@ -87,7 +87,7 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 | `Element.prototype.setPointerCapture`, `releasePointerCapture` and `hasPointerCapture`, and `moveBefore` on `Element`, `Document` and `DocumentFragment` | press a mouse button or tap, with `page.mouse`, `page.touchscreen` or a pointer action                                                                                  | every mouse button is up, no element holds the mouse's capture and the tap has ended.                                                                                 |
 
 - A function the page replaced itself is never put back.
-- When the page wrapped a function before playwright-lite replaced it, including when you subscribe again after the page wrapped it, a `console` or network event shows the arguments the calling code passed, where Playwright shows them after the page's wrapper changed them.
+- When the page wrapped a function before playwright-lite replaced it, including a wrapper the page put over an earlier replacement once you subscribe again, a `console` or network event reports the call as the calling code made it, where Playwright reports what the page's wrapper passed on: changed arguments, or nothing for a call the wrapper drops.
 - Closing a page removes its listeners and waits, so the functions are put back once no open page still uses them.
 - The dialog replacements are described in [Dialog](#dialog).
 - The `click()` replacement forwards every call, reporting a file input it activates outside the document, and the `showPicker()` replacement reports a file input; see [FileChooser](#filechooser).
@@ -607,6 +607,7 @@ The package exports `Request` and `Response` types listing exactly the available
 **Edge cases:**
 
 - Pages sharing one window share one dialog settlement: the first `accept()` or `dismiss()` call from any of them wins, and a later one rejects.
+- A wrapper the page put on `alert()`, `confirm()` or `prompt()` before playwright-lite replaced it does not run while you listen, so `message()` is the text the calling code passed; Playwright runs the wrapper and reports the message it passes on.
 
 </details>
 

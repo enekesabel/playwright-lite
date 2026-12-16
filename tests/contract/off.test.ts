@@ -92,6 +92,30 @@ describe("Page.off", () => {
     } finally {
       page.off("request", resubscribed);
     }
+    expect(window.fetch).toBe(theirs);
+  });
+
+  it("reports through a replacement of ours the document puts back after a new subscription", async () => {
+    const page = createPage();
+    const listener = () => {};
+    page.on("request", listener);
+
+    // A mock that saves ours and puts it back later, as test helpers do.
+    const ours = window.fetch;
+    window.fetch = (async () => new Response("mocked")) as typeof fetch;
+    page.off("request", listener);
+
+    const seen: string[] = [];
+    const resubscribed = (request: { url(): string }) =>
+      seen.push(request.url());
+    page.on("request", resubscribed);
+    try {
+      window.fetch = ours;
+      await window.fetch(contractUrl("."));
+      expect(seen).toEqual([contractUrl(".")]);
+    } finally {
+      page.off("request", resubscribed);
+    }
   });
 
   it("restores window.fetch only after every page has unsubscribed", async () => {
@@ -322,6 +346,7 @@ describe("Page.off", () => {
     } finally {
       page.off("console", resubscribed);
     }
+    expect(console.log).toBe(theirs);
   });
 
   it("restores console.log only after every page has unsubscribed", () => {
