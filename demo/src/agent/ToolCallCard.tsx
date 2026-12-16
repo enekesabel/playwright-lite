@@ -52,8 +52,15 @@ function parsed(result: string | undefined) {
   }
 }
 
-const icons = { running: "…", done: "✓", failed: "✕" };
-const iconLabels = { running: "Running", done: "Done", failed: "Failed" };
+const icons = {
+  running: {
+    text: "…",
+    label: "Running",
+    className: "bg-muted text-muted-foreground",
+  },
+  done: { text: "✓", label: "Done", className: "bg-green-50 text-green-700" },
+  failed: { text: "✕", label: "Failed", className: "bg-red-50 text-red-600" },
+};
 
 /** One step the agent took: what it did, the Playwright Lite calls it made, and how it went. */
 export function ToolCallCard({
@@ -66,26 +73,31 @@ export function ToolCallCard({
   const state =
     status !== "complete" ? "running" : output.ok === false ? "failed" : "done";
   const calls = Array.isArray(output.calls) ? output.calls.map(String) : [];
+  const icon = icons[state];
   return (
-    <div className="agent-step" data-state={state} data-testid="agent-step">
+    <div
+      className="bg-card my-1.5 flex gap-2.5 rounded-md border px-3 py-2.5 text-[13px] shadow-xs"
+      data-testid="agent-step"
+    >
       <span
-        className="agent-step-icon"
+        className={`mt-px grid size-[18px] flex-none place-items-center rounded-full text-[11px] font-bold ${icon.className}`}
         role="img"
-        aria-label={iconLabels[state]}
+        aria-label={icon.label}
       >
-        {icons[state]}
+        {icon.text}
       </span>
-      <div className="agent-step-body">
-        <div className="agent-step-label">
-          {label(name, record(parameters))}
-        </div>
+      <div className="min-w-0">
+        <div className="font-medium">{label(name, record(parameters))}</div>
         {calls.map((call, index) => (
-          <code key={index} className="agent-step-code">
+          <code
+            key={index}
+            className="text-muted-foreground mt-0.5 block font-mono text-[11.5px] break-words"
+          >
             await {call}
           </code>
         ))}
         {state === "failed" && (
-          <div className="agent-step-error">{String(output.error)}</div>
+          <div className="text-red-600">{String(output.error)}</div>
         )}
       </div>
     </div>

@@ -46,7 +46,8 @@ export function AgentChat() {
         header={header}
         welcomeScreen={startScreen}
         suggestionView={thingsToTry}
-        input={{ addMenuButton: "chat-no-add" }}
+        // Nothing to attach here.
+        input={{ addMenuButton: "hidden" }}
         labels={{
           chatInputPlaceholder: "Ask me to show or do something",
           chatDisclaimerText:

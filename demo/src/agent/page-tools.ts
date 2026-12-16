@@ -62,7 +62,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
     handler: () =>
       step(
         async (_, calls) => {
-          calls.push(`page.locator("#app").ariaSnapshotJSON({ mode: "ai" })`);
+          calls.push(`page.locator('#app').ariaSnapshotJSON({ mode: 'ai' })`);
         },
         { pause: false }
       ),
@@ -105,7 +105,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
               true
             );
           await target.highlight();
-          calls.push(`page.${target}.highlight()`);
+          calls.push(`${code(target)}.highlight()`);
         },
         { pause: false }
       ),
@@ -119,7 +119,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
         const target = page.getByRef(ref);
         await approachAndCue(target, pacing);
         await target.click();
-        calls.push(`page.${target}.click()`);
+        calls.push(`${code(target)}.click()`);
       }),
   },
   {
@@ -132,7 +132,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
         await approach(target, pacing);
         if (await target.inputValue()) {
           await target.clear();
-          calls.push(`page.${target}.clear()`);
+          calls.push(`${code(target)}.clear()`);
         }
         // Types as a person would, so the visitor can follow it.
         await target.pressSequentially(text, {
@@ -140,7 +140,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
           timeout: typingTimeout(text, pacing, actionTimeout),
         });
         calls.push(
-          `page.${target}.pressSequentially(${quote(text)}, { delay: ${pacing.typeDelay} })`
+          `${code(target)}.pressSequentially(${quote(text)}, { delay: ${pacing.typeDelay} })`
         );
       }),
   },
@@ -153,7 +153,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
         const target = page.getByRef(ref);
         await approachAndCue(target, pacing);
         await target.check();
-        calls.push(`page.${target}.check()`);
+        calls.push(`${code(target)}.check()`);
       }),
   },
   {
@@ -165,7 +165,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
         const target = page.getByRef(ref);
         await approachAndCue(target, pacing);
         await target.uncheck();
-        calls.push(`page.${target}.uncheck()`);
+        calls.push(`${code(target)}.uncheck()`);
       }),
   },
   {
@@ -182,7 +182,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
         if (!(await list.isVisible())) {
           await approachAndCue(trigger, pacing);
           await trigger.click();
-          calls.push(`page.${trigger}.click()`);
+          calls.push(`${code(trigger)}.click()`);
           await list.waitFor();
         }
         if (option === undefined) return;
@@ -195,7 +195,7 @@ export const pageTools: ReactFrontendTool<any>[] = [
           await page.keyboard.press("Escape");
           throw error;
         }
-        calls.push(`page.${choice}.click()`);
+        calls.push(`${code(choice)}.click()`);
         // Until its closing animation ends, the dropdown still hides the rest of the page.
         await list.waitFor({ state: "hidden" });
       }),
@@ -240,7 +240,12 @@ function settle() {
   );
 }
 
-const quote = (text: string) => JSON.stringify(text);
+/** How a locator reads in a step's card: Playwright's own `toString()`, with a ref as the `getByRef` call that made it. */
+const code = (target: Locator) =>
+  `page.${target}`.replace(/locator\('aria-ref=(\w+)'\)/, "getByRef('$1')");
+
+/** A string as Playwright's `toString()` quotes it. */
+const quote = (text: string) => `'${text.replace(/[\\']/g, "\\$&")}'`;
 
 function firstLine(error: unknown) {
   return (error instanceof Error ? error.message : String(error)).split(

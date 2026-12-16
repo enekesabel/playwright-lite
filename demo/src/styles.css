@@ -4,10 +4,7 @@
 /* The app's Theme setting puts `.theme-dark` on `#app`, so only the app turns dark. */
 @custom-variant dark (&:is(.theme-dark *));
 
-/*
- * shadcn/ui's theme tokens, on Tailwind's gray and blue. The chat takes the
- * same values in `src/agent/chat.css`.
- */
+/* shadcn/ui's theme tokens, on Tailwind's gray and blue. */
 :root {
   --radius: 0.625rem;
   --background: oklch(0.985 0.002 247.839);
