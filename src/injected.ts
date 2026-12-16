@@ -2,7 +2,13 @@ import {
   InjectedScript,
   parseAriaSnapshot,
 } from "virtual:playwright-lite-injected";
-import { Error, Map, Promise, WeakMap } from "virtual:playwright-lite-globals";
+import {
+  Error,
+  Map,
+  Promise,
+  Symbol,
+  WeakMap,
+} from "virtual:playwright-lite-globals";
 
 import { layoutViewportRatio } from "./layoutViewportRatio";
 import { timersFor } from "./timers";
@@ -41,6 +47,36 @@ export function setHighlight(
 export function clearHighlights(injected: InjectedScript) {
   highlights.delete(injected);
   injected.hideHighlight();
+}
+
+/**
+ * Copies of this package loaded separately in one window, as when an app and
+ * an embedded assistant each bundle it, each have the pinned ARIA snapshot's
+ * own ref counter but store refs on the same elements, so their refs would
+ * collide. Pinned Playwright keeps its runtimes apart with an isolated world
+ * per client and an `f<seq>` ref prefix per frame; a page has no isolated
+ * world, so each copy after the first takes the next frame number from a
+ * counter on the window and the pinned snapshot prefixes its refs with it.
+ * Their other page-wide hooks still interfere, so one copy per document is
+ * the supported setup and a later copy warns once.
+ */
+const WINDOW_COPIES = Symbol.for("playwright-lite:runtimeCopies");
+const copySeqs = new WeakMap<Window, number>();
+
+export function copySeq(browserWindow: Window & typeof globalThis) {
+  let seq = copySeqs.get(browserWindow);
+  if (seq === undefined) {
+    const counter = browserWindow as unknown as Record<symbol, unknown>;
+    const taken = counter[WINDOW_COPIES];
+    seq = typeof taken === "number" && taken > 0 ? taken : 0;
+    counter[WINDOW_COPIES] = seq + 1;
+    copySeqs.set(browserWindow, seq);
+    if (seq > 0)
+      browserWindow.console.warn(
+        "playwright-lite is loaded more than once in this document. Dialogs, file choosers, exposed functions and console and network events need a single copy; load @enekesabel/playwright-lite once. See https://github.com/enekesabel/playwright-lite#limits"
+      );
+  }
+  return seq;
 }
 
 /** Per window, one InjectedScript per test ID attribute. */
@@ -85,7 +121,7 @@ export function injectedScriptFor(
     const injectedScript = new InjectedScript(browserWindow, {
       browserName: "chromium",
       customEngines: [],
-      frameSeq: 0,
+      frameSeq: copySeq(browserWindow),
       isUnderTest: false,
       isUtilityWorld: false,
       sdkLanguage: "javascript",

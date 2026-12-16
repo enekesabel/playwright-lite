@@ -314,6 +314,49 @@ try {
       1,
       "The renderer must load once and be reused."
     );
+
+    // Two copies loaded separately in one document, as when an app and an
+    // embedded assistant each bundle the package; the query string makes the
+    // browser evaluate the module again. Both store refs on the same
+    // elements, so the second copy's snapshot once repeated a ref the first
+    // copy gave another element. The second copy warns that one copy per
+    // document is supported.
+    const warnings = [];
+    esm.on("console", (message) => {
+      if (message.type() === "warning") warnings.push(message.text());
+    });
+    const copies = await esm.evaluate(async () => {
+      document.body.innerHTML =
+        '<button>Expand sidebar</button><button id="other">Other</button>';
+      const first = (await import("/dist/index.mjs")).createPage();
+      const second = (await import("/dist/index.mjs?copy=2")).createPage();
+      await first.ariaSnapshot({ mode: "ai" });
+      await second.ariaSnapshot({ mode: "ai" });
+      document.querySelector("#other").textContent = "Collapse sidebar";
+      const capture = async (page) => {
+        const snapshot = await page.ariaSnapshot({ mode: "ai" });
+        const refs = [...snapshot.matchAll(/\[ref=(\w+)\]/g)].map((m) => m[1]);
+        const buttons = [];
+        for (const [, name, ref] of snapshot.matchAll(
+          /button "([^"]+)" \[ref=(\w+)\]/g
+        ))
+          buttons.push([name, await page.getByRef(ref).textContent()]);
+        return { snapshot, refs, buttons };
+      };
+      return { second: await capture(second), first: await capture(first) };
+    });
+    for (const [copy, { snapshot, refs, buttons }] of Object.entries(copies)) {
+      assert.equal(
+        new Set(refs).size,
+        refs.length,
+        `The ${copy} copy repeated a ref:\n${snapshot}`
+      );
+      assert.equal(buttons.length, 2, snapshot);
+      for (const [name, resolved] of buttons)
+        assert.equal(resolved, name, `The ${copy} copy:\n${snapshot}`);
+    }
+    assert.equal(warnings.length, 1, warnings.join("\n"));
+    assert.match(warnings[0], /loaded more than once in this document/);
   }
 
   console.log(
