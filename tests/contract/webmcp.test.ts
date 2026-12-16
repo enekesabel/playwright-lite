@@ -12,7 +12,7 @@ async function rejection(promise: Promise<unknown>) {
   )) as Error | undefined;
 }
 
-describe("Page.webmcp", () => {
+describe("WebMCP", () => {
   // The contract browser runs without `--enable-features=WebMCP`, so the
   // document has no WebMCP entry point.
   it("rejects with Playwright's not-enabled error when the document has no WebMCP entry point", async () => {
@@ -31,7 +31,7 @@ describe("Page.webmcp", () => {
     );
   });
 
-  it("is the main frame's webmcp", () => {
+  it("is the same object on page.mainFrame()", () => {
     const page = createPage();
     expect(page.mainFrame().webmcp).toBe(page.webmcp);
   });
