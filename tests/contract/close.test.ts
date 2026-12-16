@@ -294,8 +294,11 @@ describe("Page.close", () => {
       await closing.close();
 
       await expect.poll(colors).toEqual(["rgb(0, 255, 0)"]);
+      expect(document.querySelector("x-pw-glass")).not.toBeNull();
       await other.close();
       await expect.poll(colors).toEqual([]);
+      // The last page's close takes the overlay down, not just its boxes.
+      expect(document.querySelector("x-pw-glass")).toBeNull();
     } finally {
       spy.mockRestore();
       await closing.close();

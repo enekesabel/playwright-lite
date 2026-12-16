@@ -47,13 +47,12 @@ export function setHighlight(
 }
 
 /**
- * Removes `owner`'s highlights or, without an owner, every page's, taking
- * the overlay down once none are left, as pinned `hideHighlights` does.
+ * Removes `owner`'s highlights, taking the overlay down once none are left,
+ * as pinned `hideHighlights` does.
  */
-export function clearHighlights(injected: InjectedScript, owner?: object) {
+export function clearHighlights(injected: InjectedScript, owner: object) {
   const owners = highlights.get(injected);
-  if (owner === undefined) owners?.clear();
-  else owners?.delete(owner);
+  owners?.delete(owner);
   const shown = owners ? shownHighlights(owners) : [];
   if (shown.length) injected.setHighlights(shown);
   else injected.hideHighlight();
@@ -118,7 +117,10 @@ export function injectedScriptFor(
     keepPaceWhileHidden(injectedScript, browserWindow);
     // The replaced InjectedScript owns the highlight overlay it drew, which
     // the new one cannot remove, so it takes the overlay down first.
-    if (entry) clearHighlights(entry.injectedScript);
+    if (entry) {
+      highlights.delete(entry.injectedScript);
+      entry.injectedScript.hideHighlight();
+    }
     entry = { engineCount: customEngines.length, injectedScript };
     byTestId.set(testIdAttributeName, entry);
   }

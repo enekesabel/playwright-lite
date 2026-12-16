@@ -728,7 +728,7 @@ export const locatorLedger = {
     "Removes this page's highlight of this locator; other pages' highlights stay."
   ),
   highlight: implemented(
-    "Uses the pinned InjectedScript overlay, which shows the open pages' highlights in the current document; each page owns its own, and they go when it closes."
+    "Uses the pinned InjectedScript overlay in the current document; each page owns its highlights, and they go when it closes."
   ),
   hover: implemented(),
   innerHTML: implemented(),
