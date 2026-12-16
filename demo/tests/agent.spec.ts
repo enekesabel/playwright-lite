@@ -1,7 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 
 async function ask(page: Page, message: string) {
-  const input = page.getByPlaceholder('Try: add a task "Call the bank"');
+  const input = page.getByPlaceholder("Ask me to show or do something");
   await input.fill(message);
   await input.press("Enter");
 }
@@ -12,6 +12,9 @@ function lastReply(page: Page) {
 
 const task = (page: Page, name: string) =>
   page.locator("#app").getByRole("checkbox", { name });
+
+/** The app on a runtime with the live agent off. */
+const offline = "/?runtime=http://localhost:4182/api/copilotkit";
 
 type DomNode = {
   nodeName: string;
@@ -103,25 +106,94 @@ test("a request that needs text without quotes asks for it", async ({
   await ask(page, "Add a task");
 
   await expect(lastReply(page)).toHaveText(
-    'I need the text to type. Put it in double quotes, like: add a task "Buy milk".'
+    'I need the words to type in quotes, like: Add "Buy milk" to Home.'
   );
   await expect(page.locator("#app").getByRole("checkbox")).toHaveCount(3);
 });
 
-test("without the live agent, the chat says so and suggested prompts still work", async ({
+test("without the live agent, the chat says so and the things to try still work", async ({
   page,
 }) => {
-  await page.goto("/?runtime=http://localhost:4182/api/copilotkit");
-  await ask(page, 'Add a task "Call the bank"');
+  await page.goto(offline);
+  await ask(page, 'Add a task "Pay rent"');
 
   await expect(lastReply(page)).toHaveText(
-    "The live agent isn't available right now. The suggested prompts still work."
+    "The live agent isn't available right now, but the things to try still work."
   );
   await expect(page.locator("#app").getByRole("checkbox")).toHaveCount(3);
 
   await page
-    .getByRole("button", { name: 'Add a task "Buy milk" (preset text)' })
+    .getByRole("button", { name: 'Add "Call the bank" to Work', exact: true })
     .click();
   await expect(lastReply(page)).toHaveText("Done.");
-  await expect(task(page, "Buy milk")).toBeVisible();
+  await expect(task(page, "Call the bank")).toBeVisible();
 });
+
+/** Each thing to try, and what its script leaves on the page. */
+const thingsToTry: [string, string, (page: Page) => Promise<void>][] = [
+  [
+    "Show me where to create a project",
+    'Here it is: textbox "New project".',
+    async (page) => {
+      await expect(page).toHaveURL(/#\/projects$/);
+      await expect(page.getByTestId("agent-pointer")).toBeVisible();
+    },
+  ],
+  [
+    "Open the Garden project",
+    "Done.",
+    async (page) => {
+      await expect(page).toHaveURL(/#\/projects\/2$/);
+      await expect(
+        page.getByRole("heading", { name: "Garden", level: 1 })
+      ).toBeVisible();
+    },
+  ],
+  [
+    'Add "Call the bank" to Work',
+    "Done.",
+    async (page) => {
+      await expect(
+        page
+          .locator("#app")
+          .getByRole("listitem")
+          .filter({
+            has: page.getByRole("checkbox", { name: "Call the bank" }),
+          })
+      ).toContainText("Work");
+    },
+  ],
+  [
+    "Mark the dentist task done",
+    "Done.",
+    async (page) => {
+      await expect(task(page, "Book the dentist")).toBeChecked();
+    },
+  ],
+  [
+    "Hide the done tasks",
+    "Done.",
+    async (page) => {
+      await expect(page.locator("#app").getByRole("checkbox")).toHaveCount(2);
+      await expect(task(page, "Send the weekly report")).toHaveCount(0);
+    },
+  ],
+  [
+    "Switch to the dark theme",
+    "Done.",
+    async (page) => {
+      await expect(page.locator("#app")).toHaveClass(/theme-dark/);
+    },
+  ],
+];
+
+for (const [prompt, reply, check] of thingsToTry)
+  test(`"${prompt}" runs its script without the live agent`, async ({
+    page,
+  }) => {
+    await page.goto(offline);
+    await page.getByRole("button", { name: prompt, exact: true }).click();
+
+    await expect(lastReply(page)).toHaveText(reply);
+    await check(page);
+  });

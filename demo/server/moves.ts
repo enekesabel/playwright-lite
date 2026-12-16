@@ -17,11 +17,10 @@ export type Move =
 
 export const replies = {
   unavailable:
-    "The live agent isn't available right now. The suggested prompts still work.",
+    "The live agent isn't available right now, but the things to try still work.",
   limited:
-    "That's this demo's limit for now. The suggested prompts still work.",
-  needText:
-    'I need the text to type. Put it in double quotes, like: add a task "Buy milk".',
+    "That's this demo's limit for now, but the things to try still work.",
+  needText: 'I need the words to type in quotes, like: Add "Buy milk" to Home.',
   textUsed: "I've already typed everything you put in quotes.",
   tooLong: "Please keep the request under 300 characters.",
   empty: "Ask me to show you something on the page, or to do something there.",
@@ -33,7 +32,7 @@ export const replies = {
   noChange: "That step changed nothing, so I stopped.",
   maxSteps: "That's taking too many steps, so I stopped.",
   jevFailed:
-    "The agent couldn't decide, so I stopped. Try again, or use a suggested prompt.",
+    "The agent couldn't decide, so I stopped. Try again, or pick one of the things to try.",
 } as const;
 
 export function shown(element: unknown) {

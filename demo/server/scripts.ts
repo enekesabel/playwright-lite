@@ -41,29 +41,54 @@ type Script = { intent: Intent; steps: ScriptStep[] };
 
 /**
  * What each suggested prompt does, step by step. A fill types the prompt's
- * quoted preset value. A `go_to` is skipped when the page is already there.
+ * quoted text. A `go_to` is skipped when the page is already there.
  */
 const scripts: Record<SuggestedMessage, Script> = {
-  "Show me the Projects page": {
+  "Show me where to create a project": {
     intent: "show",
     steps: [
       { tool: tools.goTo, link: "Projects" },
-      { tool: tools.pointAt, role: "heading", name: "Projects" },
+      { tool: tools.pointAt, role: "textbox", name: "New project" },
     ],
   },
-  'Add a task "Buy milk"': {
+  "Open the Garden project": {
+    intent: "do",
+    steps: [
+      { tool: tools.goTo, link: "Projects" },
+      { tool: tools.click, role: "link", name: "Garden" },
+    ],
+  },
+  'Add "Call the bank" to Work': {
     intent: "do",
     steps: [
       { tool: tools.goTo, link: "Inbox" },
       { tool: tools.fill, role: "textbox", name: "New task" },
+      {
+        tool: tools.selectOption,
+        role: "combobox",
+        name: "Project",
+        option: "Work",
+      },
       { tool: tools.click, role: "button", name: "Add task" },
     ],
   },
-  "Turn on email notifications": {
+  "Mark the dentist task done": {
     intent: "do",
     steps: [
-      { tool: tools.goTo, link: "Settings" },
-      { tool: tools.check, role: "checkbox", name: "Email notifications" },
+      { tool: tools.goTo, link: "Inbox" },
+      { tool: tools.check, role: "checkbox", name: "Book the dentist" },
+    ],
+  },
+  "Hide the done tasks": {
+    intent: "do",
+    steps: [
+      { tool: tools.goTo, link: "Inbox" },
+      {
+        tool: tools.selectOption,
+        role: "combobox",
+        name: "Show",
+        option: "Open",
+      },
     ],
   },
   "Switch to the dark theme": {

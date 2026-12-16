@@ -12,6 +12,13 @@ const inbox: PageState = {
     { ref: "e5", role: "link", name: "Projects", url: "/#/projects" },
     { ref: "e9", role: "heading", name: "Inbox" },
     { ref: "e23", role: "textbox", name: "New task" },
+    {
+      ref: "e26",
+      role: "combobox",
+      name: "Project",
+      options: ["Home", "Garden", "Work"],
+      selected: "Home",
+    },
     { ref: "e24", role: "button", name: "Add task" },
   ],
 };
@@ -64,7 +71,7 @@ test("without Jev, a typed request is told the live agent is off, and a suggeste
   );
   assert.deepEqual(
     await nextMove(
-      { goal: 'Add a task "Buy milk"', steps: [] },
+      { goal: 'Add "Call the bank" to Work', steps: [] },
       deps(undefined)
     ),
     { kind: "call", tool: "read_page", args: { intent: "do" } }
@@ -81,7 +88,7 @@ test("with Jev live, a suggested prompt still runs its script and never asks Jev
       return true;
     },
   };
-  const turn: Turn = { goal: 'Add a task "Buy milk"', steps: [] };
+  const turn: Turn = { goal: 'Add "Call the bank" to Work', steps: [] };
   const moves = [];
   for (;;) {
     const move = await nextMove(turn, live);
@@ -91,8 +98,18 @@ test("with Jev live, a suggested prompt still runs its script and never asks Jev
   }
   assert.deepEqual(
     moves.map((move) => (move.kind === "call" ? move.tool : move.text)),
-    ["read_page", "fill", "click", replies.done]
+    ["read_page", "fill", "select_option", "click", replies.done]
   );
+  assert.deepEqual(turn.steps[1].args, {
+    ref: "e23",
+    element: 'textbox "New task"',
+    text: "Call the bank",
+  });
+  assert.deepEqual(turn.steps[2].args, {
+    ref: "e26",
+    element: 'combobox "Project"',
+    option: "Work",
+  });
   assert.equal(asked.length, 0);
   assert.equal(spent, 0);
 });

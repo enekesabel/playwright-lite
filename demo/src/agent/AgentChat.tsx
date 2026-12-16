@@ -11,6 +11,7 @@ import { useEffect } from "react";
 import { z } from "zod";
 import { tools } from "../../shared/protocol.ts";
 import { suggestedPrompts } from "../../shared/suggested-prompts.ts";
+import { header, startScreen, thingsToTry } from "./chat-layout.tsx";
 import { clearHighlightOnVisitorAction, pageTools } from "./page-tools.ts";
 import { ToolCallCard } from "./ToolCallCard.tsx";
 
@@ -85,11 +86,9 @@ const frontendTools: ReactFrontendTool<any>[] = [
   },
 ];
 
-/** Suggested prompts, with preset text labelled as such. */
-const suggestions = suggestedPrompts.map((prompt) => ({
-  title:
-    "preset" in prompt ? `${prompt.message} (preset text)` : prompt.message,
-  message: prompt.message,
+const suggestions = suggestedPrompts.map((message) => ({
+  title: message,
+  message,
 }));
 
 function AgentSetup() {
@@ -107,11 +106,12 @@ export function AgentChat() {
       <AgentSetup />
       <CopilotSidebar
         defaultOpen
+        header={header}
+        welcomeScreen={startScreen}
+        suggestionView={thingsToTry}
+        input={{ addMenuButton: "chat-no-add" }}
         labels={{
-          modalHeaderTitle: "Playwright Lite agent",
-          welcomeMessageText:
-            "I work this app for you, inside this page, with Playwright Lite. Ask me to show you something or to do something. Text I type comes from what you put in double quotes.",
-          chatInputPlaceholder: 'Try: add a task "Call the bank"',
+          chatInputPlaceholder: "Ask me to show or do something",
           chatDisclaimerText:
             "Your messages and this page's contents go to OpenRouter for TypeSafe's Jev model. Please don't share personal information.",
         }}
