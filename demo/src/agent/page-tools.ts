@@ -6,6 +6,7 @@ import {
   type ToolResult,
 } from "../../shared/protocol.ts";
 import { clearPointer, drawPointer, showClickCue } from "./cues.ts";
+import { readableLocator, type SnapshotEntry } from "./readable-locator.ts";
 
 /** Playwright Lite's page for this document: every tool runs through it. */
 const page = createPage({ actionTimeout: 5_000, navigationTimeout: 5_000 });
@@ -111,6 +112,22 @@ export async function readPage(): Promise<PageState> {
   return { route: location.hash || "#/", elements };
 }
 
+/** The snapshot's entry for `ref`, or the ref alone when the app no longer shows it. */
+async function snapshotEntry(ref: string): Promise<SnapshotEntry> {
+  const find = (nodes: (SnapshotNode | string)[]): SnapshotNode | undefined => {
+    for (const node of nodes) {
+      if (typeof node === "string") continue;
+      if (node.ref === ref) return node;
+      const found = find(node.children ?? []);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  const tree = (await app.ariaSnapshotJSON({ mode: "ai" })) as SnapshotNode[];
+  const node = find(tree);
+  return { ref, role: node?.role, name: node?.name };
+}
+
 /** Removes what `point_at` drew. */
 async function clearHighlight() {
   clearPointer();
@@ -160,14 +177,19 @@ export const pageTools = {
       await page.goto(url);
     }),
 
-  point_at: ({ ref }: { ref: string }) =>
-    act(async () => {
-      const target = page.getByRef(ref);
+  /** Highlights with a role locator where one fits, since the highlight's label shows the locator. */
+  point_at: async ({ ref }: { ref: string }) => {
+    let target = page.getByRef(ref);
+    const result = await act(async () => {
+      target = await readableLocator(page, await snapshotEntry(ref));
       await target.scrollIntoViewIfNeeded();
       await target.highlight();
       const box = await target.boundingBox();
       if (box) drawPointer(box);
-    }),
+    });
+    // The step's card shows the locator that ran.
+    return result.ok ? { ...result, locator: `page.${target}` } : result;
+  },
 
   click: ({ ref }: { ref: string }) =>
     act(async () => {

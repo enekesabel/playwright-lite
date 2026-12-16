@@ -13,9 +13,14 @@ function record(value: unknown): Record<string, unknown> {
 
 const quote = (value: unknown) => JSON.stringify(String(value ?? ""));
 
-/** What a step does, and the Playwright Lite call it ran. */
-function describe(name: string, args: Record<string, unknown>) {
-  const target = `page.getByRef(${quote(args.ref)})`;
+/** What a step does, and the Playwright Lite call it ran: on `locator` when its result names one. */
+function describe(
+  name: string,
+  args: Record<string, unknown>,
+  locator: unknown
+) {
+  const target =
+    typeof locator === "string" ? locator : `page.getByRef(${quote(args.ref)})`;
   switch (name) {
     case "read_page":
       return {
@@ -58,15 +63,22 @@ function describe(name: string, args: Record<string, unknown>) {
   }
 }
 
-function outcome(status: ToolCallCardProps["status"], result?: string) {
-  if (status !== "complete") return { state: "running" as const };
+function parsed(result: string | undefined) {
   try {
-    const parsed = record(JSON.parse(result ?? ""));
-    if (parsed.ok === false)
-      return { state: "failed" as const, error: String(parsed.error) };
+    return record(JSON.parse(result ?? ""));
   } catch {
     // A result that is not JSON still finished.
+    return {};
   }
+}
+
+function outcome(
+  status: ToolCallCardProps["status"],
+  result: Record<string, unknown>
+) {
+  if (status !== "complete") return { state: "running" as const };
+  if (result.ok === false)
+    return { state: "failed" as const, error: String(result.error) };
   return { state: "done" as const };
 }
 
@@ -80,8 +92,9 @@ export function ToolCallCard({
   status,
   result,
 }: ToolCallCardProps) {
-  const { label, code } = describe(name, record(parameters));
-  const { state, error } = outcome(status, result);
+  const output = parsed(result);
+  const { label, code } = describe(name, record(parameters), output.locator);
+  const { state, error } = outcome(status, output);
   return (
     <div className="agent-step" data-state={state} data-testid="agent-step">
       <span

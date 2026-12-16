@@ -13,6 +13,32 @@ function lastReply(page: Page) {
 const task = (page: Page, name: string) =>
   page.locator("#app").getByRole("checkbox", { name });
 
+type DomNode = {
+  nodeName: string;
+  nodeValue: string;
+  children?: DomNode[];
+  shadowRoots?: DomNode[];
+};
+
+/** The labels Playwright Lite's highlight shows. They sit in a closed shadow root, which only the DevTools protocol reads. */
+async function highlightLabels(page: Page) {
+  const cdp = await page.context().newCDPSession(page);
+  const { root } = (await cdp.send("DOM.getDocument", {
+    depth: -1,
+    pierce: true,
+  })) as { root: DomNode };
+  await cdp.detach();
+  const labels: string[] = [];
+  const visit = (node: DomNode) => {
+    if (node.nodeName === "X-PW-TOOLTIP-LINE")
+      labels.push((node.children ?? []).map((text) => text.nodeValue).join(""));
+    for (const child of [...(node.children ?? []), ...(node.shadowRoots ?? [])])
+      visit(child);
+  };
+  visit(root);
+  return labels;
+}
+
 test("a show-me request takes the visitor there and points at it", async ({
   page,
 }) => {
@@ -29,6 +55,14 @@ test("a show-me request takes the visitor there and points at it", async ({
   expect(pointer!.x).toBeLessThanOrEqual(heading!.x + heading!.width);
   expect(pointer!.y).toBeGreaterThanOrEqual(heading!.y);
   expect(pointer!.y).toBeLessThanOrEqual(heading!.y + heading!.height);
+
+  // The highlight is labelled with a role locator, and the step shows the same call.
+  await expect
+    .poll(() => highlightLabels(page))
+    .toEqual(["getByRole('heading', { name: 'Projects' })"]);
+  await expect(page.getByTestId("agent-step").last()).toContainText(
+    "await page.getByRole('heading', { name: 'Projects' }).highlight()"
+  );
 });
 
 test("a do request types the quoted text and clicks, cueing the click", async ({
