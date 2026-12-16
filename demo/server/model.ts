@@ -6,22 +6,30 @@ import type {
 import { nextMove, readTurn, type AgentDeps } from "./agent.ts";
 import type { Move } from "./moves.ts";
 
+/** The pause between a reply's words, so they arrive apart as a model's would. */
+const deltaPaceMs = 25;
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const noUsage: LanguageModelV3Usage = {
   inputTokens: { total: 0, noCache: 0, cacheRead: 0, cacheWrite: 0 },
   outputTokens: { total: 0, text: 0, reasoning: 0 },
 };
 
-/**
- * A move as one model step. A reply goes out as a single text delta:
- * CopilotKit 1.79.1's chat shows only the first delta of a message whose
- * deltas arrive apart, though its agent state holds them all.
- */
+/** A reply's text in the pieces it streams in: each word with the space before it. */
+export function replyDeltas(text: string) {
+  return text.match(/\s*\S+/g) ?? [text];
+}
+
+/** A move as one model step: a reply streams word by word. */
 export function streamParts(move: Move): LanguageModelV3StreamPart[] {
   if (move.kind === "reply") {
     const id = crypto.randomUUID();
     return [
       { type: "text-start", id },
-      { type: "text-delta", id, delta: move.text },
+      ...replyDeltas(move.text).map(
+        (delta): LanguageModelV3StreamPart => ({ type: "text-delta", id, delta })
+      ),
       { type: "text-end", id },
       {
         type: "finish",
@@ -66,8 +74,11 @@ export function demoModel(deps: AgentDeps): LanguageModelV3 {
       ];
       return {
         stream: new ReadableStream({
-          start(controller) {
-            for (const part of parts) controller.enqueue(part);
+          async start(controller) {
+            for (const part of parts) {
+              controller.enqueue(part);
+              if (part.type === "text-delta") await sleep(deltaPaceMs);
+            }
             controller.close();
           },
         }),
