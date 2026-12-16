@@ -325,9 +325,9 @@ export class Pointer {
     if (!delay) input = { ...this.unexpiring(input), batch };
     for (let count = 1; count <= clickCount; count++) {
       beforePress?.();
-      await this.press(button, count, input);
+      await this.press(button, count, input, point);
       await this.host.wait(delay, input.deadline, input.action);
-      await this.release(button, count, input);
+      await this.release(button, count, input, point);
       if (count < clickCount)
         await this.host.wait(delay, input.deadline, input.action);
     }
@@ -663,11 +663,17 @@ export class Pointer {
    * further one is a chorded `pointermove`, while `mousedown` fires for each.
    * An allowed `mousedown` moves focus as the browser does, and for a single
    * left press it may start a drag. During a drag the press is only held.
-   * While a button is held, the page can capture the mouse.
+   * While a button is held, the page can capture the mouse. It lands where
+   * the mouse was when called, as pinned Mouse.down reads `_x` and `_y`, so
+   * a concurrent action's move cannot shift it.
    */
-  async press(button: MouseButton, clickCount: number, input: PointerInput) {
+  async press(
+    button: MouseButton,
+    clickCount: number,
+    input: PointerInput,
+    point = this.position
+  ) {
     await this.start(input);
-    const point = this.position;
     const first = this.pressed.size === 0;
     this.pressed.add(button);
     this.lastButton = button;
@@ -720,12 +726,18 @@ export class Pointer {
    *
    * Chromium releases pointer capture with every button. The last one loses
    * it right after `mouseup`, and once the click has fired the pointer enters
-   * the element under it; an earlier one loses it with the next event.
+   * the element under it; an earlier one loses it with the next event. Like
+   * `press`, it lands where the mouse was when called.
    */
-  async release(button: MouseButton, clickCount: number, input: PointerInput) {
+  async release(
+    button: MouseButton,
+    clickCount: number,
+    input: PointerInput,
+    point = this.position
+  ) {
     await this.start(input);
     try {
-      await this.releaseButton(button, clickCount);
+      await this.releaseButton(button, clickCount, point);
     } finally {
       // A release interrupted before its last button lost capture still
       // ends it, so the next move goes to the element under the pointer.
@@ -736,8 +748,11 @@ export class Pointer {
     }
   }
 
-  private async releaseButton(button: MouseButton, clickCount: number) {
-    const point = this.position;
+  private async releaseButton(
+    button: MouseButton,
+    clickCount: number,
+    point: Point
+  ) {
     this.pressed.delete(button);
     this.lastButton = undefined;
     this.dragPress = undefined;

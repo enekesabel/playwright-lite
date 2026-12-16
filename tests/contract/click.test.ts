@@ -619,6 +619,44 @@ describe("Locator.click", () => {
     expect(roots[0].activeElement).toBe(roots[0].querySelector("#field"));
     expect(document.activeElement).toBe(host);
   });
+
+  describe("concurrent clicks", () => {
+    const setup = () => {
+      document.body.innerHTML = `
+        <button id="x" style="position:absolute;left:300px;top:10px">X</button>
+        <button id="y" style="position:absolute;left:400px;top:10px">Y</button>`;
+      const clicks: string[] = [];
+      for (const button of document.querySelectorAll("button"))
+        button.addEventListener("click", () => clicks.push(button.id));
+      return { page: createPage(), clicks };
+    };
+
+    it.each([2, 4])("delivers each of %i clicks on one element", async (n) => {
+      const { page, clicks } = setup();
+
+      const settled = await Promise.allSettled(
+        Array.from({ length: n }, () => page.locator("#x").click())
+      );
+
+      expect(settled.map(({ status }) => status)).toEqual(
+        Array(n).fill("fulfilled")
+      );
+      expect(clicks).toEqual(Array(n).fill("x"));
+    });
+
+    // Pinned injectedScript.ts keeps one hit-target interceptor, which the
+    // later click replaces, so Playwright 1.66 delivers only the last click.
+    it("delivers only the last of clicks on two elements", async () => {
+      const { page, clicks } = setup();
+
+      await Promise.allSettled([
+        page.locator("#x").click(),
+        page.locator("#y").click(),
+      ]);
+
+      expect(clicks).toEqual(["y"]);
+    });
+  });
 });
 
 describe("Page.click", () => {
