@@ -15,9 +15,10 @@ import { parse } from "yaml";
 const workflow = parse(
   readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8")
 );
-const { changes, "corpus-shard": corpusShard, corpus } = workflow.jobs;
+const { changes, "corpus-shard": corpusShard, corpus, demo } = workflow.jobs;
 const gate = workflow.jobs["ci-ok"];
 const corpusStep = changes.steps.find((step) => step.id === "corpus");
+const demoStep = changes.steps.find((step) => step.id === "demo");
 const gateStep = gate.steps[0];
 
 function bash(t, command, { cwd, env }) {
@@ -47,7 +48,7 @@ function write(repo, path, content = "base") {
 }
 
 // A PR checkout: a base commit, then the PR's merge commit on top of it.
-function decideCorpus(t, change) {
+function decide(t, step, change) {
   const repo = mkdtempSync(join(tmpdir(), "playwright-lite-pr-"));
   t.after(() => rmSync(repo, { recursive: true, force: true }));
   git(repo, "init", "--quiet");
@@ -61,13 +62,16 @@ function decideCorpus(t, change) {
   change(repo);
   git(repo, "add", "-A");
   git(repo, "commit", "--quiet", "--allow-empty", "-m", "pr");
-  const result = bash(t, corpusStep.run, {
+  const result = bash(t, step.run, {
     cwd: repo,
     env: { EVENT_NAME: "pull_request" },
   });
   assert.equal(result.status, 0, result.stderr);
   return result.output;
 }
+
+const decideCorpus = (t, change) => decide(t, corpusStep, change);
+const decideDemo = (t, change) => decide(t, demoStep, change);
 
 function edits(...paths) {
   return (repo) => paths.forEach((path) => write(repo, path, "changed"));
@@ -138,25 +142,69 @@ test("a PR whose base cannot be read fails instead of skipping", (t) => {
   write(repo, "docs/guide.md");
   git(repo, "add", "-A");
   git(repo, "commit", "--quiet", "-m", "only commit");
-  const result = bash(t, corpusStep.run, {
-    cwd: repo,
-    env: { EVENT_NAME: "pull_request" },
-  });
-  assert.notEqual(result.status, 0);
-  assert.equal(result.output, "");
+  for (const step of [corpusStep, demoStep]) {
+    const result = bash(t, step.run, {
+      cwd: repo,
+      env: { EVENT_NAME: "pull_request" },
+    });
+    assert.notEqual(result.status, 0, step.id);
+    assert.equal(result.output, "", step.id);
+  }
 });
 
-test("pushes and manual runs always run the corpus", (t) => {
+test("pushes and manual runs always run the corpus and the demo", (t) => {
   for (const event of ["push", "workflow_dispatch"]) {
-    const result = bash(t, corpusStep.run, { env: { EVENT_NAME: event } });
-    assert.equal(result.status, 0, result.stderr);
-    assert.equal(result.output, "corpus=true\n");
+    for (const step of [corpusStep, demoStep]) {
+      const result = bash(t, step.run, { env: { EVENT_NAME: event } });
+      assert.equal(result.status, 0, result.stderr);
+      assert.equal(result.output, `${step.id}=true\n`);
+    }
   }
   const checkout = changes.steps.find((step) =>
     step.uses?.startsWith("actions/checkout@")
   );
   assert.equal(checkout.if, "github.event_name == 'pull_request'");
   assert.equal(checkout.with["fetch-depth"], 2);
+});
+
+test("a PR touching demo/ or the CI workflow runs the demo", (t) => {
+  for (const paths of [
+    ["demo/server/agent.ts"],
+    ["demo/pnpm-lock.yaml", "src/page.ts"],
+    [".github/workflows/ci.yml"],
+  ]) {
+    assert.equal(decideDemo(t, edits(...paths)), "demo=true\n", paths);
+  }
+});
+
+test("a PR touching neither skips the demo", (t) => {
+  for (const paths of [
+    ["src/page.ts", "README.md"],
+    ["demox/new-input.ts"],
+    ["docs/demo/guide.md"],
+    [".github/workflows/pages.yml"],
+  ]) {
+    assert.equal(decideDemo(t, edits(...paths)), "demo=false\n", paths);
+  }
+});
+
+test("deleting a demo file runs the demo", (t) => {
+  // The demo file goes into a commit of its own, so the PR's change is its deletion.
+  const output = decideDemo(t, (repo) => {
+    write(repo, "demo/old.ts");
+    git(repo, "add", "-A");
+    git(repo, "commit", "--quiet", "-m", "base with demo");
+    git(repo, "rm", "--quiet", "demo/old.ts");
+  });
+  assert.equal(output, "demo=true\n");
+});
+
+test("the demo job runs exactly when the changes job says so", () => {
+  assert.equal(demo.needs, "changes");
+  assert.equal(
+    demo.if,
+    "${{ !cancelled() && needs.changes.outputs.demo == 'true' }}"
+  );
 });
 
 test("both corpus jobs run exactly when the changes job says so", () => {
@@ -183,11 +231,11 @@ test("the gate needs every job a PR must pass and always runs", () => {
   assert.equal(gateStep.env.NEEDS, "${{ toJSON(needs) }}");
 });
 
-function runGate(t, results, decision = "true") {
+function runGate(t, results, decisions = {}) {
   const needs = Object.fromEntries(
     gate.needs.map((job) => [job, { result: "success", outputs: {} }])
   );
-  needs.changes.outputs.corpus = decision;
+  needs.changes.outputs = { corpus: "true", demo: "true", ...decisions };
   for (const [job, result] of Object.entries(results)) {
     needs[job].result = result;
   }
@@ -202,9 +250,20 @@ test("the gate passes a corpus the changes job skipped", (t) => {
   const result = runGate(
     t,
     { "corpus-shard": "skipped", corpus: "skipped" },
-    "false"
+    { corpus: "false" }
   );
   assert.equal(result.status, 0, result.stdout);
+});
+
+test("the gate passes a demo the changes job skipped", (t) => {
+  const result = runGate(t, { demo: "skipped" }, { demo: "false" });
+  assert.equal(result.status, 0, result.stdout);
+});
+
+test("the gate fails a skipped demo the changes job asked for", (t) => {
+  const result = runGate(t, { demo: "skipped" });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /::error::demo: skipped/);
 });
 
 test("the gate fails a skipped corpus the changes job asked for", (t) => {
@@ -217,10 +276,15 @@ test("the gate fails a skipped corpus the changes job asked for", (t) => {
 test("the gate fails any job that did not succeed", (t) => {
   for (const job of gate.needs) {
     for (const result of ["failure", "cancelled", "skipped"]) {
-      // A corpus job the changes job skipped is covered above.
-      const run = runGate(t, { [job]: result }, "false");
+      // A job the changes job skipped is covered above.
+      const run = runGate(
+        t,
+        { [job]: result },
+        { corpus: "false", demo: "false" }
+      );
       const allowed =
-        result === "skipped" && ["corpus-shard", "corpus"].includes(job);
+        result === "skipped" &&
+        ["corpus-shard", "corpus", "demo"].includes(job);
       assert.equal(run.status === 0, allowed, `${job}: ${result}`);
       if (!allowed) assert.match(run.stdout, new RegExp(`::error::${job}:`));
     }
