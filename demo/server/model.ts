@@ -27,9 +27,11 @@ export function streamParts(move: Move): LanguageModelV3StreamPart[] {
     const id = crypto.randomUUID();
     return [
       { type: "text-start", id },
-      ...replyDeltas(move.text).map(
-        (delta): LanguageModelV3StreamPart => ({ type: "text-delta", id, delta })
-      ),
+      ...replyDeltas(move.text).map((delta): LanguageModelV3StreamPart => ({
+        type: "text-delta",
+        id,
+        delta,
+      })),
       { type: "text-end", id },
       {
         type: "finish",

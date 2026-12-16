@@ -11,7 +11,10 @@ type FakeLocator = { label: string; elements: Set<string> };
  * match the element of the same name.
  */
 function fakePage(roles: Record<string, string[]>) {
-  const locator = (label: string, elements: string[]): FakeLocator & {
+  const locator = (
+    label: string,
+    elements: string[]
+  ): FakeLocator & {
     count(): Promise<number>;
     and(other: FakeLocator): FakeLocator;
   } => ({

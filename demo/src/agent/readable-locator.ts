@@ -16,15 +16,10 @@ export async function readableLocator(
 ): Promise<Locator> {
   const byRef = page.getByRef(ref);
   if (!role) return byRef;
-  const candidates = name
-    ? [{ name }, { name, exact: true }]
-    : [undefined];
+  const candidates = name ? [{ name }, { name, exact: true }] : [undefined];
   for (const options of candidates) {
     const byRole = page.getByRole(role as Role, options);
-    if (
-      (await byRole.count()) === 1 &&
-      (await byRole.and(byRef).count()) === 1
-    )
+    if ((await byRole.count()) === 1 && (await byRole.and(byRef).count()) === 1)
       return byRole;
   }
   return byRef;
