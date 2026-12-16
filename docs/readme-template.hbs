@@ -85,7 +85,7 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 - **Closing keeps the document.** `close()` disposes the `Page` object, not the document; see [Closing a page](#closing-a-page).
 - **Hidden tabs keep their pace.** Actions and waits run at foreground speed in a background tab, with a few exceptions; see [Hidden tabs](#hidden-tabs).
 - **Shared JavaScript globals.** Some changes the page makes to built-in globals reach playwright-lite; see [Page globals](#page-globals).
-- **One copy per document.** Two copies loaded separately, such as an app's and an embedded widget's, interfere over dialogs, file choosers, exposed functions and console and network events, so the second copy to create a page logs a warning; their ARIA refs stay unique, the second copy's new ones starting with `f1`.
+- **One copy per document.** Copies loaded separately, such as an app's and an embedded widget's, interfere over dialogs, file choosers, exposed functions and console and network events; each later copy logs a warning.
 
 ### Page functions playwright-lite replaces
 

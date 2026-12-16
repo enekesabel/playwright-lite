@@ -278,6 +278,11 @@ try {
         body: readFileSync(file),
       });
     });
+    // Listening from the start, so a warning from the first copy counts too.
+    const warnings = [];
+    esm.on("console", (message) => {
+      if (message.type() === "warning") warnings.push(message.text());
+    });
     await esm.goto("http://consumer.test/");
     await esm.evaluate(async () => {
       const { createPage } = await import("/dist/index.mjs");
@@ -319,12 +324,8 @@ try {
     // embedded assistant each bundle the package; the query string makes the
     // browser evaluate the module again. Both store refs on the same
     // elements, so the second copy's snapshot once repeated a ref the first
-    // copy gave another element. The second copy warns that one copy per
-    // document is supported.
-    const warnings = [];
-    esm.on("console", (message) => {
-      if (message.type() === "warning") warnings.push(message.text());
-    });
+    // copy gave another element. Only the second copy warns that one copy
+    // per document is supported.
     const copies = await esm.evaluate(async () => {
       document.body.innerHTML =
         '<button>Expand sidebar</button><button id="other">Other</button>';

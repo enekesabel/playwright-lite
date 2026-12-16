@@ -73,7 +73,7 @@ export function copySeq(browserWindow: Window & typeof globalThis) {
     copySeqs.set(browserWindow, seq);
     if (seq > 0)
       browserWindow.console.warn(
-        "playwright-lite is loaded more than once in this document. Dialogs, file choosers, exposed functions and console and network events need a single copy; load @enekesabel/playwright-lite once. See https://github.com/enekesabel/playwright-lite#limits"
+        "playwright-lite is loaded more than once in this document; one copy per document is supported. See https://github.com/enekesabel/playwright-lite#limits"
       );
   }
   return seq;
