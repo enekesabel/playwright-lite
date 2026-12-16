@@ -22,6 +22,7 @@ export type { FileChooser } from "@playwright/test";
 /** Playwright's `ConsoleMessage`, re-exported for optional annotation; `createPage` still returns Playwright's own `Page` type unchanged. */
 export type { ConsoleMessage } from "./console";
 
+import { copySeq } from "./injected";
 import { PageImpl } from "./page";
 import { TypeError, resolvePageGlobals } from "virtual:playwright-lite-globals";
 
@@ -53,6 +54,8 @@ export function createPage(options: CreatePageOptions = {}): Page {
   // Pinned Playwright settles its page globals when it sets up the scripts
   // for a document; this is that point here. It applies to every page.
   resolvePageGlobals();
+  // Taken now, so a second copy of the package in the document warns at once.
+  copySeq(window);
   const page = PageImpl.fromWindow(window, options.testIdAttribute);
   if (options.actionTimeout !== undefined)
     page.setDefaultTimeout(options.actionTimeout);
