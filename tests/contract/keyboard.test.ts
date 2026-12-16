@@ -163,6 +163,39 @@ describe("Keyboard", () => {
     expect(tasks.keyup).toBeGreaterThan(tasks.keydown!);
   });
 
+  // Playwright 1.66 gives the same order: the browser handles each raw input
+  // whole, in the order it was sent.
+  it("dispatches concurrent key inputs one after another, in call order", async () => {
+    document.body.innerHTML = "<input id=input />";
+    const page = createPage();
+    const input = document.querySelector("#input") as HTMLInputElement;
+    const seen: string[] = [];
+    for (const type of ["keydown", "input", "keyup"])
+      input.addEventListener(type, (event) =>
+        seen.push(
+          `${type}:${(event as KeyboardEvent).key ?? (event as InputEvent).data}`
+        )
+      );
+    input.focus();
+
+    await Promise.all([
+      page.keyboard.press("a"),
+      page.keyboard.press("b"),
+      page.keyboard.insertText("c"),
+    ]);
+
+    expect(input.value).toBe("abc");
+    expect(seen).toEqual([
+      "keydown:a",
+      "input:a",
+      "keydown:b",
+      "input:b",
+      "input:c",
+      "keyup:a",
+      "keyup:b",
+    ]);
+  });
+
   it("stops page.keyboard input queued before the page closes", async () => {
     document.body.innerHTML = "<input id=input />";
     const page = createPage();

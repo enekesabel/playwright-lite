@@ -1289,4 +1289,38 @@ describe("Mouse", () => {
     expect(inside).toEqual(["inner"]);
     expect(outside).toEqual(["host", "host"]);
   });
+
+  // Pinned Mouse.down and Mouse.up read the position when called, so a move
+  // sent alongside does not shift them.
+  it("presses and releases where the mouse was when called, despite a concurrent move", async () => {
+    document.body.innerHTML = box("a", 10, 10) + box("b", 110, 10);
+    const page = createPage();
+    const log: string[] = [];
+    for (const type of ["mousedown", "mouseup"] as const)
+      on(type, (event) => log.push(`${type}@${id(event.target)}`));
+    await page.mouse.move(20, 20);
+
+    await Promise.all([page.mouse.down(), page.mouse.move(120, 20)]);
+    await Promise.all([page.mouse.up(), page.mouse.move(20, 20)]);
+
+    expect(log).toEqual(["mousedown@a", "mouseup@b"]);
+  });
+
+  // Pinned Mouse.click with a delay awaits each step, so its press and
+  // release land where a concurrent move left the mouse.
+  it("follows a concurrent move between the steps of a click with a delay", async () => {
+    document.body.innerHTML = box("a", 10, 10) + box("b", 110, 10);
+    const page = createPage();
+    const log: string[] = [];
+    for (const type of ["mousedown", "mouseup", "click"] as const)
+      on(type, (event) => log.push(`${type}@${id(event.target)}`));
+    await page.mouse.move(20, 20);
+
+    await Promise.all([
+      page.mouse.click(20, 20, { delay: 30 }),
+      page.mouse.move(120, 20),
+    ]);
+
+    expect(log).toEqual(["mousedown@b", "mouseup@b", "click@b"]);
+  });
 });
