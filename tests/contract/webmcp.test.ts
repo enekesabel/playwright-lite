@@ -9,12 +9,15 @@ const notEnabled =
  * A stand-in for Chromium's `document.modelContext`, in the shape the pinned
  * WebMCPScript reads, with one tool whose listing waits for `listed`.
  */
-function standInWebMCP() {
+function standInWebMCP(busyListingMs = 0) {
   let list!: () => void;
   const listed = new Promise<void>((resolve) => (list = resolve));
   const calls: unknown[] = [];
   (document as { modelContext?: unknown }).modelContext = {
     getTools: async () => {
+      // Synchronous work in the document, before the listing settles.
+      const end = Date.now() + busyListingMs;
+      while (Date.now() < end);
       await listed;
       return [{ name: "echo", description: "", source: window }];
     },
@@ -117,5 +120,28 @@ describe("WebMCP", () => {
     await new Promise((resolve) => setTimeout(resolve, 50));
 
     expect(calls).toEqual([]);
+  });
+
+  // In pinned Playwright the timer runs while the document works, so a
+  // listing that outlasts the timeout never reaches the tool.
+  it("does not start the tool when the listing's own work outlasts the timeout", async () => {
+    const { list, calls } = standInWebMCP(30);
+    list();
+    const page = createPage();
+
+    await expect(
+      page.webmcp.callTool("echo", {}, { timeout: 10 })
+    ).rejects.toThrow("webMCP.callTool: Timeout 10ms exceeded.");
+    expect(calls).toEqual([]);
+  });
+
+  it("times out a listing whose own work outlasts the timeout", async () => {
+    const { list } = standInWebMCP(30);
+    list();
+    const page = createPage();
+
+    await expect(page.webmcp.tools({ timeout: 10 })).rejects.toThrow(
+      "webMCP.tools: Timeout 10ms exceeded."
+    );
   });
 });

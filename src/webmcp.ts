@@ -1,8 +1,8 @@
 import type { WebMCP } from "@playwright/test";
 import { WebMCPScript } from "virtual:playwright-lite-webmcp";
-import { Error, Object, Promise } from "virtual:playwright-lite-globals";
+import { Date, Error, Object, Promise } from "virtual:playwright-lite-globals";
 
-import { deadlineDelay, expiresAtOnce } from "./deadline";
+import { deadlineDelay, deadlineExpiry, expiresAtOnce } from "./deadline";
 import { AdapterTimeoutError } from "./errors";
 import {
   guardLifetimeCalls,
@@ -111,7 +111,8 @@ export class PageWebMCP implements WebMCP {
    * Runs `work` against the input timeout, as the pinned progress races the
    * evaluations it awaits: a tool still running when the time is up keeps
    * running, and `checkpoint` throws once it is up, as the pinned progress
-   * refuses to start an evaluation after its deadline. `validate` checks
+   * refuses to start an evaluation after its deadline. A result that arrives
+   * after the deadline loses the race too. `validate` checks
    * the parameters first. Every error carries the API name, as the pinned
    * client adds it.
    */
@@ -128,22 +129,35 @@ export class PageWebMCP implements WebMCP {
       this.assertSupport();
       if (expiresAtOnce(timeout))
         throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
+      // The deadline starts before the work does: synchronous work in the
+      // document runs before any timer here can fire, where the pinned
+      // timer runs alongside the browser's work.
+      const expiresAt = deadlineExpiry(timeout);
+      const timedOut = () =>
+        new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       let expired: AdapterTimeoutError | undefined;
-      const result = work(() => {
+      const checkExpired = () => {
+        if (!expired && Date.now() >= expiresAt) expired = timedOut();
         if (expired) throw expired;
-      });
+      };
+      const result = work(checkExpired);
       const delay = deadlineDelay(timeout);
       if (!delay) return await result;
       const timers = this.page.timers;
       return await new Promise<T>((resolve, reject) => {
         const timer = timers.setTimeout(() => {
-          expired = new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
+          expired ??= timedOut();
           reject(expired);
         }, delay);
         result.then(
           (value) => {
             timers.clearTimeout(timer);
-            resolve(value);
+            try {
+              checkExpired();
+              resolve(value);
+            } catch (error) {
+              reject(error);
+            }
           },
           (error: unknown) => {
             timers.clearTimeout(timer);
