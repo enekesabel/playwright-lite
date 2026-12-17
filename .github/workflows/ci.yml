@@ -81,13 +81,14 @@ jobs:
   # Decides whether this PR can affect the corpus. The skip-list names the paths
   # the corpus never reads; a change to any other path, including one nobody
   # listed yet, runs it. Pushes and manual runs always run it: publish-npm needs
-  # its verdict.
+  # its verdict. It also decides whether the demo job runs.
   changes:
     name: Changes
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       corpus: ${{ steps.corpus.outputs.corpus }}
+      demo: ${{ steps.demo.outputs.demo }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: github.event_name == 'pull_request'
@@ -107,12 +108,30 @@ jobs:
           fi
           # --no-renames lists a move out of src/ as the deletion it also is.
           changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
-          skippable='^(docs/|LICENSES/|tests/contract/|\.claude/|src/.*\.test\.ts$|(README|AGENTS|CHANGELOG)\.md$|commitlint\.config\.js$|release-please-config\.json$|\.release-please-manifest\.json$)'
+          skippable='^(docs/|demo/|LICENSES/|tests/contract/|\.claude/|src/.*\.test\.ts$|(README|AGENTS|CHANGELOG)\.md$|commitlint\.config\.js$|release-please-config\.json$|\.release-please-manifest\.json$)'
           remaining=$(grep -Ev "$skippable" <<< "$changed" || true)
           if [[ -n "$changed" && -z "$remaining" ]]; then
             echo "corpus=false" >> "$GITHUB_OUTPUT"
           else
             echo "corpus=true" >> "$GITHUB_OUTPUT"
+          fi
+      # The demo installs on its own and reads nothing outside demo/, so only a
+      # change there, or to its job in this file, can break it.
+      - name: Decide whether the demo runs
+        id: demo
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+        shell: bash
+        run: |
+          if [[ "$EVENT_NAME" != pull_request ]]; then
+            echo "demo=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only --no-renames HEAD^1 HEAD)
+          if grep -Eq '^(demo/|\.github/workflows/ci\.yml$)' <<< "$changed"; then
+            echo "demo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "demo=false" >> "$GITHUB_OUTPUT"
           fi
 
   corpus-shard:
@@ -227,6 +246,38 @@ jobs:
           path: test-results/*.json
           if-no-files-found: ignore
 
+  # The in-app agent demo: its typecheck, unit tests and Playwright specs. The
+  # specs run its runtimes on the Jev stand-in or off, with the key blanked
+  # (demo/playwright.config.ts), so no step reaches a live model.
+  demo:
+    name: Demo
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.demo == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: demo
+    env:
+      # The demo's code and install already turn both off (server/telemetry-off.ts,
+      # demo/pnpm-workspace.yaml); these also cover a process that skips them.
+      COPILOTKIT_TELEMETRY_DISABLED: "true"
+      SCARF_ANALYTICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.12.0
+      - run: npm install --global pnpm@11.24.0
+      # demo/ is its own pnpm workspace, so this installs from demo/pnpm-lock.yaml.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm exec playwright install --only-shell chromium
+      - run: pnpm test:e2e
+
   consumer:
     name: Packed consumer
     needs: check
@@ -260,7 +311,7 @@ jobs:
   # skipped required check as passing.
   ci-ok:
     name: CI OK
-    needs: [changes, check, corpus-shard, corpus, consumer]
+    needs: [changes, check, corpus-shard, corpus, demo, consumer]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -270,15 +321,19 @@ jobs:
           NEEDS: ${{ toJSON(needs) }}
         shell: bash
         run: |
-          # Only the corpus jobs may be skipped, and only when "changes" said
-          # this PR cannot affect the corpus. Any other skip means a job never ran.
+          # Only the corpus jobs and the demo may be skipped, and only when
+          # "changes" said this PR cannot affect them. Any other skip means a job never ran.
           node --input-type=module -e '
             const needs = JSON.parse(process.env.NEEDS);
-            const corpusSkippable = needs.changes?.outputs?.corpus === "false";
+            const decided = needs.changes?.outputs ?? {};
+            const skippable = {
+              "corpus-shard": decided.corpus === "false",
+              corpus: decided.corpus === "false",
+              demo: decided.demo === "false",
+            };
             const failed = Object.entries(needs).filter(
               ([job, { result }]) =>
-                result !== "success" &&
-                !(corpusSkippable && result === "skipped" && ["corpus-shard", "corpus"].includes(job))
+                result !== "success" && !(result === "skipped" && skippable[job])
             );
             for (const [job, { result }] of failed) console.log(`::error::${job}: ${result}`);
             process.exitCode = failed.length ? 1 : 0;

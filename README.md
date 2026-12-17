@@ -12,6 +12,8 @@ Playwright's `Page`, `Locator` and `expect`, running inside your web app.
 
 Code that lives in the page, such as an in-app agent or a guided onboarding flow, can drive that page with Playwright's API. `createPage()` returns a Playwright `Page` for the document your script runs in, without launching a browser or connecting to a Playwright server.
 
+See it in an app: the [in-app agent demo](https://enekesabel.github.io/playwright-lite/) is a chat that points, clicks and types in a task tracker through playwright-lite. [How it's built](https://github.com/enekesabel/playwright-lite/tree/main/demo#where-playwright-lite-comes-in).
+
 ```ts
 import { createPage, expect } from "@enekesabel/playwright-lite";
 

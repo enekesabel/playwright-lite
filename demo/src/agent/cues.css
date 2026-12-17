@@ -1,0 +1,81 @@
+#agent-cues {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  /* Over the app, under CopilotKit's chat. */
+  z-index: 1000;
+}
+
+/* Placed by `transform`, which `movePointer` sets with the glide's duration. */
+.agent-pointer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 32px;
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 0.35));
+  transition-property: transform;
+  transition-timing-function: cubic-bezier(0.45, 0, 0.2, 1);
+  animation: agent-pointer-in 150ms ease-out;
+}
+
+.agent-pointer path {
+  fill: #e5484d;
+  stroke: white;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+.agent-pointer.pointing svg {
+  animation: agent-pointer-bob 1s ease-in-out infinite alternate;
+}
+
+@keyframes agent-pointer-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes agent-pointer-bob {
+  from {
+    transform: translate(0, 0);
+  }
+  to {
+    transform: translate(-4px, -4px);
+  }
+}
+
+/* Its duration comes from the pacing settings (`src/agent/pacing.ts`). */
+.agent-click-cue {
+  position: fixed;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  border: 2px solid #e5484d;
+  border-radius: 50%;
+  background: rgb(229 72 77 / 0.25);
+  animation: agent-click-cue 450ms ease-out forwards;
+}
+
+@keyframes agent-click-cue {
+  from {
+    opacity: 1;
+    transform: scale(0.5);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agent-pointer,
+  .agent-pointer.pointing svg {
+    animation: none;
+  }
+
+  .agent-click-cue {
+    animation: none;
+    opacity: 0.8;
+  }
+}

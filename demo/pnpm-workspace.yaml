@@ -1,0 +1,4 @@
+# The demo installs on its own, outside the repository's pnpm workspace.
+allowBuilds:
+  # CopilotKit's install-time telemetry; the demo never runs it.
+  "@scarf/scarf": false

@@ -1,0 +1,63 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "demo/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push queues behind a running deployment instead of cutting it off.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build the demo
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: demo
+    env:
+      # The demo's code and install already turn both off (server/telemetry-off.ts,
+      # demo/pnpm-workspace.yaml); these also cover a process that skips them.
+      COPILOTKIT_TELEMETRY_DISABLED: "true"
+      SCARF_ANALYTICS: "false"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: 24.12.0
+      - run: npm install --global pnpm@11.24.0
+      # demo/ is its own pnpm workspace, so this installs from demo/pnpm-lock.yaml.
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+        env:
+          # The deployed runtime (demo/vercel.json routes this path); a public URL, not a secret.
+          VITE_RUNTIME_URL: https://playwright-lite-demo.vercel.app/api/copilotkit
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: demo/dist
+
+  deploy:
+    name: Deploy
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+        id: deployment

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "pnpm install --frozen-lockfile",
+  "buildCommand": "mkdir -p runtime-static && printf 'User-agent: *\\nDisallow: /\\n' > runtime-static/robots.txt",
+  "outputDirectory": "runtime-static",
+  "rewrites": [
+    { "source": "/api/copilotkit/(.*)", "destination": "/api/copilotkit" }
+  ],
+  "functions": { "api/copilotkit.ts": { "maxDuration": 60 } }
+}
