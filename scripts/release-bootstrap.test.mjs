@@ -27,6 +27,9 @@ test("bootstrap release configuration stays consistent", () => {
     `expected the manifest to be unreleased or at the package version, got ${manifest["."]}`
   );
   assert.equal(packageConfig.prerelease, true);
+  // Before 1.0, a breaking change bumps the minor and a feature the patch, as in ayme's releases.
+  assert.equal(packageConfig["bump-minor-pre-major"], true);
+  assert.equal(packageConfig["bump-patch-for-minor-pre-major"], true);
   assert.equal(packageConfig["include-component-in-tag"], false);
   assert.match(
     packageJson.version,
