@@ -1,9 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { createPage } from "../../src/index";
 
 const notEnabled =
   'WebMCP is not enabled. Launch the browser with the "--enable-features=WebMCP" argument.';
+
+/**
+ * A stand-in for Chromium's `document.modelContext`, in the shape the pinned
+ * WebMCPScript reads, with one tool whose listing waits for `listed`.
+ */
+function standInWebMCP() {
+  let list!: () => void;
+  const listed = new Promise<void>((resolve) => (list = resolve));
+  const calls: unknown[] = [];
+  (document as { modelContext?: unknown }).modelContext = {
+    getTools: async () => {
+      await listed;
+      return [{ name: "echo", description: "", source: window }];
+    },
+    executeTool: async (_tool: unknown, input: unknown) => {
+      calls.push(input);
+      return input;
+    },
+  };
+  return { list, calls };
+}
 
 async function rejection(promise: Promise<unknown>) {
   return (await promise.then(
@@ -13,6 +34,10 @@ async function rejection(promise: Promise<unknown>) {
 }
 
 describe("WebMCP", () => {
+  afterEach(() => {
+    delete (document as { modelContext?: unknown }).modelContext;
+  });
+
   // The contract browser runs without `--enable-features=WebMCP`, so the
   // document has no WebMCP entry point.
   it("rejects with Playwright's not-enabled error when the document has no WebMCP entry point", async () => {
@@ -50,5 +75,33 @@ describe("WebMCP", () => {
     await expect(page.webmcp.callTool(42 as unknown as string)).rejects.toThrow(
       "webMCP.callTool: name: expected string, got number"
     );
+  });
+
+  // Pinned client/webmcp.ts serializes the input when callTool is called.
+  it("sends the input as it was when callTool was called", async () => {
+    const { list, calls } = standInWebMCP();
+    const page = createPage();
+    const input = { text: "before" };
+
+    const result = page.webmcp.callTool("echo", input);
+    input.text = "after";
+    list();
+
+    await expect(result).resolves.toEqual({ text: "before" });
+    expect(calls).toEqual([{ text: "before" }]);
+  });
+
+  // The pinned progress refuses to start an evaluation after its deadline.
+  it("does not start the tool once the timeout has passed", async () => {
+    const { list, calls } = standInWebMCP();
+    const page = createPage();
+
+    await expect(
+      page.webmcp.callTool("echo", {}, { timeout: 10 })
+    ).rejects.toThrow("webMCP.callTool: Timeout 10ms exceeded.");
+    list();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(calls).toEqual([]);
   });
 });

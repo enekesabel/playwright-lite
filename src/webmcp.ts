@@ -55,9 +55,10 @@ export class PageWebMCP implements WebMCP {
     options: TimeoutOptions = {}
   ): Promise<unknown> {
     // Pinned client/webmcp.ts serializes the input before the call starts,
-    // so an input it cannot serialize fails first, without the API name.
-    this.page.evaluation.unwrapHandles(input);
-    return this.run("webMCP.callTool", options, async () => {
+    // so an input it cannot serialize fails first, without the API name, and
+    // the tool gets the input as it was at the call.
+    const sent = this.page.evaluation.snapshot(input);
+    return this.run("webMCP.callTool", options, async (checkpoint) => {
       name = validateString(name, "name");
       const tools = await this.listTools();
       if (!tools.some((tool) => tool.name === name)) {
@@ -69,6 +70,7 @@ export class PageWebMCP implements WebMCP {
               : " The frame does not register any WebMCP tools.")
         );
       }
+      checkpoint();
       return this.page.evaluation.byValue(
         (params: { name: string; input: object }) =>
           new WebMCPScript(this.page.window).callTool(
@@ -76,7 +78,7 @@ export class PageWebMCP implements WebMCP {
             params.input
           ),
         true,
-        { name, input: input ?? {} }
+        { name, input: sent ?? {} }
       );
     });
   }
@@ -98,24 +100,28 @@ export class PageWebMCP implements WebMCP {
   /**
    * Runs `work` against the input timeout, as the pinned progress races the
    * evaluations it awaits: a tool still running when the time is up keeps
-   * running. Every error carries the API name, as the pinned client adds it.
+   * running, and `checkpoint` throws once it is up, as the pinned progress
+   * refuses to start an evaluation after its deadline. Every error carries
+   * the API name, as the pinned client adds it.
    */
   private async run<T>(
     apiName: string,
     options: TimeoutOptions,
-    work: () => Promise<T>
+    work: (checkpoint: () => void) => Promise<T>
   ): Promise<T> {
     try {
       const timeout = this.inputTimeout(options.timeout);
-      const result = work();
+      let expired: AdapterTimeoutError | undefined;
+      const result = work(() => {
+        if (expired) throw expired;
+      });
       if (timeout === 0) return await result;
       const timers = this.page.timers;
       return await new Promise<T>((resolve, reject) => {
-        const timer = timers.setTimeout(
-          () =>
-            reject(new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`)),
-          timeout
-        );
+        const timer = timers.setTimeout(() => {
+          expired = new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
+          reject(expired);
+        }, timeout);
         result.then(
           (value) => {
             timers.clearTimeout(timer);
