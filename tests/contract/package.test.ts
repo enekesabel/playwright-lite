@@ -31,22 +31,25 @@ describe("public browser entry", () => {
     ).not.toThrow();
   });
 
-  // Pinned playwright/src/index.ts sets the context defaults to
-  // `actionTimeout || 0` and `navigationTimeout || 0`, unchecked.
-  it("hands timeouts on unchecked, as Playwright Test does", async () => {
+  // Pinned playwright/src/index.ts reads both options as `|| 0`, unchecked.
+  it("reads a given timeout as `|| 0`, unchecked, as Playwright Test does", async () => {
+    document.body.innerHTML = "<p>Ready</p>";
+    const withOptions = (options: Record<string, unknown>) =>
+      createPage(options as CreatePageOptions);
+    for (const actionTimeout of [null, ""])
+      await expect(
+        withOptions({ actionTimeout }).innerText("p"),
+        String(actionTimeout)
+      ).resolves.toBe("Ready");
     await expect(
-      createPage({ actionTimeout: -1 }).innerText("#missing")
-    ).rejects.toThrow("Timeout -1ms exceeded");
+      withOptions({ actionTimeout: -1 }).innerText("p")
+    ).rejects.toThrow("Timeout -1ms exceeded.");
     await expect(
-      createPage({
-        actionTimeout: "5",
-      } as unknown as CreatePageOptions).innerText("#missing")
-    ).rejects.toThrow("timeout: expected float, got string");
+      withOptions({ actionTimeout: "5" }).innerText("p")
+    ).rejects.toThrow("page.innerText: timeout: expected float, got string");
     await expect(
-      createPage({
-        navigationTimeout: "5",
-      } as unknown as CreatePageOptions).goBack()
-    ).rejects.toThrow("timeout: expected float, got string");
+      withOptions({ navigationTimeout: "5" }).goBack()
+    ).rejects.toThrow("page.goBack: timeout: expected float, got string");
   });
 
   it("rejects invalid test-ID attributes", () => {

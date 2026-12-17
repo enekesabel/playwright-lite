@@ -12,6 +12,8 @@ import {
   Object,
 } from "virtual:playwright-lite-globals";
 
+import { CallValidationError } from "./protocolValidation";
+
 /** Pinned client/errors.ts `TargetClosedError` default message. */
 export const TARGET_CLOSED_MESSAGE =
   "Target page, context or browser has been closed";
@@ -40,14 +42,22 @@ export class TargetClosedError extends Error {
 
 /**
  * Pinned client methods prefix an error with the member that raised it. An
- * `AbortError` is prefixed once; the closed error is re-prefixed from its
- * reason, so the outermost member's name is the one reported.
+ * `AbortError` is prefixed once; the closed error and a failed call check are
+ * re-prefixed from their reason, so the outermost member's name is the one
+ * reported.
  */
 export function prefixApiError(error: unknown, apiName: string): unknown {
-  if (isTargetClosedError(error)) error.message = `${apiName}: ${error.reason}`;
+  if (isReasonError(error)) error.message = `${apiName}: ${error.reason}`;
   else if (error instanceof Error && error.name === "AbortError")
     error.message = `${apiName}: ${error.message}`;
   return error;
+}
+
+/** An error `prefixApiError` names from its unprefixed `reason`. */
+function isReasonError(
+  error: unknown
+): error is TargetClosedError | CallValidationError {
+  return isTargetClosedError(error) || error instanceof CallValidationError;
 }
 
 export function isTargetClosedError(
@@ -157,8 +167,8 @@ export type LifetimeCalls<T, Api> = {
  * Makes each named method of `prototype` a call within its page's lifetime:
  * after `close()` it rejects with the default closed message, as the pinned
  * dispatcher answers a call on a disposed object whatever the close reason,
- * and an error the closure caused (carrying the reason) is reported under the
- * call's API name.
+ * and an error the closure caused (carrying the reason) or a failed call
+ * check is reported under the call's API name.
  *
  * `calls` is a record rather than a list so its type can require every member
  * `LifetimeCalls` selects: a new async member cannot be left unguarded.
@@ -185,9 +195,7 @@ export function guardLifetimeCalls<T extends object>(
         try {
           return await call.apply(this, args);
         } catch (error) {
-          throw isTargetClosedError(error)
-            ? prefixApiError(error, apiName)
-            : error;
+          throw isReasonError(error) ? prefixApiError(error, apiName) : error;
         }
       },
     });

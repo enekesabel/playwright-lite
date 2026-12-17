@@ -25,7 +25,9 @@ export async function withValidationPrefix<T>(
   try {
     return await run();
   } catch (error) {
-    if (error instanceof ValidationError)
+    if (error instanceof CallValidationError)
+      error.message = `${apiName}: ${error.reason}`;
+    else if (error instanceof ValidationError)
       error.message = `${apiName}: ${error.message}`;
     throw error;
   }
@@ -49,6 +51,32 @@ export function validateFloat(value: unknown, name: string): number {
   if (value instanceof Number) return value.valueOf();
   if (typeof value === "number") return value;
   throw new Error(`${name}: expected float, got ${typeof value}`);
+}
+
+/**
+ * A failed protocol check that the guarded member reports under its API name
+ * (see `guardLifetimeCalls`), as pinned `_wrapApiCall` prefixes the error of
+ * the outermost API call. `reason` keeps the text without a name, as
+ * `TargetClosedError`'s does, so a nested call never stacks two.
+ */
+export class CallValidationError extends ValidationError {
+  readonly reason: string;
+
+  constructor(message: string) {
+    super(message);
+    this.reason = message;
+  }
+}
+
+/**
+ * `validateFloat` for a value a guarded member sends: the call metadata's
+ * `timeout`, which the pinned server checks, or `page.waitForTimeout`'s
+ * `waitTimeout`, which the pinned client checks.
+ */
+export function validateCallFloat(value: unknown, name: string): number {
+  if (value instanceof Number) return value.valueOf();
+  if (typeof value === "number") return value;
+  throw new CallValidationError(`${name}: expected float, got ${typeof value}`);
 }
 
 /**

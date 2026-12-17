@@ -48,8 +48,8 @@ export function createPage(options: CreatePageOptions = {}): Page {
   // Taken now, so a second copy of the package in the document warns at once.
   copySeq(window);
   const page = PageImpl.fromWindow(window, options.testIdAttribute);
-  // Pinned playwright/src/index.ts hands the two options to the context as
-  // `actionTimeout || 0` and `navigationTimeout || 0`.
+  // A given option is read as `|| 0`, as pinned playwright/src/index.ts
+  // reads `actionTimeout` and `navigationTimeout`.
   if (options.actionTimeout !== undefined)
     page.setDefaultTimeout(options.actionTimeout || 0);
   if (options.navigationTimeout !== undefined)

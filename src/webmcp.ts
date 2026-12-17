@@ -2,7 +2,7 @@ import type { WebMCP } from "@playwright/test";
 import { WebMCPScript } from "virtual:playwright-lite-webmcp";
 import { Error, Object, Promise } from "virtual:playwright-lite-globals";
 
-import { deadlineDelay } from "./deadline";
+import { deadlineDelay, expiresAtOnce } from "./deadline";
 import { AdapterTimeoutError } from "./errors";
 import {
   guardLifetimeCalls,
@@ -59,38 +59,47 @@ export class PageWebMCP implements WebMCP {
     // so an input it cannot serialize fails first, without the API name, and
     // the tool gets the input as it was at the call.
     const sent = this.page.evaluation.snapshot(input);
-    return this.run("webMCP.callTool", options, async (checkpoint) => {
-      name = validateString(name, "name");
-      const tools = await this.listTools();
-      if (!tools.some((tool) => tool.name === name)) {
-        const available = tools.map((tool) => tool.name);
-        throw new Error(
-          `No WebMCP tool named "${name}".` +
-            (available.length
-              ? ` Available tools: ${available.join(", ")}.`
-              : " The frame does not register any WebMCP tools.")
+    return this.run(
+      "webMCP.callTool",
+      options,
+      async (checkpoint) => {
+        const tools = await this.listTools();
+        if (!tools.some((tool) => tool.name === name)) {
+          const available = tools.map((tool) => tool.name);
+          throw new Error(
+            `No WebMCP tool named "${name}".` +
+              (available.length
+                ? ` Available tools: ${available.join(", ")}.`
+                : " The frame does not register any WebMCP tools.")
+          );
+        }
+        checkpoint();
+        return this.page.evaluation.byValue(
+          (params: { name: string; input: object }) =>
+            new WebMCPScript(this.page.window).callTool(
+              params.name,
+              params.input
+            ),
+          true,
+          { name, input: sent ?? {} }
         );
-      }
-      checkpoint();
-      return this.page.evaluation.byValue(
-        (params: { name: string; input: object }) =>
-          new WebMCPScript(this.page.window).callTool(
-            params.name,
-            params.input
-          ),
-        true,
-        { name, input: sent ?? {} }
-      );
-    });
+      },
+      // The pinned client checks `name` before the server checks the timeout.
+      () => (name = validateString(name, "name"))
+    );
   }
 
-  private async listTools(): Promise<WebMCPTool[]> {
+  /** Pinned `assertBrowserSupport`, which each call runs first. */
+  private assertSupport(): void {
     const document = this.page.window.document as { modelContext?: unknown };
     const navigator = this.page.window.navigator as { modelContext?: unknown };
     if (!(document.modelContext ?? navigator.modelContext))
       throw new Error(
         'WebMCP is not enabled. Launch the browser with the "--enable-features=WebMCP" argument.'
       );
+  }
+
+  private async listTools(): Promise<WebMCPTool[]> {
     const tools = await this.page.evaluation.byValue(
       () => new WebMCPScript(this.page.window).tools(),
       true
@@ -102,16 +111,23 @@ export class PageWebMCP implements WebMCP {
    * Runs `work` against the input timeout, as the pinned progress races the
    * evaluations it awaits: a tool still running when the time is up keeps
    * running, and `checkpoint` throws once it is up, as the pinned progress
-   * refuses to start an evaluation after its deadline. Every error carries
-   * the API name, as the pinned client adds it.
+   * refuses to start an evaluation after its deadline. `validate` checks
+   * the parameters first. Every error carries the API name, as the pinned
+   * client adds it.
    */
   private async run<T>(
     apiName: string,
     options: TimeoutOptions,
-    work: (checkpoint: () => void) => Promise<T>
+    work: (checkpoint: () => void) => Promise<T>,
+    validate?: () => void
   ): Promise<T> {
     try {
+      validate?.();
       const timeout = this.inputTimeout(options.timeout);
+      // The pinned task checks support at once, before its timer can fire.
+      this.assertSupport();
+      if (expiresAtOnce(timeout))
+        throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       let expired: AdapterTimeoutError | undefined;
       const result = work(() => {
         if (expired) throw expired;

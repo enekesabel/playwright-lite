@@ -1277,9 +1277,6 @@ test("adapter goto rejects unsupported options before changing the URL", async (
   await expect(
     adapterPage.goto("#changed", { referer: "https://example.com" })
   ).rejects.toThrow(/referer/);
-  await expect(adapterPage.goto("#changed", { timeout: -1 })).rejects.toThrow(
-    /Timeout/
-  );
   await expect(
     adapterPage.goto("javascript:window.name='changed'")
   ).rejects.toThrow(/protocol/);

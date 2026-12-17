@@ -14,7 +14,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { compressCallLog } from "./callLog";
-import { deadlineDelay } from "./deadline";
+import { deadlineDelay, expiresAtOnce } from "./deadline";
 import { AdapterTimeoutError } from "./errors";
 import { isTargetClosedError, TargetClosedError } from "./lifetime";
 import { timersFor } from "./timers";
@@ -362,6 +362,11 @@ export function capture(task: CaptureTask): Promise<Uint8Array> {
   const stop = new AbortController();
   const { signal } = task;
   if (signal.aborted) return Promise.reject(aborted(signal, log, false));
+  const timeoutError = () =>
+    new AdapterTimeoutError(
+      `${task.apiName}: Timeout ${task.timeout}ms exceeded.${callLog(log)}`
+    );
+  if (expiresAtOnce(task.timeout)) return Promise.reject(timeoutError());
   const coordinator = coordinatorFor(task.window);
   const document = task.window.document;
   let release!: () => void;
@@ -402,12 +407,7 @@ export function capture(task: CaptureTask): Promise<Uint8Array> {
     const delay = deadlineDelay(task.timeout);
     if (delay)
       timer = timersFor(task.window).setTimeout(
-        () =>
-          cancel(
-            new AdapterTimeoutError(
-              `${task.apiName}: Timeout ${task.timeout}ms exceeded.${callLog(log)}`
-            )
-          ),
+        () => cancel(timeoutError()),
         delay
       );
     work.then(

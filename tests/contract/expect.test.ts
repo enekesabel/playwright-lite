@@ -1174,6 +1174,26 @@ describe("Page assertions", () => {
     }
   });
 
+  // Pinned `toHaveURLWithPredicate` waits through the client's `waitForURL`,
+  // which reads a timeout that is not a number as the navigation default.
+  it("waits for a URL predicate with the navigation default for a non-number timeout", async () => {
+    const page = createPage({ navigationTimeout: 0 });
+    const original = location.href;
+    const timer = window.setTimeout(
+      () => history.replaceState(null, "", "#predicate-default"),
+      50
+    );
+    try {
+      await browserExpect(page).toHaveURL(
+        (url) => url.hash === "#predicate-default",
+        { timeout: "5" as unknown as number }
+      );
+    } finally {
+      window.clearTimeout(timer);
+      history.replaceState(null, "", original);
+    }
+  });
+
   it("matches pinned invalid-value and regular-expression failure formatting", async () => {
     const page = createPage();
     const invalid = (await browserExpect(page)
