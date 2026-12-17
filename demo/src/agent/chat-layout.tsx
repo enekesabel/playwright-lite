@@ -23,16 +23,11 @@ export const header: CopilotSidebarProps["header"] = {
   ),
 };
 
-/** The suggested prompts, as things to try. Each runs a fixed script and never reaches Jev, and the label says so. */
+/** The suggested prompts, under a "Things to try" label. Each runs a fixed script and never reaches Jev. */
 export const thingsToTry: CopilotSidebarProps["suggestionView"] = {
   children: ({ container }) => (
     <div>
-      <p className="mx-4 mb-2 text-xs font-semibold">
-        Things to try{" "}
-        <span className="text-muted-foreground font-normal">
-          · scripted runs, free
-        </span>
-      </p>
+      <p className="mx-4 mb-2 text-xs font-semibold">Things to try</p>
       {container}
     </div>
   ),

@@ -5,6 +5,8 @@ A small task tracker with a CopilotKit chat. Ask it to show you something
 bank" to Work`), and an agent does it inside the page with
 [Playwright Lite](https://github.com/enekesabel/playwright-lite).
 
+Try it at <https://enekesabel.github.io/playwright-lite/>.
+
 ## Where Playwright Lite comes in
 
 [`src/agent/page-tools.ts`](src/agent/page-tools.ts) is the whole
