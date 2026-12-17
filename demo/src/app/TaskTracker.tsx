@@ -81,10 +81,11 @@ export function TaskTracker() {
       ref={setAppElement}
       className={cn(
         `theme-${settings.theme.toLowerCase()}`,
-        "bg-background text-foreground flex-1"
+        // A container, so the app fits the column the chat leaves it rather than the window.
+        "bg-background text-foreground @container flex-1"
       )}
     >
-      <header className="bg-card flex h-14 items-center gap-6 border-b px-8">
+      <header className="bg-card flex h-14 items-center gap-3 border-b px-4 @lg:gap-6 @lg:px-8">
         <span className="flex items-center gap-2 text-[15px] font-semibold">
           <span className="bg-primary text-primary-foreground grid size-6 place-items-center rounded-md">
             <CheckIcon className="size-3.5" strokeWidth={3} aria-hidden />
@@ -103,7 +104,7 @@ export function TaskTracker() {
             />
           ))}
         </nav>
-        <span className="text-muted-foreground ml-auto flex items-center gap-2 text-sm">
+        <span className="text-muted-foreground ml-auto flex shrink-0 items-center gap-2 text-sm whitespace-nowrap">
           <span
             className="bg-primary/10 text-primary grid size-7 place-items-center rounded-full text-xs font-semibold"
             aria-hidden="true"
@@ -113,7 +114,7 @@ export function TaskTracker() {
           {settings.displayName}
         </span>
       </header>
-      <main className="max-w-3xl px-8 py-8">
+      <main className="max-w-3xl px-4 py-8 @lg:px-8">
         <DropdownContainer value={appElement}>
           {route.page === "inbox" && (
             <Inbox

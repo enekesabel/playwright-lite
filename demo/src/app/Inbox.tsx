@@ -69,8 +69,12 @@ export function Inbox({
         onToggle={onToggle}
       />
       <Card className="py-0">
-        <form className="flex items-end gap-3 p-4" onSubmit={submit}>
-          <div className="grid flex-1 gap-2">
+        {/* In a narrow column the task's title takes its own line. */}
+        <form
+          className="flex flex-wrap items-end gap-3 p-4 @lg:flex-nowrap"
+          onSubmit={submit}
+        >
+          <div className="grid w-full gap-2 @lg:w-auto @lg:flex-1">
             <Label htmlFor={ids.title}>New task</Label>
             <Input
               id={ids.title}
