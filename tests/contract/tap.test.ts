@@ -42,6 +42,17 @@ describe("Locator.tap", () => {
 
   // Contract coverage: the pinned test that waits for a hidden element taps
   // an ElementHandle and never waits for enabled.
+  // Pinned checks touch support in its server task before the first browser
+  // round trip, so even a timeout that expires at once reports it.
+  it("reports missing touch support before an out-of-range timeout", async () => {
+    document.body.innerHTML = "<button id=a>a</button>";
+    const page = createPage();
+
+    await expect(page.locator("#a").tap({ timeout: -1 })).rejects.toThrow(
+      "locator.tap: The page does not support tap. Use hasTouch context option to enable touch support."
+    );
+  });
+
   it("waits until the element is visible and enabled, then taps it", async () => {
     emulateTouch();
     document.body.innerHTML =

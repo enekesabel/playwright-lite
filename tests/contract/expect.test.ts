@@ -1178,16 +1178,17 @@ describe("Page assertions", () => {
   // which reads a timeout that is not a number as the navigation default.
   it("waits for a URL predicate with the navigation default for a non-number timeout", async () => {
     const page = createPage({ navigationTimeout: 0 });
+    // The URL changes after expect's own default would have expired.
+    const assert = browserExpect.configure({ timeout: 20 });
     const original = location.href;
     const timer = window.setTimeout(
       () => history.replaceState(null, "", "#predicate-default"),
-      50
+      100
     );
     try {
-      await browserExpect(page).toHaveURL(
-        (url) => url.hash === "#predicate-default",
-        { timeout: "5" as unknown as number }
-      );
+      await assert(page).toHaveURL((url) => url.hash === "#predicate-default", {
+        timeout: "5" as unknown as number,
+      });
     } finally {
       window.clearTimeout(timer);
       history.replaceState(null, "", original);

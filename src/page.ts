@@ -1012,8 +1012,6 @@ export class PageImpl {
     }
     log.push(...waitingFor);
     const deadline = deadlineExpiry(timeout);
-    // Even the one-shot check below takes the pinned server a round trip.
-    if (expiresAtOnce(timeout)) return unmatched("timedOut");
 
     // Pinned `Frame._expectInternal` logs every check that does not settle the
     // assertion, the one-shot check included.
@@ -1210,10 +1208,6 @@ export class PageImpl {
             }
           );
 
-    // A URL predicate waits through the client's `waitForURL`, which checks
-    // the URL before its timer can fire; the server needs a round trip.
-    if (!predicate && expiresAtOnce(timeout)) return unmatched("timedOut");
-
     // Pinned Frame.expect runs the locator handlers before its first check
     // and before every retry, on the assertion's one deadline. A retry here is
     // a document observation, so one due while observing runs first and the
@@ -1244,6 +1238,11 @@ export class PageImpl {
     let last = check();
     if (last.matches !== isNot)
       return { matches: !isNot, received: { value: last.received } };
+    // Pinned `Frame.expect` finishes its one-shot check even past the
+    // deadline and retries no further. A URL predicate waits through the
+    // client's `waitForURL`, whose own timer still runs.
+    if (!predicate && Date.now() >= handlerDeadline.expiresAt)
+      return unmatched("timedOut", last);
 
     let result: PageExpectationResult | undefined;
     let checkpoint: Promise<unknown> | undefined;
@@ -1993,32 +1992,21 @@ export class PageImpl {
     },
     label: string
   ) {
-    const handlerLog: string[] = [];
-    try {
-      await this.waitForSelectorInRoot(
-        this.document,
-        selector,
-        {
-          state: options.state,
-          signal: options.signal,
-          strict: true,
-          timeout: options.timeout,
-        },
-        undefined,
-        handlerLog
-      );
-    } catch (error) {
-      if (!(error instanceof AdapterTimeoutError)) throw error;
-      // The wait checked this timeout before it could time out.
-      const timeout = this.resolveTimeout(
-        options.timeout,
-        DEFAULT_ACTION_TIMEOUT
-      );
-      throw new AdapterTimeoutError(
-        `locator.waitFor: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${options.state}${handlerLog.map((line) => `\n  - ${line}`).join("")}\n  - Timed out waiting for ${label} to become ${options.state}.`,
-        { cause: error }
-      );
-    }
+    await this.waitForSelectorInRoot(
+      this.document,
+      selector,
+      {
+        state: options.state,
+        signal: options.signal,
+        strict: true,
+        timeout: options.timeout,
+      },
+      undefined,
+      (timeout, handlerLog) =>
+        new AdapterTimeoutError(
+          `locator.waitFor: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${options.state}${handlerLog.map((line) => `\n  - ${line}`).join("")}\n  - Timed out waiting for ${label} to become ${options.state}.`
+        )
+    );
   }
 
   async setInputFilesSelector(
@@ -3135,23 +3123,23 @@ export class PageImpl {
     );
     const delay = deadlineDelay(timeout);
     // Native relative URLs use this document's base, not a Node test config.
+    const target = URL.canParse(url, this.document.baseURI)
+      ? new URL(url, this.document.baseURI)
+      : undefined;
+    const timeoutError = () =>
+      new AdapterTimeoutError(
+        `page.goto: Timeout ${timeout}ms exceeded. URL: ${target?.href ?? url}`
+      );
+    // Pinned gets an invalid URL's error from the browser inside
+    // `progress.race`, which a timeout that expires at once wins.
+    if (expiresAtOnce(timeout)) throw timeoutError();
     // An unparseable URL fails navigation the way the browser reports it,
     // rather than surfacing the URL constructor's own TypeError.
-    let target: URL;
-    try {
-      target = new URL(url, this.document.baseURI);
-    } catch {
-      throw new Error("page.goto: Cannot navigate to invalid URL");
-    }
+    if (!target) throw new Error("page.goto: Cannot navigate to invalid URL");
     if (
       !["http:", "https:", "about:", "file:", "data:"].includes(target.protocol)
     )
       throw new Error(`Unsupported navigation protocol: ${target.protocol}`);
-    const timeoutError = () =>
-      new AdapterTimeoutError(
-        `page.goto: Timeout ${timeout}ms exceeded. URL: ${target.href}`
-      );
-    if (expiresAtOnce(timeout)) throw timeoutError();
     // The DOM typings declare `navigation` unconditionally. A document with
     // no current entry (the initial about:blank) has its Navigation API
     // events disabled, so its navigate() promises never settle.
@@ -4744,7 +4732,8 @@ export class PageImpl {
     selector: string,
     options: WaitForSelectorOptions,
     apiName = "page.waitForSelector",
-    handlerLog: string[] = []
+    /** Builds the timeout error from the timeout this call resolved once. */
+    timeoutErrorFor?: (timeout: number, handlerLog: string[]) => Error
   ): Promise<AdapterElementHandle | null> {
     assertWaitForSelectorOptions(options, apiName);
     const state = options.state ?? "visible";
@@ -4755,10 +4744,13 @@ export class PageImpl {
       DEFAULT_ACTION_TIMEOUT
     );
     const deadline = deadlineExpiry(timeout);
+    const handlerLog: string[] = [];
     const timeoutError = () =>
-      new AdapterTimeoutError(
-        `${apiName}: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${state}${handlerLog.map((line) => `\n  - ${line}`).join("")}`
-      );
+      timeoutErrorFor
+        ? timeoutErrorFor(timeout, handlerLog)
+        : new AdapterTimeoutError(
+            `${apiName}: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${state}${handlerLog.map((line) => `\n  - ${line}`).join("")}`
+          );
     if (expiresAtOnce(timeout)) throw timeoutError();
 
     while (true) {

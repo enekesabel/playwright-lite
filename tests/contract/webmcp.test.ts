@@ -77,6 +77,20 @@ describe("WebMCP", () => {
     );
   });
 
+  // The pinned protocol validates the name before the server checks the
+  // timeout, and the server task checks support before its timer can fire.
+  it("checks the tool name before the timeout, and WebMCP support before it expires", async () => {
+    const page = createPage();
+    page.setDefaultTimeout("20" as unknown as number);
+
+    await expect(page.webmcp.callTool(1 as unknown as string)).rejects.toThrow(
+      "webMCP.callTool: name: expected string, got number"
+    );
+    await expect(createPage().webmcp.tools({ timeout: -1 })).rejects.toThrow(
+      `webMCP.tools: ${notEnabled}`
+    );
+  });
+
   // Pinned client/webmcp.ts serializes the input when callTool is called.
   it("sends the input as it was when callTool was called", async () => {
     const { list, calls } = standInWebMCP();

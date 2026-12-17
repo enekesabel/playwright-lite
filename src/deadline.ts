@@ -25,12 +25,16 @@ export function deadlineDelay(timeout: unknown): number {
 
 /**
  * Whether a call the pinned server runs under its progress timeout expires
- * before its first attempt: Node fires the timer for a timeout outside
- * [1, 2^31 - 1] after 1 ms, before any browser round trip answers, where a
- * check in the document would finish within that millisecond.
+ * before its first attempt, where a check in the document would finish
+ * within the same millisecond. Pinned server/progress.ts arms Node's timer
+ * with `deadline - monotonicTime()`, a hair under the timeout, and Node
+ * raises a delay below 1 to 1 and truncates 1.x to 1: so up to a timeout of
+ * 2, as for one outside [1, 2^31 - 1], the timer fires after Node's 1 ms
+ * floor, before a browser round trip answers. A longer timer's race with
+ * the round trip depends on the browser, so the cut sits at that floor.
  */
 export function expiresAtOnce(timeout: number): boolean {
-  return !!timeout && nodeTimerDelay(timeout) !== timeout;
+  return !!timeout && !(timeout > 2 && timeout <= TIMEOUT_MAX);
 }
 
 /**

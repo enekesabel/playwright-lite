@@ -83,6 +83,17 @@ describe("Page.goto", () => {
     expect(frameWindow().location.href).toBe(assetUrl());
   });
 
+  // Pinned gets an invalid URL's error from the browser, which its 1 ms timer
+  // for an out-of-range timeout beats.
+  it("times out before reporting an invalid URL with an out-of-range timeout", async () => {
+    await expect(
+      createPage().goto("http://[", { timeout: -1 })
+    ).rejects.toThrow("page.goto: Timeout -1ms exceeded. URL: http://[");
+    await expect(createPage().goto("http://[")).rejects.toThrow(
+      "page.goto: Cannot navigate to invalid URL"
+    );
+  });
+
   it("resolves null for a fragment navigation without the Navigation API", async () => {
     const { page, frameWindow } = await framePage(assetUrl());
     Object.defineProperty(frameWindow(), "navigation", {

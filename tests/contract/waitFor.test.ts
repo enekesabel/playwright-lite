@@ -105,6 +105,19 @@ describe("Locator.waitFor", () => {
     await page.locator("div").waitFor({ state: "visible", timeout: 1000 });
   });
 
+  // Pinned resolves the timeout once, when the call is sent.
+  it("reports the default timeout it started with when the default changes", async () => {
+    document.body.innerHTML = "";
+    const page = createPage();
+    page.setDefaultTimeout(30);
+    const waiting = page.locator("#never").waitFor();
+    page.setDefaultTimeout("20" as unknown as number);
+
+    await expect(waiting).rejects.toThrow(
+      "locator.waitFor: Timeout 30ms exceeded."
+    );
+  });
+
   it("keeps locator waitFor strict", async () => {
     document.body.innerHTML = `<div class=duplicate></div><div class=duplicate></div>`;
     const page = createPage();
