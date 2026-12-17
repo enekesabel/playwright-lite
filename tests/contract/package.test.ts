@@ -31,16 +31,23 @@ describe("public browser entry", () => {
     ).not.toThrow();
   });
 
-  it.each(["actionTimeout", "navigationTimeout"] as const)(
-    "rejects invalid %s values",
-    (name) => {
-      for (const value of [-1, NaN, Infinity, "5", null]) {
-        expect(() =>
-          createPage({ [name]: value } as CreatePageOptions)
-        ).toThrow(`${name} must be a finite, non-negative number.`);
-      }
-    }
-  );
+  // Pinned playwright/src/index.ts sets the context defaults to
+  // `actionTimeout || 0` and `navigationTimeout || 0`, unchecked.
+  it("hands timeouts on unchecked, as Playwright Test does", async () => {
+    await expect(
+      createPage({ actionTimeout: -1 }).innerText("#missing")
+    ).rejects.toThrow("Timeout -1ms exceeded");
+    await expect(
+      createPage({
+        actionTimeout: "5",
+      } as unknown as CreatePageOptions).innerText("#missing")
+    ).rejects.toThrow("timeout: expected float, got string");
+    await expect(
+      createPage({
+        navigationTimeout: "5",
+      } as unknown as CreatePageOptions).goBack()
+    ).rejects.toThrow("timeout: expected float, got string");
+  });
 
   it("rejects invalid test-ID attributes", () => {
     for (const testIdAttribute of ["", " ", null, 5]) {

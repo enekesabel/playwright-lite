@@ -2,6 +2,7 @@ import type { WebMCP } from "@playwright/test";
 import { WebMCPScript } from "virtual:playwright-lite-webmcp";
 import { Error, Object, Promise } from "virtual:playwright-lite-globals";
 
+import { deadlineDelay } from "./deadline";
 import { AdapterTimeoutError } from "./errors";
 import {
   guardLifetimeCalls,
@@ -41,7 +42,7 @@ export class PageWebMCP implements WebMCP {
 
   constructor(
     private readonly page: PageImpl,
-    /** The page's input timeout for an explicit `timeout`, validated. */
+    /** The page's timeout for an explicit `timeout`, as the protocol checks it. */
     private readonly inputTimeout: (timeout: number | undefined) => number
   ) {}
 
@@ -115,13 +116,14 @@ export class PageWebMCP implements WebMCP {
       const result = work(() => {
         if (expired) throw expired;
       });
-      if (timeout === 0) return await result;
+      const delay = deadlineDelay(timeout);
+      if (!delay) return await result;
       const timers = this.page.timers;
       return await new Promise<T>((resolve, reject) => {
         const timer = timers.setTimeout(() => {
           expired = new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
           reject(expired);
-        }, timeout);
+        }, delay);
         result.then(
           (value) => {
             timers.clearTimeout(timer);

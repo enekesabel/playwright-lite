@@ -210,6 +210,43 @@ describe("timeouts", () => {
       );
   });
 
+  // Pinned client/timeoutSettings.ts stores a default unchecked; the server
+  // validates the call metadata's `timeout: tFloat`, while a client-side
+  // `Waiter` hands the value to Node's timer, which coerces it.
+  it("fails each checked call while a default is not a number", async () => {
+    const page = createPage();
+    page.setDefaultTimeout("20" as unknown as number);
+    await expect(page.innerText("#missing")).rejects.toThrow(
+      "timeout: expected float, got string"
+    );
+    await expect(page.locator("#missing").click()).rejects.toThrow(
+      "timeout: expected float, got string"
+    );
+    await expect(page.waitForEvent("load")).rejects.toThrow(
+      'page.waitForEvent: Timeout 20ms exceeded while waiting for event "load"'
+    );
+
+    page.setDefaultTimeout(null as unknown as number);
+    await expect(page.innerText("#missing")).rejects.toThrow(
+      "timeout: expected float, got object"
+    );
+
+    page.setDefaultNavigationTimeout("20" as unknown as number);
+    await expect(page.goBack()).rejects.toThrow(
+      "timeout: expected float, got string"
+    );
+  });
+
+  it("expires at once for a negative or infinite default", async () => {
+    const page = createPage();
+    for (const timeout of [-1, Infinity]) {
+      page.setDefaultTimeout(timeout);
+      await expect(page.innerText("#missing")).rejects.toThrow(
+        `Timeout ${timeout}ms exceeded`
+      );
+    }
+  });
+
   it("applies the navigation timeout to history traversal", async () => {
     // The traversal commits, then waits for a `load` that never comes.
     const page = createPage({ navigationTimeout: 20 });
@@ -238,12 +275,12 @@ describe("timeouts", () => {
   });
 });
 
-describe("timeout: 0", () => {
+describe("timeout option values", () => {
   // Every configured default is shorter than the delay, so only a wait
   // without a deadline sees its condition become true.
   const DEFAULT_TIMEOUT = 20;
   const DELAY = 100;
-  type Options = { timeout: 0; signal?: AbortSignal };
+  type Options = { timeout: number; signal?: AbortSignal };
   type Member = [string, (options: Options) => Promise<unknown>, () => void];
 
   /** Each member with the change that ends its wait. */
@@ -332,15 +369,73 @@ describe("timeout: 0", () => {
     history.replaceState(null, "", location.pathname + location.search);
   });
 
-  it.each(names)(
-    "%s waits past the default until its condition holds",
-    async (apiName) => {
+  const withTimeouts = (timeouts: number[]) =>
+    names.flatMap((name) =>
+      timeouts.map((timeout) => [name, timeout] as const)
+    );
+
+  // Pinned server/progress.ts arms no deadline for a falsy timeout.
+  it.each(withTimeouts([0, NaN]))(
+    "%s waits past the default with timeout %s",
+    async (apiName, timeout) => {
       const [, run, settle] = member(apiName);
       const timer = window.setTimeout(settle, DELAY);
       try {
-        await run({ timeout: 0 });
+        await run({ timeout });
       } finally {
         window.clearTimeout(timer);
+      }
+    }
+  );
+
+  // Node's timer fires after 1 ms for a delay below 1 or above 2^31 - 1.
+  it.each(withTimeouts([-1, Infinity]))(
+    "%s expires at once with timeout %s",
+    async (apiName, timeout) => {
+      const [, run, settle] = member(apiName);
+      const timer = window.setTimeout(settle, DELAY);
+      try {
+        const error = await run({ timeout }).then(
+          () => undefined,
+          (error: Error) => error
+        );
+        // An assertion reports its timeout in its own message format.
+        expect(error?.message, apiName).toContain(`${timeout}ms`);
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+  );
+
+  // Pinned client/timeoutSettings.ts uses only a number option; a matcher
+  // replaces only `null` and `undefined` with the configured timeout.
+  it.each(names)(
+    "%s falls back to the default for a non-number timeout",
+    async (apiName) => {
+      const [, run] = member(apiName);
+      for (const timeout of ["5", null] as unknown as number[]) {
+        const error = await run({ timeout }).then(
+          () => undefined,
+          (error: Error & { matcherResult?: { timeout?: number } }) => error
+        );
+        if (!apiName.startsWith("expect("))
+          expect(error?.message, apiName).toContain(
+            `Timeout ${DEFAULT_TIMEOUT}ms exceeded`
+          );
+        else if (timeout === null)
+          expect(error?.message, apiName).toContain(`${DEFAULT_TIMEOUT}ms`);
+        // The pinned server rejects the call before any check, and pinned
+        // `Frame._expect` reports that as a mismatch with no received value
+        // and no call log, which pinned `toMatchAriaSnapshot` then reads
+        // `.raw` from.
+        else if (apiName === "expect(locator).toMatchAriaSnapshot")
+          expect(error, apiName).toBeInstanceOf(TypeError);
+        else
+          expect(error?.matcherResult, apiName).toMatchObject({
+            pass: false,
+            log: [],
+            timeout: undefined,
+          });
       }
     }
   );

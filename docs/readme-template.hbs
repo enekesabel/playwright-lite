@@ -245,6 +245,7 @@ How the Page, Locator and ElementHandle actions, and the navigation waits, repor
 - `fill()`, `clear()` and `selectOption()` keep a shorter call log, where Playwright logs every step as it does for `click()`.
 - A pointer action looks its locator up again before each retry and moves on to a different element that now matches first, where Playwright keeps the element it resolved until that element leaves the DOM.
 - `waitForNavigation()`, `waitForURL()`, `waitForLoadState()`, `goBack()`, `goForward()` and `reload()` time out with only `page.<method>: Timeout <n>ms exceeded.`, where Playwright appends the navigation steps it logged, such as `waiting for navigation until "load"`.
+- While `setDefaultTimeout()` or `setDefaultNavigationTimeout()` holds a value that is not a number, a call that uses it rejects with `timeout: expected float, got string`, where Playwright puts the API name first, as in `page.click: timeout: expected float, got string`.
 
 </details>
 

@@ -14,6 +14,7 @@
 
 import type { Locator, Page } from "@playwright/test";
 import { compressCallLog } from "./callLog";
+import { deadlineDelay } from "./deadline";
 import { AdapterTimeoutError } from "./errors";
 import { isTargetClosedError, TargetClosedError } from "./lifetime";
 import { timersFor } from "./timers";
@@ -305,7 +306,7 @@ export type CaptureTask = {
   window: Window & typeof globalThis;
   encoding: ScreenshotEncoding;
   preparation: ScreenshotPreparation;
-  /** The resolved timeout; 0 waits without a limit. */
+  /** The resolved timeout, read as `deadlineDelay` reads it. */
   timeout: number;
   /** The caller's signal bound to the page's lifetime. */
   signal: AbortSignal;
@@ -398,7 +399,8 @@ export function capture(task: CaptureTask): Promise<Uint8Array> {
     };
     const onAbort = () => cancel(aborted(signal, log, true));
     signal.addEventListener("abort", onAbort, { once: true });
-    if (task.timeout > 0)
+    const delay = deadlineDelay(task.timeout);
+    if (delay)
       timer = timersFor(task.window).setTimeout(
         () =>
           cancel(
@@ -406,7 +408,7 @@ export function capture(task: CaptureTask): Promise<Uint8Array> {
               `${task.apiName}: Timeout ${task.timeout}ms exceeded.${callLog(log)}`
             )
           ),
-        task.timeout
+        delay
       );
     work.then(
       (bytes) => settle(() => resolve(bytes!)),
