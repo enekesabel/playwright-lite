@@ -974,7 +974,7 @@ function doCheck(entries) {
   console.log(`Reconciled: ${reconciled} / ${result.total}`);
   console.log(`Newly passing: ${result.newlyPassing.length}`);
   console.log(
-    `Passing through the native driver, so never promotable: ${result.nativePassed}`
+    `Passing with more than setup on the native driver, so never promotable: ${result.nativePassed}`
   );
   console.log(`Regressions: ${result.regressions.length}`);
 
