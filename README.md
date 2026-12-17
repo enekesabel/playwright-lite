@@ -14,6 +14,8 @@ Code that lives in the page, such as an in-app agent or a guided onboarding flow
 
 See it in an app: the [in-app agent demo](https://enekesabel.github.io/playwright-lite/) is a chat that points, clicks and types in a task tracker through playwright-lite. [How it's built](https://github.com/enekesabel/playwright-lite/tree/main/demo#where-playwright-lite-comes-in).
 
+[![The in-app agent demo: a visitor types two requests into the chat, and the agent points at the New project field, then types "Call the bank", picks Work and adds the task](https://raw.githubusercontent.com/enekesabel/playwright-lite/main/docs/readme/demo.webp)](https://enekesabel.github.io/playwright-lite/)
+
 ```ts
 import { createPage, expect } from "@enekesabel/playwright-lite";
 
