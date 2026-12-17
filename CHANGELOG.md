@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.10.1](https://github.com/enekesabel/playwright-lite/compare/v0.10.0...v0.10.1) (2026-12-17)
+
+
+### Features
+
+* support page.webmcp in the current document ([#320](https://github.com/enekesabel/playwright-lite/issues/320)) ([c3a62bf](https://github.com/enekesabel/playwright-lite/commit/c3a62bfd1852e12513db7c4cac53e2208a408bbe))
+
+
+### Bug Fixes
+
+* deliver every click when several clicks on one element run at once ([#317](https://github.com/enekesabel/playwright-lite/issues/317)) ([b58eacb](https://github.com/enekesabel/playwright-lite/commit/b58eacb693ace164d2e5c4b84e8b8b3141147dc3))
+* keep ARIA refs unique when the package is loaded twice in one document ([#314](https://github.com/enekesabel/playwright-lite/issues/314)) ([9134756](https://github.com/enekesabel/playwright-lite/commit/91347568ed03d7bb08716c18f61d50eaef88b7f4))
+* keep highlights per page and remove them when the page closes ([#318](https://github.com/enekesabel/playwright-lite/issues/318)) ([442f020](https://github.com/enekesabel/playwright-lite/commit/442f0205f3440e4baee6da3989c42f6669c79c1f))
+* report each console and network call once after resubscribing over a page wrapper ([#315](https://github.com/enekesabel/playwright-lite/issues/315)) ([2e129c0](https://github.com/enekesabel/playwright-lite/commit/2e129c063c9be8cb280090a2264a62339f2fdb55))
+
 ## [0.10.0](https://github.com/enekesabel/playwright-lite/compare/v0.9.4...v0.10.0) (2026-12-14)
 
 
