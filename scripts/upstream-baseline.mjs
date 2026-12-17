@@ -168,13 +168,17 @@ export function compareBaseline(entries, baseline, names) {
         )
     )
     .map((review) => review.id);
-  const newlyPassing = passed
-    .filter((e) => !baselineSet.has(e.id))
+  const unreviewed = passed.filter((e) => !baselineSet.has(e.id));
+  // Promotion refuses a test that ran more than setup natively, so listing it
+  // as a candidate would only send a reviewer to a dead end.
+  const newlyPassing = unreviewed
+    .filter((e) => nativeBeyondSetup(e).length === 0)
     .map((e) => e.id);
 
   return {
     regressions: regressions.sort(),
     newlyPassing: newlyPassing.sort(),
+    nativePassed: unreviewed.length - newlyPassing.length,
     baselinePassing: baselineSet.size,
     currentPassing: passed.map((e) => e.id).sort(),
     failed: failed.length,
@@ -969,6 +973,9 @@ function doCheck(entries) {
   );
   console.log(`Reconciled: ${reconciled} / ${result.total}`);
   console.log(`Newly passing: ${result.newlyPassing.length}`);
+  console.log(
+    `Passing with more than setup on the native driver, so never promotable: ${result.nativePassed}`
+  );
   console.log(`Regressions: ${result.regressions.length}`);
 
   const clusters = clusterFailures(entries, corpusSpecs);
