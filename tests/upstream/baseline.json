@@ -3,7 +3,7 @@
     "repository": "microsoft/playwright",
     "commit": "3c14ce782706e0a5c474a7034e5eafbd4fe0b7a4"
   },
-  "selectedTestCount": 2272,
+  "selectedTestCount": 2287,
   "reviewed": [
     {
       "id": "elementhandle-bounding-box.spec.ts > EH-007 should force a layout",
@@ -6528,6 +6528,61 @@
       "id": "page-aria-snapshot.spec.ts > AR-173 should snapshot option and optgroup with label attribute",
       "method": "Locator.ariaSnapshot",
       "evidence": "The group and option use their labels, with an empty label falling back to the option text."
+    },
+    {
+      "id": "webmcp-disabled.spec.ts > WM-015 should throw when the browser was launched without WebMCP",
+      "method": "WebMCP.tools",
+      "evidence": "In a Chromium launched without --enable-features=WebMCP, tools() rejects with 'WebMCP is not enabled.' naming '--enable-features=WebMCP': the document has no WebMCP entry point, which is what this package checks. No navigation; the page stays about:blank."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-001 should list tools registered by the page",
+      "method": "WebMCP.tools",
+      "evidence": "With an add tool registered with an input schema and readOnlyHint: true and a noop tool with neither, tools() returns {name, description, inputSchema, annotations: {readOnly: true}} for add and only {name, description} for noop: the schema comes back as an object, the hint maps to readOnly, and absent fields are omitted. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-002 should report no tools when the page registers none",
+      "method": "WebMCP.tools",
+      "evidence": "On an empty page of a WebMCP-enabled Chromium, tools() resolves to [] rather than rejecting: a document with the entry point and no registrations lists nothing. Native goto only loads the page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-003 should call a tool",
+      "method": "WebMCP.callTool",
+      "evidence": "callTool('add', {a: 2, b: 40}) resolves to {content: [{type: 'text', text: '42'}]}: the input reaches the tool's execute() and the result Chromium hands back as JSON is parsed into the object the tool resolved. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-004 should return isError results as is",
+      "method": "WebMCP.callTool",
+      "evidence": "A tool resolving {content: [...], isError: true} makes callTool('broken'), called without input, resolve to that object unchanged instead of throwing. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-005 should throw when the tool throws",
+      "method": "WebMCP.callTool",
+      "evidence": "A tool whose execute() throws makes callTool('throwing') reject with Chromium's 'Tool execution failed' error, the assertion's Chromium branch. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-006 should throw for an unknown tool",
+      "method": "WebMCP.callTool",
+      "evidence": "With only add registered, callTool('missing') rejects with 'No WebMCP tool named \"missing\"' and 'Available tools: add': the pinned server's unknown-tool error names the frame's tools. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-007 should time out when the tool does not settle",
+      "method": "WebMCP.callTool",
+      "evidence": "A tool whose execute() never settles makes callTool('stuck', {}, {timeout: 500}) reject with 'Timeout 500ms exceeded': the call races its explicit timeout. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-009 should list a tool registered after load",
+      "method": "WebMCP.tools",
+      "evidence": "After Page.evaluate registers a late tool once the page has loaded, a second tools() lists ['add', 'late']: each call reads the registrations at call time. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-010 should list tools while a tool is running",
+      "method": "WebMCP.tools",
+      "evidence": "While callTool('gated') waits in the tool's execute(), tools() still lists both tools; after Page.evaluate releases the tool, the pending callTool resolves to its released result, so a running tool blocks neither call. Native goto only loads the registering page."
+    },
+    {
+      "id": "webmcp.spec.ts > WM-011 should list declarative tools",
+      "method": "WebMCP.tools",
+      "evidence": "A <form toolname tooldescription> makes tools() list a subscribe tool whose inputSchema has an email string property, and callTool on it with {timeout: 500} times out, since a declarative tool waits for the user to submit the form. Native goto only loads the page."
     }
   ]
 }

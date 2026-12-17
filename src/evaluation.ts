@@ -46,8 +46,26 @@ export class Evaluation {
    * reconstructed callable the page function receives.
    */
   private argument(value: unknown, exposeFunctions = false) {
-    // Preserve handle wrappers across the client/server value copy, then let
-    // the utility serializer replace them with the controlled browser objects.
+    const copy = this.snapshot(value, exposeFunctions);
+    const handles: unknown[] = [];
+    const serialized = serializeAsCallArgument(copy, (candidate) => {
+      if (candidate instanceof AdapterJSHandle) {
+        handles.push(candidate.valueForEvaluation(this));
+        return { h: handles.length - 1 };
+      }
+      return { fallThrough: candidate };
+    });
+    return { serialized, handles };
+  }
+
+  /**
+   * The client/server value copy of an argument, handles kept: what the
+   * pinned client sends when the call is made, so later changes to `value`
+   * do not reach the page.
+   */
+  snapshot(value: unknown, exposeFunctions = false): unknown {
+    // Preserve handle wrappers across the client/server value copy; the
+    // utility serializer later replaces them with the controlled objects.
     const references: unknown[] = [];
     const protocolValue = serializeValue(value, (candidate) => {
       if (candidate instanceof AdapterJSHandle) {
@@ -64,16 +82,7 @@ export class Evaluation {
       }
       return { fallThrough: candidate };
     });
-    const copy = parseSerializedValue(protocolValue, references);
-    const handles: unknown[] = [];
-    const serialized = serializeAsCallArgument(copy, (candidate) => {
-      if (candidate instanceof AdapterJSHandle) {
-        handles.push(candidate.valueForEvaluation(this));
-        return { h: handles.length - 1 };
-      }
-      return { fallThrough: candidate };
-    });
-    return { serialized, handles };
+    return parseSerializedValue(protocolValue, references);
   }
 
   /** Replaces the handles inside a protocol argument with their values. */

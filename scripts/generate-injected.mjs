@@ -104,6 +104,13 @@ try {
   console.log(
     `UtilityScript: ${utility.byteLength} bytes, sha256 ${createHash("sha256").update(utility).digest("hex")}`
   );
+  const webMCP = readFileSync(
+    resolve(checkout, "packages/playwright-core/src/generated/webMCPSource.ts")
+  );
+  output("build/generated/webMCPSource.ts", webMCP);
+  console.log(
+    `WebMCPScript: ${webMCP.byteLength} bytes, sha256 ${createHash("sha256").update(webMCP).digest("hex")}`
+  );
   console.log(
     `InjectedScript: ${artifact.byteLength} bytes, sha256 ${createHash("sha256").update(artifact).digest("hex")}`
   );

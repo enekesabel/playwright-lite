@@ -9,6 +9,8 @@ export const corpus = {
   sourcePaths: {
     "locator-highlight.spec.ts": "tests/library/locator-highlight.spec.ts",
     "tap.spec.ts": "tests/library/tap.spec.ts",
+    "webmcp.spec.ts": "tests/library/webmcp.spec.ts",
+    "webmcp-disabled.spec.ts": "tests/library/webmcp-disabled.spec.ts",
   },
   specs: {
     "page-click.spec.ts":
@@ -225,6 +227,10 @@ export const corpus = {
       "88a5d8c28071ceae69c13489baaf4db96be2b666d5ad95cd2aa42819c5e3021e",
     "tap.spec.ts":
       "9f8cf097fa1be3ee891284f8c878ee8e8c640f1b746e1ccaa5044f757f8eab44",
+    "webmcp.spec.ts":
+      "652d2bf127bbe1f78d0bce2ecf8ee50a3c0d669cb244b4d09512316c656e5622",
+    "webmcp-disabled.spec.ts":
+      "69e3b77ad647f476f8415e0a5f1b00149f6e539d0274cbc928d6815a7a5a1c3d",
   },
 } as const;
 

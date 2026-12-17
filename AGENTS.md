@@ -18,7 +18,9 @@ certify navigation compatibility. No failed adapter call is retried via the
 native driver. Every operation under review and every assertion in those specs
 still uses the browser adapter. Native `goto` ends at the test's first adapter
 call: a listed spec's later `goto` routes through the adapter like any other
-member and fails there, so a mid-test navigation is never faked. Out-of-scope
+member and fails there, so a mid-test navigation is never faked. Pages a
+spec creates through the library `browser` in `browserTest`, its `page`
+fixture included, always get this native setup `goto`, under the same cutoff. Out-of-scope
 setup members such as `setContent` have no such cutoff: they are never under
 review, so promotion accepts them wherever they ran (see Baseline promotion).
 `Selectors.register` is the one adapter call that does not end native setup

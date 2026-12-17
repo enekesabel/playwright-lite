@@ -1522,6 +1522,8 @@ function createPageProxy(realPage: Page, state: AdapterPageState): Page {
     localStorage: createWebStorageProxy(realPage, "localStorage"),
     sessionStorage: createWebStorageProxy(realPage, "sessionStorage"),
   };
+  // One per page, as Playwright's `page.webmcp` is one object.
+  const webmcp = createWebMCPProxy(realPage, state);
 
   // Route a member through the adapter page in the browser. Both method calls
   // and property accesses go through the adapter so that unsupported members
@@ -1586,6 +1588,9 @@ function createPageProxy(realPage: Page, state: AdapterPageState): Page {
       if (prop === "mouse") return createMouseProxy(realPage);
       if (prop === "localStorage" || prop === "sessionStorage")
         return storage[prop];
+      // WebMCP is the same kind of property; tools() and callTool() execute
+      // in the browser adapter and never on the native page.webmcp.
+      if (prop === "webmcp") return webmcp;
 
       // Explicit fixture setup, never fallback after an adapter failure. Only
       // opted-in spec files reach this branch, and only until the test first
@@ -2020,6 +2025,40 @@ function createWebStorageProxy(
     removeItem: (name) => call<void>("removeItem", [name]),
     clear: () => call<void>("clear", []),
   };
+}
+
+function createWebMCPProxy(
+  realPage: Page,
+  state: AdapterPageState
+): Page["webmcp"] {
+  const call = async (method: "tools" | "callTool", args: unknown[]) =>
+    decodeBridgeResult(
+      await evaluateAdapter<unknown>(
+        realPage,
+        ({ method: member, args: rawArgs }) => {
+          const host = window as any;
+          return host.__pwLiteInvokeAdapter(async () => {
+            const webmcp = host.__pwLiteAdapterPage.webmcp;
+            // A missing member is reported as such, like a Page member the
+            // adapter does not have.
+            if (typeof webmcp?.[member] !== "function")
+              throw new TypeError(
+                `__pwLiteAdapterPage.webmcp.${member} is not a function`
+              );
+            return host.__pwLiteEncodeAdapterResult(
+              await webmcp[member](...host.__pwLiteDecodeBridgeValue(rawArgs))
+            );
+          });
+        },
+        { method, args: encodeBridgeValueForPage(args, realPage) as unknown[] }
+      ),
+      realPage,
+      state
+    );
+  return {
+    tools: (...args: unknown[]) => call("tools", args),
+    callTool: (...args: unknown[]) => call("callTool", args),
+  } as Page["webmcp"];
 }
 
 function createKeyboardProxy(realPage: Page) {
@@ -3114,6 +3153,11 @@ function initializeAdapterBridge(
     ]);
   if (host.__pwLiteAdapterPage.touchscreen)
     instrument(host.__pwLiteAdapterPage.touchscreen, "Touchscreen", ["tap"]);
+  if (host.__pwLiteAdapterPage.webmcp)
+    instrument(host.__pwLiteAdapterPage.webmcp, "WebMCP", [
+      "tools",
+      "callTool",
+    ]);
   for (const kind of ["localStorage", "sessionStorage"])
     instrument(host.__pwLiteAdapterPage[kind], `Page.${kind}`, [
       "items",

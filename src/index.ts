@@ -42,24 +42,17 @@ export function createPage(options: CreatePageOptions = {}): Page {
   ) {
     throw new TypeError("testIdAttribute must be a non-empty string.");
   }
-  for (const name of ["actionTimeout", "navigationTimeout"] as const) {
-    const value = options[name];
-    if (
-      value !== undefined &&
-      (typeof value !== "number" || !Number.isFinite(value) || value < 0)
-    ) {
-      throw new TypeError(`${name} must be a finite, non-negative number.`);
-    }
-  }
   // Pinned Playwright settles its page globals when it sets up the scripts
   // for a document; this is that point here. It applies to every page.
   resolvePageGlobals();
   // Taken now, so a second copy of the package in the document warns at once.
   copySeq(window);
   const page = PageImpl.fromWindow(window, options.testIdAttribute);
+  // A given option is read as `|| 0`, as pinned playwright/src/index.ts
+  // reads `actionTimeout` and `navigationTimeout`.
   if (options.actionTimeout !== undefined)
-    page.setDefaultTimeout(options.actionTimeout);
+    page.setDefaultTimeout(options.actionTimeout || 0);
   if (options.navigationTimeout !== undefined)
-    page.setDefaultNavigationTimeout(options.navigationTimeout);
+    page.setDefaultNavigationTimeout(options.navigationTimeout || 0);
   return page as unknown as Page;
 }

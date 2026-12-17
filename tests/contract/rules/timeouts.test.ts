@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import type { Page } from "@playwright/test";
 
 import { ADAPTER_TIMEOUT_ERROR } from "../../../src/errors";
@@ -114,6 +114,18 @@ describe("timeouts", () => {
 
     await page.locator("#late").click({ timeout: 0 });
     expect(clicks).toBe(1);
+  });
+
+  // Pinned server/progress.ts arms Node's timer a hair under the timeout,
+  // and Node runs any delay below 2 after its 1 ms floor.
+  it("expires a server call at once up to a timeout of 2", async () => {
+    document.body.innerHTML = "<p>Ready</p>";
+    const text = createPage().locator("p");
+    for (const timeout of [0.5, 1, 2])
+      await expect(text.innerText({ timeout }), `${timeout}`).rejects.toThrow(
+        `Timeout ${timeout}ms exceeded.`
+      );
+    await expect(text.innerText({ timeout: 3 })).resolves.toBe("Ready");
   });
 
   it("applies stored default timeouts to queries, waitForFunction and waitForEvent", async () => {
@@ -238,12 +250,143 @@ describe("timeouts", () => {
   });
 });
 
-describe("timeout: 0", () => {
+describe("default timeout values", () => {
+  type Run = (page: Page) => Promise<unknown>;
+
+  // Each call would succeed at once on this document without its timeout.
+  const READY = '<button id="target">Ready</button>';
+
+  /**
+   * Members whose pinned client sends the timeout to the server, which checks
+   * it as the call metadata's `timeout: tFloat` and runs the call under it.
+   */
+  const serverChecked: [string, Run][] = [
+    ["page.innerText", (page) => page.innerText("#target")],
+    ["locator.click", (page) => page.locator("#target").click()],
+    ["page.waitForSelector", (page) => page.waitForSelector("#target")],
+    ["page.waitForFunction", (page) => page.waitForFunction(() => true)],
+    ["page.ariaSnapshot", (page) => page.ariaSnapshot()],
+    ["locator.ariaSnapshot", (page) => page.locator("#target").ariaSnapshot()],
+    [
+      "locator.ariaSnapshotJSON",
+      (page) => page.locator("#target").ariaSnapshotJSON({ mode: "ai" }),
+    ],
+    ["page.screenshot", (page) => page.screenshot()],
+    ["page.goBack", (page) => page.goBack()],
+    [
+      "webMCP.tools",
+      (page) => {
+        (document as { modelContext?: unknown }).modelContext = {
+          getTools: async () => [],
+        };
+        return page.webmcp.tools();
+      },
+    ],
+  ];
+
+  /**
+   * Members whose pinned client waits itself: its `Waiter` hands the
+   * timeout to Node's timer, which coerces it, and never sends it.
+   */
+  const clientWaiters: [string, Run, string][] = [
+    [
+      "page.waitForEvent",
+      (page) => page.waitForEvent("load"),
+      'page.waitForEvent: Timeout 20ms exceeded while waiting for event "load"',
+    ],
+    [
+      "page.waitForLoadState",
+      // Network idle takes at least 500 ms.
+      (page) => page.waitForLoadState("networkidle"),
+      "page.waitForLoadState: Timeout 20ms exceeded.",
+    ],
+    [
+      "page.waitForURL",
+      (page) => page.waitForURL(/#never$/),
+      "page.waitForURL: Timeout 20ms exceeded.",
+    ],
+  ];
+
+  /** A page whose default and navigation default are both `timeout`. */
+  const pageWithDefault = (timeout: unknown) => {
+    const page = createPage();
+    page.setDefaultTimeout(timeout as number);
+    page.setDefaultNavigationTimeout(timeout as number);
+    return page;
+  };
+
+  const rejection = (promise: Promise<unknown>) =>
+    promise.then(
+      () => undefined,
+      (error: Error) => error
+    );
+
+  beforeEach(() => {
+    document.body.innerHTML = READY;
+  });
+
+  afterEach(() => {
+    delete (document as { modelContext?: unknown }).modelContext;
+  });
+
+  // Pinned client/timeoutSettings.ts stores a default unchecked, and pinned
+  // `_wrapApiCall` names the member whose call the server refused.
+  it.each(serverChecked)(
+    "%s rejects a default that is not a number",
+    async (apiName, run) => {
+      for (const [timeout, type] of [
+        ["20", "string"],
+        [null, "object"],
+      ]) {
+        const error = await rejection(run(pageWithDefault(timeout)));
+        expect(error?.message, `${apiName} ${type}`).toBe(
+          `${apiName}: timeout: expected float, got ${type}`
+        );
+      }
+    }
+  );
+
+  it.each(clientWaiters)(
+    "%s waits for a default that is not a number as Node's timer reads it",
+    async (_apiName, run, message) => {
+      const error = await rejection(run(pageWithDefault("20")));
+      expect(error?.message).toBe(message);
+    }
+  );
+
+  // Node fires the pinned server's timer after 1 ms for a timeout outside
+  // [1, 2^31 - 1], before the browser answers the call's first attempt.
+  it.each(serverChecked)(
+    "%s expires before its first attempt with an out-of-range default",
+    async (apiName, run) => {
+      for (const timeout of [-1, Infinity, 2 ** 31]) {
+        const error = await rejection(run(pageWithDefault(timeout)));
+        expect(error?.message, `${apiName} ${timeout}`).toContain(
+          `Timeout ${timeout}ms exceeded.`
+        );
+      }
+    }
+  );
+
+  // The pinned client resolves these before it arms its 1 ms timer.
+  it.each([
+    ["page.waitForLoadState", (page: Page) => page.waitForLoadState()],
+    ["page.waitForURL", (page: Page) => page.waitForURL(location.href)],
+  ])(
+    "%s still settles a condition that holds with an out-of-range default",
+    async (_apiName, run) => {
+      for (const timeout of [-1, Infinity])
+        await expect(run(pageWithDefault(timeout))).resolves.toBeUndefined();
+    }
+  );
+});
+
+describe("timeout option values", () => {
   // Every configured default is shorter than the delay, so only a wait
   // without a deadline sees its condition become true.
   const DEFAULT_TIMEOUT = 20;
   const DELAY = 100;
-  type Options = { timeout: 0; signal?: AbortSignal };
+  type Options = { timeout: number; signal?: AbortSignal };
   type Member = [string, (options: Options) => Promise<unknown>, () => void];
 
   /** Each member with the change that ends its wait. */
@@ -294,6 +437,11 @@ describe("timeout: 0", () => {
         (o) => assert(page).toHaveURL(/#timeout-zero$/, o),
         setHash,
       ],
+      [
+        "expect(page).toHaveURL(predicate)",
+        (o) => assert(page).toHaveURL((url) => url.hash === "#timeout-zero", o),
+        setHash,
+      ],
       ["locator.waitFor", (o) => target.waitFor(o), showTarget],
       [
         "page.waitForSelector",
@@ -332,16 +480,158 @@ describe("timeout: 0", () => {
     history.replaceState(null, "", location.pathname + location.search);
   });
 
-  it.each(names)(
-    "%s waits past the default until its condition holds",
-    async (apiName) => {
+  const withTimeouts = (timeouts: number[]) =>
+    names.flatMap((name) =>
+      timeouts.map((timeout) => [name, timeout] as const)
+    );
+
+  // Pinned server/progress.ts arms no deadline for a falsy timeout.
+  it.each(withTimeouts([0, NaN]))(
+    "%s waits past the default with timeout %s",
+    async (apiName, timeout) => {
       const [, run, settle] = member(apiName);
       const timer = window.setTimeout(settle, DELAY);
       try {
-        await run({ timeout: 0 });
+        await run({ timeout });
       } finally {
         window.clearTimeout(timer);
       }
+    }
+  );
+
+  /**
+   * Checks a call ended by its expired timeout. An assertion reports it in
+   * its own message format, after its first check.
+   */
+  const expectExpired = (
+    apiName: string,
+    error: Error | undefined,
+    timeout: number
+  ) => expect(error?.message, apiName).toContain(`${timeout}ms`);
+
+  // Node's timer fires after 1 ms for a delay below 1 or above 2^31 - 1.
+  it.each(withTimeouts([-1, Infinity]))(
+    "%s expires at once with timeout %s",
+    async (apiName, timeout) => {
+      const [, run, settle] = member(apiName);
+      const timer = window.setTimeout(settle, DELAY);
+      try {
+        const error = await run({ timeout }).then(
+          () => undefined,
+          (error: Error) => error
+        );
+        expectExpired(apiName, error, timeout);
+      } finally {
+        window.clearTimeout(timer);
+      }
+    }
+  );
+
+  /**
+   * The members that check before their timer can fire: an assertion,
+   * whose pinned first check always finishes (server/frames.ts `expect`),
+   * and a member whose pinned client waits itself, checking first.
+   */
+  const checksFirst = names.filter(
+    (name) => name.startsWith("expect(") || name === "page.waitForURL"
+  );
+
+  // The pinned server's 1 ms timer fires before the browser answers even a
+  // check whose condition already holds, unless that check comes first.
+  it.each(withTimeouts([-1, Infinity]))(
+    "%s settles before any check whose condition holds with timeout %s",
+    async (apiName, timeout) => {
+      const [, run, settle] = member(apiName);
+      settle();
+      const error = await run({ timeout }).then(
+        () => undefined,
+        (error: Error) => error
+      );
+      if (checksFirst.includes(apiName)) expect(error, apiName).toBeUndefined();
+      else expectExpired(apiName, error, timeout);
+    }
+  );
+
+  // Pinned `Frame.expect` reports the value its one-shot check received.
+  it.each([
+    [
+      "expect(locator).toHaveText",
+      (page: Page, o: Options) =>
+        browserExpect(page.locator("#target")).toHaveText("Ready", o),
+    ],
+    [
+      "expect(page).toHaveTitle",
+      (page: Page, o: Options) => browserExpect(page).toHaveTitle("Ready", o),
+    ],
+  ] as const)(
+    "%s reports its first check's received value with an expired timeout",
+    async (apiName, run) => {
+      document.body.innerHTML = '<button id="target">Waiting</button>';
+      document.title = "Waiting";
+      const error = await run(createPage(), { timeout: Infinity }).then(
+        () => undefined,
+        (error: Error & { matcherResult?: Record<string, unknown> }) => error
+      );
+      expect(error?.matcherResult, apiName).toMatchObject({
+        pass: false,
+        actual: "Waiting",
+        timeout: Infinity,
+      });
+    }
+  );
+
+  /**
+   * The assertions the pinned server checks, whose matcher sends a timeout
+   * other than `null` or `undefined` as it is. A URL predicate waits
+   * through the client's `waitForURL` instead.
+   */
+  const serverAssertions = names.filter(
+    (name) =>
+      name.startsWith("expect(") && name !== "expect(page).toHaveURL(predicate)"
+  );
+
+  // Pinned client/timeoutSettings.ts uses only a number option, and a
+  // matcher replaces `null` with the configured timeout. A URL predicate's
+  // message reports a non-number as given, so expect.test.ts covers it.
+  it.each(names)(
+    "%s falls back to the default for a non-number timeout",
+    async (apiName) => {
+      const [, run] = member(apiName);
+      const timeouts = apiName.startsWith("expect(") ? [null] : ["5", null];
+      for (const timeout of timeouts as unknown as number[]) {
+        const error = await run({ timeout }).then(
+          () => undefined,
+          (error: Error) => error
+        );
+        // An assertion reports its timeout in its own message format.
+        expect(error?.message, `${apiName} ${timeout}`).toContain(
+          apiName.startsWith("expect(")
+            ? `${DEFAULT_TIMEOUT}ms`
+            : `Timeout ${DEFAULT_TIMEOUT}ms exceeded`
+        );
+      }
+    }
+  );
+
+  // The pinned server rejects the call before any check, and pinned
+  // `Frame._expect` reports that as a mismatch with no received value and
+  // no call log, which pinned `toMatchAriaSnapshot` then reads `.raw` from.
+  it.each(serverAssertions)(
+    "%s fails without a check for a non-number timeout",
+    async (apiName) => {
+      const [, run] = member(apiName);
+      const error = await run({ timeout: "5" as unknown as number }).then(
+        () => undefined,
+        (error: Error & { matcherResult?: unknown }) => error
+      );
+      if (apiName === "expect(locator).toMatchAriaSnapshot")
+        expect(error, apiName).toBeInstanceOf(TypeError);
+      else
+        expect(error?.matcherResult, apiName).toMatchObject({
+          pass: false,
+          log: [],
+          timeout: undefined,
+        });
     }
   );
 

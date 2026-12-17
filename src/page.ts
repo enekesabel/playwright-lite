@@ -28,6 +28,7 @@ import {
   rejectUnsupportedOptions,
   validateBoolean,
   validateDelay,
+  validateCallFloat,
   validateForce,
   validateInteger,
   validateNoWaitAfter,
@@ -36,6 +37,12 @@ import {
   ValidationError,
   withValidationPrefix,
 } from "./protocolValidation";
+import {
+  deadlineDelay,
+  deadlineExpiry,
+  expiresAtOnce,
+  nodeTimerDelay,
+} from "./deadline";
 import { AdapterElementHandle } from "./elementHandle";
 import { bindingsFor, type Binding, type BindingOwner } from "./bindings";
 import {
@@ -67,6 +74,7 @@ import { inputFilePayloads, type InputFiles } from "./inputFiles";
 import { keyboardLayout, type KeyboardKeyDescription } from "./keyboardLayout";
 import { BrowserMouse, Pointer } from "./mouse";
 import { BrowserTouchscreen, supportsTouch } from "./touchscreen";
+import { PageWebMCP } from "./webmcp";
 import { inputTaskFor } from "./inputTask";
 import { timersFor } from "./timers";
 import type { Disposable, Keyboard, Locator, Page } from "@playwright/test";
@@ -146,6 +154,8 @@ const DEFAULT_EXPECT_TIMEOUT = 5_000;
 const EXPECT_RETRY_BACKOFF = [20, 50, 100, 100, 500];
 const DEFAULT_ACTION_TIMEOUT = 1_000;
 const DEFAULT_NAVIGATION_TIMEOUT = 30_000;
+/** Pinned client/timeoutSettings.ts `DEFAULT_PLAYWRIGHT_TIMEOUT`. */
+const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
 const DEFAULT_QUERY_TIMEOUT = 0;
 const QUERY_RETRY_DELAY = 50;
@@ -160,6 +170,8 @@ export type ActionDeadline = {
   timeout: number;
   expiresAt: number;
   signal?: AbortSignal;
+  /** The timeout check's error, held for `attachActionSignal`. */
+  refused?: { error: unknown };
 };
 type ActionTarget = { element: Element; point: ActionPoint };
 
@@ -522,8 +534,10 @@ export class PageImpl {
   readonly evaluation: Evaluation;
   readonly localStorage: PageWebStorage;
   readonly sessionStorage: PageWebStorage;
-  private defaultTimeout: number | undefined;
-  private defaultNavigationTimeout: number | undefined;
+  /** The main frame's, which is this page's: `mainFrame()` returns the page. */
+  readonly webmcp: PageWebMCP;
+  private defaultTimeout: unknown;
+  private defaultNavigationTimeout: unknown;
   private readonly listeners = new Map<string, ListenerEntry[]>();
   private readonly pendingListeners = new Map<string, Set<PendingListener>>();
   private readonly network: ReturnType<typeof networkObservationFor>;
@@ -591,6 +605,9 @@ export class PageImpl {
     this.evaluation = new Evaluation(this);
     this.localStorage = new PageWebStorage(this, "local");
     this.sessionStorage = new PageWebStorage(this, "session");
+    this.webmcp = new PageWebMCP(this, (timeout) =>
+      this.resolveTimeout(timeout, DEFAULT_PLAYWRIGHT_TIMEOUT)
+    );
     this.network = networkObservationFor(browserWindow);
     this.dialogs = dialogObservationFor(browserWindow);
     this.bindings = bindingsFor(browserWindow);
@@ -959,7 +976,7 @@ export class PageImpl {
     // Raw pinned progress lines; `compressCallLog` renders them on failure.
     const subtitle = selector && asLocatorDescription(selector);
     if (subtitle) title += " " + subtitle.replaceAll("\n", "\\n");
-    const log = [expectationTitleLine(title, timeout)];
+    const log = [expectationTitleLine(title, timeout ?? 0)];
     const waitingFor = selector
       ? [`waiting for ${asLocator("javascript", selector)}`]
       : [];
@@ -970,6 +987,7 @@ export class PageImpl {
             ...waitingFor,
           ])
         : alreadyAbortedExpectationResult(isNot, signal);
+    if (timeout === undefined) return { matches: isNot, log: [] };
 
     let lastAttempt: LocatorExpectationAttempt | undefined;
     const unmatched = (ending: UnmatchedEnding): LocatorExpectationResult =>
@@ -993,8 +1011,7 @@ export class PageImpl {
       return unmatched({ error });
     }
     log.push(...waitingFor);
-    // Pinned `ProgressController.run` sets no deadline for `timeout: 0`.
-    const deadline = timeout ? Date.now() + timeout : Infinity;
+    const deadline = deadlineExpiry(timeout);
 
     // Pinned `Frame._expectInternal` logs every check that does not settle the
     // assertion, the one-shot check included.
@@ -1109,7 +1126,10 @@ export class PageImpl {
     }
     const options = pageOptions as PageExpectationOptions;
     const isNot = !!options.isNot;
-    const timeout = expectationTimeout(options.timeout);
+    const predicate = isURLPredicateExpectation(options.expected);
+    const timeout = predicate
+      ? this.urlPredicateTimeout(options.timeout)
+      : expectationTimeout(options.timeout);
     validateSignal(expression, options.signal);
     const signal = this.lifetime.bind(options.signal);
     const title =
@@ -1136,11 +1156,12 @@ export class PageImpl {
     // Pinned `Frame.expect` checks the document element (`:root`) when no
     // locator is given, so the page log names it as the resolved locator.
     // Raw pinned progress lines; `compressCallLog` renders them on failure.
-    const log = [expectationTitleLine(title, timeout)];
+    const log = [expectationTitleLine(title, timeout ?? 0)];
     if (signal.aborted)
       return isTargetClosedError(signal.reason)
         ? unmatchedExpectation("aborted", isNot, signal, log)
         : alreadyAbortedExpectationResult(isNot, signal);
+    if (timeout === undefined) return { matches: isNot, log: [] };
 
     // The document is read on every observation, every 20 ms at least. The
     // log records a failing read on the retry schedule of `expect` above, as
@@ -1159,7 +1180,6 @@ export class PageImpl {
       }
       return last;
     };
-    const predicate = isURLPredicateExpectation(options.expected);
     const unmatched = (
       ending: UnmatchedEnding,
       last?: { received: string }
@@ -1195,7 +1215,7 @@ export class PageImpl {
     // nested under the step title.
     const handlerDeadline = {
       timeout,
-      expiresAt: timeout > 0 ? Date.now() + timeout : Infinity,
+      expiresAt: deadlineExpiry(timeout),
       signal,
     };
     const logHandler = (line: string) => log.push(`  ${line}`);
@@ -1218,6 +1238,11 @@ export class PageImpl {
     let last = check();
     if (last.matches !== isNot)
       return { matches: !isNot, received: { value: last.received } };
+    // Pinned `Frame.expect` finishes its one-shot check even past the
+    // deadline and retries no further. A URL predicate waits through the
+    // client's `waitForURL`, whose own timer still runs.
+    if (!predicate && Date.now() >= handlerDeadline.expiresAt)
+      return unmatched("timedOut", last);
 
     let result: PageExpectationResult | undefined;
     let checkpoint: Promise<unknown> | undefined;
@@ -1249,7 +1274,9 @@ export class PageImpl {
       },
       // One deadline for the whole assertion, as in the pinned Frame.expect:
       // the observation gets what the first checkpoint left of the timeout.
-      timeout > 0 ? Math.max(1, handlerDeadline.expiresAt - Date.now()) : 0,
+      deadlineDelay(timeout)
+        ? Math.max(1, handlerDeadline.expiresAt - Date.now())
+        : 0,
       signal
     );
     if (result) return result;
@@ -1441,11 +1468,11 @@ export class PageImpl {
     log: string[] = []
   ): Promise<void> {
     try {
+      this.attachActionSignal(deadline, options.signal);
       if (action === "tap" && !supportsTouch(this.window))
         throw new Error(
           "The page does not support tap. Use hasTouch context option to enable touch support."
         );
-      this.attachActionSignal(deadline, options.signal);
       while (true) {
         this.assertActionDeadline(deadline, action);
         try {
@@ -1965,31 +1992,21 @@ export class PageImpl {
     },
     label: string
   ) {
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_ACTION_TIMEOUT
+    await this.waitForSelectorInRoot(
+      this.document,
+      selector,
+      {
+        state: options.state,
+        signal: options.signal,
+        strict: true,
+        timeout: options.timeout,
+      },
+      undefined,
+      (timeout, handlerLog) =>
+        new AdapterTimeoutError(
+          `locator.waitFor: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${options.state}${handlerLog.map((line) => `\n  - ${line}`).join("")}\n  - Timed out waiting for ${label} to become ${options.state}.`
+        )
     );
-    const handlerLog: string[] = [];
-    try {
-      await this.waitForSelectorInRoot(
-        this.document,
-        selector,
-        {
-          state: options.state,
-          signal: options.signal,
-          strict: true,
-          timeout: options.timeout,
-        },
-        undefined,
-        handlerLog
-      );
-    } catch (error) {
-      if (!(error instanceof AdapterTimeoutError)) throw error;
-      throw new AdapterTimeoutError(
-        `locator.waitFor: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${options.state}${handlerLog.map((line) => `\n  - ${line}`).join("")}\n  - Timed out waiting for ${label} to become ${options.state}.`,
-        { cause: error }
-      );
-    }
   }
 
   async setInputFilesSelector(
@@ -2416,10 +2433,10 @@ export class PageImpl {
     apiName: string,
     logLine: string
   ): Promise<unknown> {
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_ACTION_TIMEOUT
-    );
+    // Pinned `Waiter` arms this deadline in the client, so the timeout never
+    // meets the protocol validator.
+    const timeout = this.clientTimeout(options.timeout, DEFAULT_ACTION_TIMEOUT);
+    const delay = deadlineDelay(timeout);
     const { predicate } = options;
     // The pinned wait rejects on `close` unless `close` is the event awaited;
     // closing emits `close` before it aborts, so that wait resolves first.
@@ -2448,7 +2465,7 @@ export class PageImpl {
             finish(() => reject(actionAborted(signal, true)));
           this.addListener(event, listener);
           signal.addEventListener("abort", onAbort, { once: true });
-          if (timeout > 0)
+          if (delay)
             timer = this.timers.setTimeout(
               () =>
                 finish(() =>
@@ -2458,7 +2475,7 @@ export class PageImpl {
                     )
                   )
                 ),
-              timeout
+              delay
             );
         })
     );
@@ -2686,15 +2703,17 @@ export class PageImpl {
     this.consoleMessagesBuffer.length = 0;
   }
 
+  /**
+   * Pinned client/timeoutSettings.ts stores either default as given, without
+   * a check: a value that is not a number fails each later call through the
+   * protocol validator (`resolveTimeout`), and `undefined` unsets it.
+   */
   setDefaultTimeout(timeout: number): void {
-    this.defaultTimeout = validateTimeout(timeout, "Default timeout");
+    this.defaultTimeout = timeout;
   }
 
   setDefaultNavigationTimeout(timeout: number): void {
-    this.defaultNavigationTimeout = validateTimeout(
-      timeout,
-      "Default navigation timeout"
-    );
+    this.defaultNavigationTimeout = timeout;
   }
 
   async innerText(
@@ -3096,21 +3115,27 @@ export class PageImpl {
       "waitUntil",
       options.waitUntil === undefined ? "load" : options.waitUntil
     );
+    if (typeof url !== "string") throw new Error("goto URL must be a string");
     const timeout = this.resolveTimeout(
       options.timeout,
       DEFAULT_NAVIGATION_TIMEOUT,
       true
     );
-    if (typeof url !== "string") throw new Error("goto URL must be a string");
+    const delay = deadlineDelay(timeout);
     // Native relative URLs use this document's base, not a Node test config.
+    const target = URL.canParse(url, this.document.baseURI)
+      ? new URL(url, this.document.baseURI)
+      : undefined;
+    const timeoutError = () =>
+      new AdapterTimeoutError(
+        `page.goto: Timeout ${timeout}ms exceeded. URL: ${target?.href ?? url}`
+      );
+    // Pinned gets an invalid URL's error from the browser inside
+    // `progress.race`, which a timeout that expires at once wins.
+    if (expiresAtOnce(timeout)) throw timeoutError();
     // An unparseable URL fails navigation the way the browser reports it,
     // rather than surfacing the URL constructor's own TypeError.
-    let target: URL;
-    try {
-      target = new URL(url, this.document.baseURI);
-    } catch {
-      throw new Error("page.goto: Cannot navigate to invalid URL");
-    }
+    if (!target) throw new Error("page.goto: Cannot navigate to invalid URL");
     if (
       !["http:", "https:", "about:", "file:", "data:"].includes(target.protocol)
     )
@@ -3148,16 +3173,8 @@ export class PageImpl {
       this.document.addEventListener("readystatechange", check);
       // If navigation is blocked or does not replace the document (e.g. 204),
       // time out rather than claiming destination readiness. Zero disables it.
-      if (timeout > 0)
-        timer = this.timers.setTimeout(
-          () =>
-            settle(
-              new AdapterTimeoutError(
-                `page.goto: Timeout ${timeout}ms exceeded. URL: ${target.href}`
-              )
-            ),
-          timeout
-        );
+      if (delay)
+        timer = this.timers.setTimeout(() => settle(timeoutError()), delay);
       try {
         if (navigation) {
           // Only a navigation that stays in this document commits here; a
@@ -3197,7 +3214,6 @@ export class PageImpl {
       "signal",
       "timeout",
     ]);
-    assertCurrentDocumentWaitTimeout("waitForLoadState", options.timeout);
     await this.waitForCurrentDocument(
       "page.waitForLoadState",
       waitUntil,
@@ -3223,7 +3239,6 @@ export class PageImpl {
       "url",
       "waitUntil",
     ]);
-    assertCurrentDocumentWaitTimeout("waitForNavigation", options.timeout);
     const waitUntil = verifyLoadState("waitUntil", options.waitUntil ?? "load");
     const { url } = options;
     let observedURL = this.window.location.href;
@@ -3256,7 +3271,6 @@ export class PageImpl {
       "timeout",
       "waitUntil",
     ]);
-    assertCurrentDocumentWaitTimeout("waitForURL", options.timeout);
     const waitUntil = verifyLoadState("waitUntil", options.waitUntil ?? "load");
     await this.waitForCurrentDocument(
       "page.waitForURL",
@@ -3319,8 +3333,16 @@ export class PageImpl {
     return withAbortPrefix(apiName, async () => {
       options = validatedAriaSnapshotOptions(options);
       if (options.signal?.aborted) throw actionAborted(options.signal, false);
+      const timeout = this.resolveTimeout(
+        options.timeout,
+        DEFAULT_QUERY_TIMEOUT
+      );
+      if (expiresAtOnce(timeout))
+        throw new AdapterTimeoutError(
+          `${apiName}: Timeout ${timeout}ms exceeded.`
+        );
       // A direct call can precede parser-blocking resources that a protocol round trip would wait for.
-      await this.waitForDocumentParser(options, apiName);
+      await this.waitForDocumentParser(timeout, options.signal, apiName);
       return this.injectedAriaSnapshot(
         this.document.body ?? this.document.documentElement,
         options,
@@ -3345,13 +3367,14 @@ export class PageImpl {
   }
 
   private async waitForDocumentParser(
-    options: AriaSnapshotOptions,
+    timeout: number,
+    callerSignal: AbortSignal | undefined,
     apiName: string
   ) {
     if (this.document.readyState !== "loading") return;
 
-    const timeout = this.resolveTimeout(options.timeout, DEFAULT_QUERY_TIMEOUT);
-    const signal = this.lifetime.bind(options.signal);
+    const delay = deadlineDelay(timeout);
+    const signal = this.lifetime.bind(callerSignal);
     await new Promise<void>((resolve, reject) => {
       let timeoutId: number | undefined;
       const settle = (error?: Error) => {
@@ -3366,7 +3389,7 @@ export class PageImpl {
 
       this.window.addEventListener("DOMContentLoaded", ready, { once: true });
       signal.addEventListener("abort", aborted, { once: true });
-      if (timeout > 0)
+      if (delay)
         timeoutId = this.timers.setTimeout(
           () =>
             settle(
@@ -3374,7 +3397,7 @@ export class PageImpl {
                 `${apiName}: Timeout ${timeout}ms exceeded.`
               )
             ),
-          timeout
+          delay
         );
       if (this.document.readyState !== "loading") settle();
     });
@@ -3521,13 +3544,15 @@ export class PageImpl {
         maskTarget
       );
       const browserWindow = this.window;
+      const signal = this.lifetime.bind(options.signal);
+      if (signal.aborted) throw actionAborted(signal, false);
       return capture({
         apiName: "page.screenshot",
         window: browserWindow,
         encoding,
         preparation: encoding,
         timeout: this.resolveTimeout(options.timeout, DEFAULT_ACTION_TIMEOUT),
-        signal: this.lifetime.bind(options.signal),
+        signal,
         title: "taking page screenshot",
         describe: (element) => this.previewNode(element),
         // Pinned `_originalViewportSize` reads the window's inner size when
@@ -3563,7 +3588,7 @@ export class PageImpl {
       options.timeout,
       DEFAULT_ACTION_TIMEOUT
     );
-    const expiresAt = timeout === 0 ? Infinity : Date.now() + timeout;
+    const expiresAt = deadlineExpiry(timeout);
     let element: Element;
     if (typeof target === "string") {
       try {
@@ -3581,7 +3606,11 @@ export class PageImpl {
           error.message = `${apiName}: ${error.message}`;
         throw error;
       }
-    } else element = target;
+    } else if (expiresAtOnce(timeout))
+      throw new AdapterTimeoutError(
+        `${apiName}: Timeout ${timeout}ms exceeded.`
+      );
+    else element = target;
     // Pinned client/locator.ts `_withElement` hands the rest of the deadline
     // on; an expired one leaves no time, which the capture reports.
     const remaining =
@@ -3683,10 +3712,14 @@ export class PageImpl {
     return { width: this.window.innerWidth, height: this.window.innerHeight };
   }
 
+  /**
+   * Pinned client/frame.ts sends `waitTimeout`, which the client checks as a
+   * float, and pinned server/frames.ts hands it to Node's timer as it is.
+   */
   async waitForTimeout(timeout: number): Promise<void> {
-    if (!timeout || timeout <= 0) return;
+    const delay = nodeTimerDelay(validateCallFloat(timeout, "waitTimeout"));
     const { signal } = this.lifetime;
-    if (!(await waitForExpectationRetry(this.window, timeout, signal)))
+    if (!(await waitForExpectationRetry(this.window, delay, signal)))
       throw this.lifetime.interruption();
   }
 
@@ -3795,7 +3828,6 @@ export class PageImpl {
     options: WaitForFunctionOptions | undefined,
     target?: { selector: string; label: string }
   ): Promise<unknown> {
-    const timeout = this.resolveTimeout(options?.timeout, 30_000);
     validateSignal("waitForFunction", options?.signal);
     const signal = this.lifetime.bind(options?.signal);
     const predicate = this.evaluation.predicate(pageFunction, isFunction, arg);
@@ -3803,122 +3835,120 @@ export class PageImpl {
 
     if (typeof polling === "string" && polling !== "raf")
       throw new Error("Unknown polling option: " + polling);
-    if (typeof polling === "number" && polling <= 0)
-      throw new Error("Cannot poll with non-positive interval: " + polling);
 
-    return withAbortPrefix(
-      apiName,
-      () =>
-        new Promise<unknown>((resolve, reject) => {
-          let aborted = false;
-          let timeoutId: number | undefined;
-          let pollTimerId: number | undefined;
-          let rafId: number | undefined;
+    return withAbortPrefix(apiName, async () => {
+      // Pinned checks an aborted signal before the server checks the
+      // timeout, and the server checks the interval once its task runs.
+      if (signal.aborted) throw actionAborted(signal, false);
+      const timeout = this.resolveTimeout(
+        options?.timeout,
+        DEFAULT_PLAYWRIGHT_TIMEOUT
+      );
+      if (typeof polling === "number" && polling <= 0)
+        throw new Error("Cannot poll with non-positive interval: " + polling);
+      const timeoutError = () =>
+        new AdapterTimeoutError(
+          `${apiName}: Timeout ${timeout}ms exceeded.` +
+            (target ? queryCallLog(target.selector) : "")
+        );
+      if (expiresAtOnce(timeout)) throw timeoutError();
 
-          if (signal.aborted) {
-            reject(actionAborted(signal, false));
-            return;
-          }
+      return new Promise<unknown>((resolve, reject) => {
+        let aborted = false;
+        let timeoutId: number | undefined;
+        let pollTimerId: number | undefined;
+        let rafId: number | undefined;
 
-          // Independent timeout timer — rejects even if predicate never settles.
-          if (timeout > 0) {
-            timeoutId = this.timers.setTimeout(() => {
-              cleanup();
-              reject(
-                new AdapterTimeoutError(
-                  `${apiName}: Timeout ${timeout}ms exceeded.` +
-                    (target ? queryCallLog(target.selector) : "")
-                )
-              );
-            }, timeout);
-          }
-
-          const cleanup = () => {
-            aborted = true;
-            signal.removeEventListener("abort", onAbort);
-            if (timeoutId !== undefined) this.timers.clearTimeout(timeoutId);
-            if (pollTimerId !== undefined)
-              this.timers.clearTimeout(pollTimerId);
-            if (rafId !== undefined) this.timers.cancelAnimationFrame(rafId);
-          };
-
-          // `signal` never reaches the pinned protocol; it cancels the wait the
-          // same way the action paths cancel theirs, as closing the page does.
-          const onAbort = () => {
+        // Independent timeout timer — rejects even if predicate never settles.
+        const delay = deadlineDelay(timeout);
+        if (delay) {
+          timeoutId = this.timers.setTimeout(() => {
             cleanup();
-            reject(actionAborted(signal, true));
-          };
-          signal.addEventListener("abort", onAbort, { once: true });
+            reject(timeoutError());
+          }, delay);
+        }
 
-          const check = () => {
-            if (aborted) return;
-            let element: Element | undefined;
-            if (target) {
-              try {
-                element = this.queryElement(
-                  target.selector,
-                  target.label,
-                  true
-                );
-              } catch (e) {
-                // A locator that matches nothing yet keeps polling; a strict
-                // mode violation is the caller's error and ends the wait.
-                if (!isRetryableQueryError(e)) {
-                  cleanup();
-                  reject(e);
-                  return;
-                }
-                scheduleNext();
-                return;
-              }
-            }
+        const cleanup = () => {
+          aborted = true;
+          signal.removeEventListener("abort", onAbort);
+          if (timeoutId !== undefined) this.timers.clearTimeout(timeoutId);
+          if (pollTimerId !== undefined) this.timers.clearTimeout(pollTimerId);
+          if (rafId !== undefined) this.timers.cancelAnimationFrame(rafId);
+        };
+
+        // `signal` never reaches the pinned protocol; it cancels the wait the
+        // same way the action paths cancel theirs, as closing the page does.
+        const onAbort = () => {
+          cleanup();
+          reject(actionAborted(signal, true));
+        };
+        signal.addEventListener("abort", onAbort, { once: true });
+
+        const check = () => {
+          if (aborted) return;
+          let element: Element | undefined;
+          if (target) {
             try {
-              const result = predicate(element);
-              if (
-                result &&
-                typeof (result as Promise<unknown>)?.then === "function"
-              ) {
-                (result as Promise<unknown>).then(
-                  (v) => {
-                    if (aborted) return;
-                    if (v) {
-                      cleanup();
-                      resolve(v);
-                    } else {
-                      scheduleNext();
-                    }
-                  },
-                  (e) => {
-                    if (aborted) return;
-                    cleanup();
-                    reject(e);
-                  }
-                );
-                return;
-              }
-              if (result) {
-                cleanup();
-                resolve(result);
-                return;
-              }
+              element = this.queryElement(target.selector, target.label, true);
             } catch (e) {
-              cleanup();
-              reject(e);
+              // A locator that matches nothing yet keeps polling; a strict
+              // mode violation is the caller's error and ends the wait.
+              if (!isRetryableQueryError(e)) {
+                cleanup();
+                reject(e);
+                return;
+              }
+              scheduleNext();
               return;
             }
-            scheduleNext();
-          };
+          }
+          try {
+            const result = predicate(element);
+            if (
+              result &&
+              typeof (result as Promise<unknown>)?.then === "function"
+            ) {
+              (result as Promise<unknown>).then(
+                (v) => {
+                  if (aborted) return;
+                  if (v) {
+                    cleanup();
+                    resolve(v);
+                  } else {
+                    scheduleNext();
+                  }
+                },
+                (e) => {
+                  if (aborted) return;
+                  cleanup();
+                  reject(e);
+                }
+              );
+              return;
+            }
+            if (result) {
+              cleanup();
+              resolve(result);
+              return;
+            }
+          } catch (e) {
+            cleanup();
+            reject(e);
+            return;
+          }
+          scheduleNext();
+        };
 
-          const scheduleNext = () => {
-            if (aborted) return;
-            if (polling === "raf")
-              rafId = this.timers.requestAnimationFrame(check);
-            else pollTimerId = this.timers.setTimeout(check, polling as number);
-          };
+        const scheduleNext = () => {
+          if (aborted) return;
+          if (polling === "raf")
+            rafId = this.timers.requestAnimationFrame(check);
+          else pollTimerId = this.timers.setTimeout(check, polling as number);
+        };
 
-          check();
-        })
-    );
+        check();
+      });
+    });
   }
 
   // ── Locator handlers ────────────────────────────────────────────
@@ -4007,16 +4037,51 @@ export class PageImpl {
 
   // ── Private helpers ─────────────────────────────────────────────
 
-  private resolveTimeout(
-    explicit: number | undefined,
+  /**
+   * Pinned client/timeoutSettings.ts `_timeout` and `_navigationTimeout`: a
+   * number option wins, and anything else falls back to the defaults. A
+   * default set to a non-number comes back as given.
+   */
+  private clientTimeout(
+    explicit: unknown,
     fallback: number,
     navigation = false
-  ): number {
-    if (explicit !== undefined) return validateTimeout(explicit, "Timeout");
+  ): unknown {
+    if (typeof explicit === "number") return explicit;
     if (navigation && this.defaultNavigationTimeout !== undefined)
       return this.defaultNavigationTimeout;
     if (this.defaultTimeout !== undefined) return this.defaultTimeout;
     return fallback;
+  }
+
+  /**
+   * Pinned `toHaveURLWithPredicate` waits through the client's `waitForURL`,
+   * which resolves a non-number timeout to the navigation default. A default
+   * that is itself not a number reaches Node's timer, as `deadlineDelay`
+   * reads it.
+   */
+  private urlPredicateTimeout(timeout: unknown): number {
+    const resolved = this.clientTimeout(
+      timeout,
+      DEFAULT_NAVIGATION_TIMEOUT,
+      true
+    );
+    return typeof resolved === "number" ? resolved : deadlineDelay(resolved);
+  }
+
+  /**
+   * The timeout of a call the pinned client sends to the server, which
+   * checks it as the call metadata's `timeout: tFloat`.
+   */
+  private resolveTimeout(
+    explicit: unknown,
+    fallback: number,
+    navigation = false
+  ): number {
+    return validateCallFloat(
+      this.clientTimeout(explicit, fallback, navigation),
+      "timeout"
+    );
   }
 
   /**
@@ -4034,11 +4099,21 @@ export class PageImpl {
       "waitUntil",
     ]);
     const waitUntil = verifyLoadState("waitUntil", options.waitUntil ?? "load");
-    assertCurrentDocumentWaitTimeout(method, options.timeout);
     if (options.signal?.aborted)
       throw prefixApiError(
         actionAborted(options.signal, false),
         `page.${method}`
+      );
+    // The pinned client sends these navigations to the server, which checks
+    // their timeout; the wait that follows reads the same value.
+    const timeout = this.resolveTimeout(
+      options.timeout,
+      DEFAULT_NAVIGATION_TIMEOUT,
+      true
+    );
+    if (expiresAtOnce(timeout))
+      throw new AdapterTimeoutError(
+        `page.${method}: Timeout ${timeout}ms exceeded.`
       );
     return waitUntil;
   }
@@ -4097,7 +4172,9 @@ export class PageImpl {
     navigated: (() => boolean) | undefined,
     options: Omit<CurrentDocumentWaitOptions, "waitUntil">
   ): Promise<void> {
-    const timeout = this.resolveTimeout(
+    // Pinned `Waiter` arms this deadline in the client, so the timeout never
+    // meets the protocol validator.
+    const timeout = this.clientTimeout(
       options.timeout,
       DEFAULT_NAVIGATION_TIMEOUT,
       true
@@ -4112,7 +4189,7 @@ export class PageImpl {
           if (!hasNavigated) hasNavigated = navigated!();
           return hasNavigated && loadState.reached();
         },
-        timeout,
+        deadlineDelay(timeout),
         signal
       ).finally(loadState.release);
       if ("completed" in observation) return;
@@ -4124,10 +4201,13 @@ export class PageImpl {
     });
   }
 
-  /** Shared current-document event/poll/timeout observer for navigation APIs and Page assertions. */
+  /**
+   * Shared current-document event/poll/timeout observer for navigation APIs
+   * and Page assertions. `delay` is a `deadlineDelay`: 0 waits without one.
+   */
   private observeCurrentDocument(
     check: () => boolean,
-    timeout: number,
+    delay: number,
     signal?: AbortSignal
   ): Promise<CurrentDocumentObservation> {
     return new Promise((resolve) => {
@@ -4172,7 +4252,7 @@ export class PageImpl {
 
       signal?.addEventListener("abort", onAbort, { once: true });
       unobserve = this.observeDocument(checkDocument);
-      if (timeout > 0) timeoutId = this.timers.setTimeout(onTimeout, timeout);
+      if (delay) timeoutId = this.timers.setTimeout(onTimeout, delay);
       checkDocument();
     });
   }
@@ -4244,16 +4324,25 @@ export class PageImpl {
     };
   }
 
+  /**
+   * Pinned checks an already aborted signal before the server checks the
+   * timeout, so a timeout it refuses is held here and thrown by
+   * `attachActionSignal` after its abort check, or by the first
+   * `assertActionDeadline`.
+   */
   private createActionDeadline(timeout?: number): ActionDeadline {
-    const effectiveTimeout = this.resolveTimeout(
-      timeout,
-      DEFAULT_ACTION_TIMEOUT
-    );
+    let effectiveTimeout = 0;
+    let refused: { error: unknown } | undefined;
+    try {
+      effectiveTimeout = this.resolveTimeout(timeout, DEFAULT_ACTION_TIMEOUT);
+    } catch (error) {
+      refused = { error };
+    }
     return {
       timeout: effectiveTimeout,
-      expiresAt:
-        effectiveTimeout === 0 ? Infinity : Date.now() + effectiveTimeout,
+      expiresAt: deadlineExpiry(effectiveTimeout),
       signal: this.lifetime.signal,
+      refused,
     };
   }
 
@@ -4263,6 +4352,7 @@ export class PageImpl {
   ) {
     deadline.signal = this.lifetime.bind(signal);
     if (signal?.aborted) throw actionAborted(signal, false);
+    if (deadline.refused) throw deadline.refused.error;
   }
 
   private assertActionDeadline(
@@ -4270,6 +4360,7 @@ export class PageImpl {
     actionName: string
   ) {
     if (deadline?.signal?.aborted) throw actionAborted(deadline.signal, true);
+    if (deadline?.refused) throw deadline.refused.error;
     if (deadline && Date.now() >= deadline.expiresAt)
       throw new AdapterTimeoutError(
         `${actionName}: Timeout ${deadline.timeout}ms exceeded.`
@@ -4463,13 +4554,21 @@ export class PageImpl {
     if (options.signal?.aborted) throw actionAborted(options.signal, false);
 
     // The pinned server only auto-waits for the default locator snapshot.
-    // AI-mode snapshots retain their immediate single-document behavior.
-    if (options.mode === "ai")
+    // AI-mode snapshots retain their immediate single-document behavior, yet
+    // the server still checks and runs the call under its timeout.
+    if (options.mode === "ai") {
+      const timeout = this.resolveTimeout(
+        options.timeout,
+        DEFAULT_QUERY_TIMEOUT
+      );
+      if (expiresAtOnce(timeout))
+        throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       return this.injectedAriaSnapshot(
         this.queryElement(selector, label, true),
         options,
         method
       );
+    }
 
     return this.query(
       selector,
@@ -4633,21 +4732,26 @@ export class PageImpl {
     selector: string,
     options: WaitForSelectorOptions,
     apiName = "page.waitForSelector",
-    handlerLog: string[] = []
+    /** Builds the timeout error from the timeout this call resolved once. */
+    timeoutErrorFor?: (timeout: number, handlerLog: string[]) => Error
   ): Promise<AdapterElementHandle | null> {
     assertWaitForSelectorOptions(options, apiName);
     const state = options.state ?? "visible";
+    const signal = this.lifetime.bind(options.signal);
+    if (signal?.aborted) throw actionAborted(signal, false);
     const timeout = this.resolveTimeout(
       options.timeout,
       DEFAULT_ACTION_TIMEOUT
     );
-    const deadline = timeout === 0 ? Infinity : Date.now() + timeout;
-    const signal = this.lifetime.bind(options.signal);
-    if (signal?.aborted) throw actionAborted(signal, false);
+    const deadline = deadlineExpiry(timeout);
+    const handlerLog: string[] = [];
     const timeoutError = () =>
-      new AdapterTimeoutError(
-        `${apiName}: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${state}${handlerLog.map((line) => `\n  - ${line}`).join("")}`
-      );
+      timeoutErrorFor
+        ? timeoutErrorFor(timeout, handlerLog)
+        : new AdapterTimeoutError(
+            `${apiName}: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${state}${handlerLog.map((line) => `\n  - ${line}`).join("")}`
+          );
+    if (expiresAtOnce(timeout)) throw timeoutError();
 
     while (true) {
       // Pinned frames.ts waitForSelector runs the locator handlers before
@@ -4722,15 +4826,17 @@ export class PageImpl {
       options,
       strict ? ["signal", "timeout"] : ["signal", "strict", "timeout"]
     );
+    const signal = this.lifetime.bind(options?.signal);
+    if (signal?.aborted) throw actionAborted(signal, false);
     const timeout =
       actionDeadline?.timeout ??
       this.resolveTimeout(options?.timeout, DEFAULT_QUERY_TIMEOUT);
-    const signal = this.lifetime.bind(options?.signal);
-    if (signal?.aborted) throw actionAborted(signal, false);
-    const deadline =
-      actionDeadline?.expiresAt ??
-      (timeout === 0 ? Infinity : Date.now() + timeout);
+    const deadline = actionDeadline?.expiresAt ?? deadlineExpiry(timeout);
     const handlerLog: string[] = [];
+    if (expiresAtOnce(timeout))
+      throw new AdapterTimeoutError(
+        `Timeout ${timeout}ms exceeded.${queryCallLog(selector)}`
+      );
 
     while (true) {
       if (
@@ -5979,9 +6085,17 @@ function resolveKeyboardKey(
 
 // ── Helpers ─────────────────────────────────────────────────────────
 
-function expectationTimeout(timeout: unknown): number {
-  if (typeof timeout !== "number") return DEFAULT_EXPECT_TIMEOUT;
-  return Math.max(0, timeout);
+/**
+ * An assertion's timeout as the pinned server reads it from the call
+ * metadata (`timeout: tFloat`). The matcher has already applied `??` to the
+ * configured timeout. `undefined` for a non-number, which the server rejects
+ * before any check; pinned `Frame._expect` turns that error into a plain
+ * mismatch with an empty call log.
+ */
+function expectationTimeout(timeout: unknown): number | undefined {
+  if (timeout === undefined) return DEFAULT_EXPECT_TIMEOUT;
+  if (timeout instanceof Number) return timeout.valueOf();
+  return typeof timeout === "number" ? timeout : undefined;
 }
 
 /**
@@ -6425,17 +6539,6 @@ function isRetryableActionError(error: unknown): boolean {
   );
 }
 
-function queryTimeout(timeout: unknown): number {
-  if (timeout === undefined) return DEFAULT_QUERY_TIMEOUT;
-  return validateTimeout(timeout, "Query timeout");
-}
-
-function validateTimeout(timeout: unknown, name: string): number {
-  if (typeof timeout !== "number" || timeout < 0 || !Number.isFinite(timeout))
-    throw new TypeError(`${name} must be a non-negative finite number`);
-  return timeout;
-}
-
 /**
  * Options of `addScriptTag` and `addStyleTag`. The pinned client reads `path`
  * from disk into `content` before the call leaves the process, which this
@@ -6477,8 +6580,6 @@ function assertPageActionOptions(
         `Unsupported Playwright option(s) are not supported by the single-document adapter.`
     );
   validateSignal(method, options.signal);
-  if (options.timeout !== undefined)
-    validateTimeout(options.timeout, `${method} timeout`);
   if (supported.includes("noWaitAfter"))
     validateNoWaitAfter(method, options.noWaitAfter);
   const delay = supported.includes("delay")
@@ -6596,7 +6697,6 @@ function assertPointerActionOptions(
 function validatedAriaSnapshotOptions(
   options: AriaSnapshotOptions
 ): AriaSnapshotOptions {
-  queryTimeout(options.timeout);
   validateSignal("ARIA snapshot", options.signal);
   if (
     options.mode !== undefined &&
@@ -6683,8 +6783,6 @@ function assertWaitForSelectorOptions(
     throw new Error(
       `${apiName}: state: expected one of (attached|detached|visible|hidden)`
     );
-  if (options.timeout !== undefined)
-    validateTimeout(options.timeout, "waitForSelector timeout");
 }
 
 function assertElementHandleStateOptions(
@@ -6707,8 +6805,6 @@ function assertElementHandleStateOptions(
       throw new Error(`Unsupported waitForElementState option: ${key}`);
   }
   validateSignal("waitForElementState", options.signal);
-  if (options.timeout !== undefined)
-    validateTimeout(options.timeout, "waitForElementState timeout");
 }
 
 /**
@@ -6725,13 +6821,6 @@ function verifyLoadState(name: string, waitUntil: string): string {
       `${name}: expected one of (load|domcontentloaded|networkidle|commit)`
     );
   return waitUntil;
-}
-
-function assertCurrentDocumentWaitTimeout(
-  method: string,
-  timeout: number | undefined
-) {
-  if (timeout !== undefined) validateTimeout(timeout, `${method} timeout`);
 }
 
 /** Pinned URL matching for the forms usable without a configured baseURL. */

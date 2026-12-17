@@ -277,6 +277,53 @@ describe("cancellation", () => {
         expectAborted(apiName, inFlight, await aborted(run, inFlight));
   });
 
+  // Pinned checks an already aborted signal in the client, before the server
+  // checks the call's timeout.
+  it.each([
+    [
+      "page.waitForFunction",
+      (page: Page, o: { signal: AbortSignal }) =>
+        page.waitForFunction("false", undefined, o),
+    ],
+    [
+      "page.waitForSelector",
+      (page: Page, o: { signal: AbortSignal }) =>
+        page.waitForSelector("#never", o),
+    ],
+    [
+      "locator.innerText",
+      (page: Page, o: { signal: AbortSignal }) =>
+        page.locator("#never").innerText(o),
+    ],
+    [
+      "page.screenshot",
+      (page: Page, o: { signal: AbortSignal }) => page.screenshot(o),
+    ],
+    [
+      "locator.waitFor",
+      (page: Page, o: { signal: AbortSignal }) =>
+        page.locator("#never").waitFor(o),
+    ],
+    [
+      "locator.click",
+      (page: Page, o: { signal: AbortSignal }) =>
+        page.locator("#never").click(o),
+    ],
+  ] as const)(
+    "%s rejects an aborted signal before a default that is not a number",
+    async (apiName, run) => {
+      const page = createPage();
+      page.setDefaultTimeout("20" as unknown as number);
+      const reason = new Error("stop");
+      const controller = new AbortController();
+      controller.abort(reason);
+      expectAborted(apiName, false, {
+        reason,
+        error: await settle(run(page, { signal: controller.signal })),
+      });
+    }
+  );
+
   it("rejects every query with the closed error when the page closes", async () => {
     document.body.innerHTML = "<select id=select><option>one</option></select>";
     const count = queries(createPage()).length;
