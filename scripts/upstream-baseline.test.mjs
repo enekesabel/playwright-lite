@@ -1463,6 +1463,29 @@ describe("compareBaseline", () => {
     assert.deepEqual(result.newlyPassing, ["locator-click.spec.ts > new test"]);
   });
 
+  it("keeps a pass that ran on the native driver out of the candidates", () => {
+    const ranNatively = (id, native) => {
+      const entry = makeEntry(id, "passed");
+      return { ...entry, execution: { ...entry.execution, native } };
+    };
+    const entries = [
+      ranNatively("locator-click.spec.ts > only setup is native", [
+        "Page.goto",
+        "Page.setContent",
+      ]),
+      ranNatively("locator-click.spec.ts > its frame is native", [
+        "Page.frames",
+        "Frame.click",
+      ]),
+    ];
+    const result = compareBaseline(entries, { reviewed: [] }, names);
+    assert.deepEqual(result.newlyPassing, [
+      "locator-click.spec.ts > only setup is native",
+    ]);
+    assert.equal(result.nativePassed, 1);
+    assert.equal(result.currentPassing.length, 2);
+  });
+
   it("separates skipped from failed", () => {
     const entries = [
       makeEntry("locator-click.spec.ts > a", "failed"),
