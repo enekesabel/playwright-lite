@@ -577,7 +577,12 @@ export class PageImpl {
 
   constructor(
     browserWindow: Window & typeof globalThis,
-    testIdAttribute?: string
+    testIdAttribute?: string,
+    /** The defaults pinned client/timeoutSettings.ts reads from the page's context. */
+    private readonly contextTimeouts: {
+      timeout?: number;
+      navigationTimeout?: number;
+    } = {}
   ) {
     this.ownTestIdAttribute =
       testIdAttribute === undefined
@@ -697,9 +702,10 @@ export class PageImpl {
 
   static fromWindow(
     browserWindow: Window & typeof globalThis = window,
-    testIdAttribute?: string
+    testIdAttribute?: string,
+    contextTimeouts?: { timeout?: number; navigationTimeout?: number }
   ) {
-    return new PageImpl(browserWindow, testIdAttribute);
+    return new PageImpl(browserWindow, testIdAttribute, contextTimeouts);
   }
 
   // ── Resolution ──────────────────────────────────────────────────
@@ -4039,8 +4045,8 @@ export class PageImpl {
 
   /**
    * Pinned client/timeoutSettings.ts `_timeout` and `_navigationTimeout`: a
-   * number option wins, and anything else falls back to the defaults. A
-   * default set to a non-number comes back as given.
+   * number option wins, and anything else falls back to the page's defaults,
+   * then its context's. A default set to a non-number comes back as given.
    */
   private clientTimeout(
     explicit: unknown,
@@ -4051,6 +4057,10 @@ export class PageImpl {
     if (navigation && this.defaultNavigationTimeout !== undefined)
       return this.defaultNavigationTimeout;
     if (this.defaultTimeout !== undefined) return this.defaultTimeout;
+    const context = this.contextTimeouts;
+    if (navigation && context.navigationTimeout !== undefined)
+      return context.navigationTimeout;
+    if (context.timeout !== undefined) return context.timeout;
     return fallback;
   }
 
