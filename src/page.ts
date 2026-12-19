@@ -591,10 +591,9 @@ export class PageImpl {
       window: browserWindow,
       modifiers: () => this.keyboard.modifierState(),
       deepActiveElement: () => this.deepActiveElement(),
-      assertDeadline: (deadline, action) =>
-        this.assertInputDeadline(deadline, action),
-      wait: (durationMs, deadline, action) =>
-        this.waitWithinActionDeadline(durationMs, deadline, action),
+      assertDeadline: (deadline) => this.assertInputDeadline(deadline),
+      wait: (durationMs, deadline) =>
+        this.waitWithinActionDeadline(durationMs, deadline),
     });
     this.mouse = new BrowserMouse(this.pointer, this.lifetime);
     this.touchscreen = new BrowserTouchscreen(
@@ -1474,7 +1473,7 @@ export class PageImpl {
           "The page does not support tap. Use hasTouch context option to enable touch support."
         );
       while (true) {
-        this.assertActionDeadline(deadline, action);
+        this.assertActionDeadline(deadline);
         try {
           if (checked !== undefined) {
             // Pinned frames.ts runs the locator handlers before it reads the
@@ -1485,7 +1484,7 @@ export class PageImpl {
                 () => {},
                 () =>
                   new AdapterTimeoutError(
-                    `${action}: Timeout ${deadline.timeout}ms exceeded.`
+                    `Timeout ${deadline.timeout}ms exceeded.`
                   )
               );
             const candidate = this.resolvePointerElement(
@@ -1546,7 +1545,7 @@ export class PageImpl {
           try {
             if (options.modifiers)
               await this.keyboard.ensureModifiers(options.modifiers, deadline);
-            this.assertActionDeadline(deadline, action);
+            this.assertActionDeadline(deadline);
             log.push(`  performing ${action} action`);
             // Pinned dom.ts performs a tap and each half of a drag also in a
             // trial run, whose events the interceptor then blocks; a tap
@@ -1588,7 +1587,7 @@ export class PageImpl {
           // Input under way reaches the page whole, as pinned crInput.ts sends
           // it, so the deadline can pass while it runs. Pinned progress then
           // times out the action after the input has landed.
-          this.assertActionDeadline(deadline, action);
+          this.assertActionDeadline(deadline);
           if (interception !== "done")
             throw new Error(
               `Element does not receive pointer events: ${interception.hitTargetDescription}`
@@ -1622,11 +1621,7 @@ export class PageImpl {
             message.startsWith("No elements found for locator")
           ))
             throw error;
-          await this.waitWithinActionDeadline(
-            ACTION_RETRY_DELAY,
-            deadline,
-            action
-          );
+          await this.waitWithinActionDeadline(ACTION_RETRY_DELAY, deadline);
         }
       }
     } catch (error) {
@@ -1637,7 +1632,9 @@ export class PageImpl {
       const prefix = method
         ? `${method[1]}.${method[2]}`
         : `locator.${apiMethod}`;
-      result.message = `${prefix}: ${result.message.replace(new RegExp(`^${action}: `), "")}`;
+      // guardLifetimeCalls names a timeout from its reason, once.
+      if (!isAdapterTimeoutError(result))
+        result.message = `${prefix}: ${result.message.replace(new RegExp(`^${action}: `), "")}`;
       // The actionability retries render the log they time out with; a
       // timeout after them, during or after the input, adds it here.
       if (
@@ -1707,7 +1704,7 @@ export class PageImpl {
     // deliberately returns `needsinput` for ordinary text entry; Playwright's
     // server then uses the browser keyboard. We provide that final local input
     // effect below, without reimplementing InjectedScript's validation.
-    this.assertActionDeadline(deadline, "fill");
+    this.assertActionDeadline(deadline);
     const injected = this.injected as typeof this.injected &
       QueryCapableInjectedScript;
     let result;
@@ -1737,7 +1734,7 @@ export class PageImpl {
     const inputTarget = injected.retarget(element, "follow-label");
     if (!inputTarget)
       throw new Error(`Element is not connected for locator ${label}`);
-    this.insertFilledText(inputTarget, value, deadline, "fill");
+    this.insertFilledText(inputTarget, value, deadline);
   }
 
   async pressSelector(
@@ -1763,7 +1760,7 @@ export class PageImpl {
             true
           )
         : this.resolvePointerElement(selector, label, strict);
-    this.assertActionDeadline(deadline, "press");
+    this.assertActionDeadline(deadline);
     this.focusElement(element);
     await this.keyboard.press(key, { delay }, deadline);
   }
@@ -1867,7 +1864,7 @@ export class PageImpl {
     while (true) {
       if (Date.now() >= deadline.expiresAt)
         throw new AdapterTimeoutError(
-          `select option: Timeout ${deadline.timeout}ms exceeded.${lastError ? ` ${lastError.message}` : ""}`,
+          `Timeout ${deadline.timeout}ms exceeded.${lastError ? ` ${lastError.message}` : ""}`,
           { cause: lastError }
         );
       const { element } = await this.retryActionability(
@@ -1882,7 +1879,7 @@ export class PageImpl {
         strict,
         force
       );
-      this.assertActionDeadline(deadline, "select option");
+      this.assertActionDeadline(deadline);
       const result = this.actionableInjected.selectOptions(element, options);
       if (Array.isArray(result)) return result;
 
@@ -1895,19 +1892,18 @@ export class PageImpl {
       const remaining = deadline.expiresAt - Date.now();
       if (remaining <= 0)
         throw new AdapterTimeoutError(
-          `select option: Timeout ${deadline.timeout}ms exceeded. ${lastError.message}`,
+          `Timeout ${deadline.timeout}ms exceeded. ${lastError.message}`,
           { cause: lastError }
         );
       try {
         await this.waitWithinActionDeadline(
           Math.min(ACTION_RETRY_DELAY, remaining),
-          deadline,
-          "select option"
+          deadline
         );
       } catch (error) {
         if (error instanceof AdapterTimeoutError)
           throw new AdapterTimeoutError(
-            `select option: Timeout ${deadline.timeout}ms exceeded. ${lastError.message}`,
+            `Timeout ${deadline.timeout}ms exceeded. ${lastError.message}`,
             { cause: lastError }
           );
         throw error;
@@ -1937,7 +1933,7 @@ export class PageImpl {
         undefined,
         force
       );
-      this.assertActionDeadline(deadline, "select text");
+      this.assertActionDeadline(deadline);
       const result = this.actionableInjected.selectText(element);
       if (result === "error:notconnected")
         throw new Error(
@@ -1954,7 +1950,9 @@ export class PageImpl {
         typeof selector === "string"
           ? "locator.selectText"
           : "elementHandle.selectText";
-      result.message = `${apiName}: ${result.message.replace(/^select text: /, "")}`;
+      // guardLifetimeCalls names a timeout from its reason, once.
+      if (!isAdapterTimeoutError(result))
+        result.message = `${apiName}: ${result.message.replace(/^select text: /, "")}`;
       throw result;
     }
   }
@@ -1979,7 +1977,7 @@ export class PageImpl {
       // select that cadence and log without changing what is scrolled.
       {}
     );
-    this.assertActionDeadline(deadline, "scroll into view");
+    this.assertActionDeadline(deadline);
     this.scrollIntoViewIfNeeded(element);
   }
 
@@ -2004,7 +2002,7 @@ export class PageImpl {
       undefined,
       (timeout, handlerLog) =>
         new AdapterTimeoutError(
-          `locator.waitFor: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${options.state}${handlerLog.map((line) => `\n  - ${line}`).join("")}\n  - Timed out waiting for ${label} to become ${options.state}.`
+          `Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${options.state}${handlerLog.map((line) => `\n  - ${line}`).join("")}\n  - Timed out waiting for ${label} to become ${options.state}.`
         )
     );
   }
@@ -2025,7 +2023,7 @@ export class PageImpl {
     // Mirrors pinned server/dom.ts _setInputFiles: label retargeting and
     // input/multiple/directory validation, without visibility/enabled checks.
     const assign = (element: Element) => {
-      this.assertActionDeadline(deadline, method);
+      this.assertActionDeadline(deadline);
       const input = (
         this.injected as typeof this.injected & QueryCapableInjectedScript
       ).retarget(element, "follow-label");
@@ -2093,7 +2091,7 @@ export class PageImpl {
       options.position,
       { ...options, strict }
     );
-    this.assertActionDeadline(deadline, "drop");
+    this.assertActionDeadline(deadline);
     this.dispatchDrop(element, point, files, data);
   }
 
@@ -2471,7 +2469,7 @@ export class PageImpl {
                 finish(() =>
                   reject(
                     new AdapterTimeoutError(
-                      `${apiName}: Timeout ${timeout}ms exceeded while ${logLine}`
+                      `Timeout ${timeout}ms exceeded while ${logLine}`
                     )
                   )
                 ),
@@ -3128,7 +3126,7 @@ export class PageImpl {
       : undefined;
     const timeoutError = () =>
       new AdapterTimeoutError(
-        `page.goto: Timeout ${timeout}ms exceeded. URL: ${target?.href ?? url}`
+        `Timeout ${timeout}ms exceeded. URL: ${target?.href ?? url}`
       );
     // Pinned gets an invalid URL's error from the browser inside
     // `progress.race`, which a timeout that expires at once wins.
@@ -3338,11 +3336,9 @@ export class PageImpl {
         DEFAULT_QUERY_TIMEOUT
       );
       if (expiresAtOnce(timeout))
-        throw new AdapterTimeoutError(
-          `${apiName}: Timeout ${timeout}ms exceeded.`
-        );
+        throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       // A direct call can precede parser-blocking resources that a protocol round trip would wait for.
-      await this.waitForDocumentParser(timeout, options.signal, apiName);
+      await this.waitForDocumentParser(timeout, options.signal);
       return this.injectedAriaSnapshot(
         this.document.body ?? this.document.documentElement,
         options,
@@ -3368,8 +3364,7 @@ export class PageImpl {
 
   private async waitForDocumentParser(
     timeout: number,
-    callerSignal: AbortSignal | undefined,
-    apiName: string
+    callerSignal: AbortSignal | undefined
   ) {
     if (this.document.readyState !== "loading") return;
 
@@ -3392,11 +3387,7 @@ export class PageImpl {
       if (delay)
         timeoutId = this.timers.setTimeout(
           () =>
-            settle(
-              new AdapterTimeoutError(
-                `${apiName}: Timeout ${timeout}ms exceeded.`
-              )
-            ),
+            settle(new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`)),
           delay
         );
       if (this.document.readyState !== "loading") settle();
@@ -3602,14 +3593,17 @@ export class PageImpl {
           true
         );
       } catch (error) {
-        if (error instanceof Error && error.name !== "AbortError")
+        // guardLifetimeCalls names a timeout from its reason, once.
+        if (
+          error instanceof Error &&
+          error.name !== "AbortError" &&
+          !isAdapterTimeoutError(error)
+        )
           error.message = `${apiName}: ${error.message}`;
         throw error;
       }
     } else if (expiresAtOnce(timeout))
-      throw new AdapterTimeoutError(
-        `${apiName}: Timeout ${timeout}ms exceeded.`
-      );
+      throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
     else element = target;
     // Pinned client/locator.ts `_withElement` hands the rest of the deadline
     // on; an expired one leaves no time, which the capture reports.
@@ -3664,7 +3658,7 @@ export class PageImpl {
         const delay = waitTime[Math.min(retry - 1, waitTime.length - 1)];
         if (delay) {
           log.push(`  waiting ${delay}ms`);
-          await this.waitWithinActionDeadline(delay, deadline, "screenshot");
+          await this.waitWithinActionDeadline(delay, deadline);
         }
       } else log.push("attempting scroll into view action");
       // Pinned `performActionPreChecks` runs the locator handlers first.
@@ -3848,7 +3842,7 @@ export class PageImpl {
         throw new Error("Cannot poll with non-positive interval: " + polling);
       const timeoutError = () =>
         new AdapterTimeoutError(
-          `${apiName}: Timeout ${timeout}ms exceeded.` +
+          `Timeout ${timeout}ms exceeded.` +
             (target ? queryCallLog(target.selector) : "")
         );
       if (expiresAtOnce(timeout)) throw timeoutError();
@@ -4112,9 +4106,7 @@ export class PageImpl {
       true
     );
     if (expiresAtOnce(timeout))
-      throw new AdapterTimeoutError(
-        `page.${method}: Timeout ${timeout}ms exceeded.`
-      );
+      throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
     return waitUntil;
   }
 
@@ -4195,9 +4187,7 @@ export class PageImpl {
       if ("completed" in observation) return;
       if ("aborted" in observation) throw observation.aborted;
       if ("error" in observation) throw observation.error;
-      throw new AdapterTimeoutError(
-        `${apiName}: Timeout ${timeout}ms exceeded.`
-      );
+      throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
     });
   }
 
@@ -4355,25 +4345,20 @@ export class PageImpl {
     if (deadline.refused) throw deadline.refused.error;
   }
 
-  private assertActionDeadline(
-    deadline: ActionDeadline | undefined,
-    actionName: string
-  ) {
+  private assertActionDeadline(deadline: ActionDeadline | undefined) {
     if (deadline?.signal?.aborted) throw actionAborted(deadline.signal, true);
     if (deadline?.refused) throw deadline.refused.error;
     if (deadline && Date.now() >= deadline.expiresAt)
-      throw new AdapterTimeoutError(
-        `${actionName}: Timeout ${deadline.timeout}ms exceeded.`
-      );
+      throw new AdapterTimeoutError(`Timeout ${deadline.timeout}ms exceeded.`);
   }
 
   /** The check before each raw input of the mouse, a tap or the keyboard. */
-  assertInputDeadline(deadline: ActionDeadline | undefined, action: string) {
+  assertInputDeadline(deadline: ActionDeadline | undefined) {
     // A `page.mouse` or `page.keyboard` call has no deadline, whose signal
     // would carry the closure; closing the page still ends it before its
     // next raw input.
     if (!deadline && this.lifetime.closed) throw this.lifetime.interruption();
-    this.assertActionDeadline(deadline, action);
+    this.assertActionDeadline(deadline);
   }
 
   // Pinned Keyboard.press/type delay through progress.wait, which races the
@@ -4382,15 +4367,14 @@ export class PageImpl {
     durationMs: number | undefined,
     deadline: ActionDeadline | undefined
   ) {
-    await this.waitWithinActionDeadline(durationMs, deadline, "press");
+    await this.waitWithinActionDeadline(durationMs, deadline);
   }
 
   private async waitWithinActionDeadline(
     durationMs: number | undefined,
-    deadline: ActionDeadline | undefined,
-    actionName: string
+    deadline: ActionDeadline | undefined
   ) {
-    this.assertActionDeadline(deadline, actionName);
+    this.assertActionDeadline(deadline);
     if (!durationMs || durationMs <= 0) return;
     const remaining = deadline ? deadline.expiresAt - Date.now() : durationMs;
     // Without a deadline (`page.keyboard`), closing the page still ends it.
@@ -4401,7 +4385,7 @@ export class PageImpl {
       signal
     );
     if (!completed) throw actionAborted(signal, true);
-    this.assertActionDeadline(deadline, actionName);
+    this.assertActionDeadline(deadline);
   }
 
   private async wait(durationMs: number | undefined) {
@@ -4695,9 +4679,7 @@ export class PageImpl {
     const deadline = this.createActionDeadline(options.timeout);
     this.attachActionSignal(deadline, options.signal);
     const timeoutError = () =>
-      new AdapterTimeoutError(
-        `elementHandle.waitForElementState: Timeout ${deadline.timeout}ms exceeded.`
-      );
+      new AdapterTimeoutError(`Timeout ${deadline.timeout}ms exceeded.`);
 
     while (true) {
       if (deadline.expiresAt !== Infinity && Date.now() >= deadline.expiresAt)
@@ -4749,7 +4731,7 @@ export class PageImpl {
       timeoutErrorFor
         ? timeoutErrorFor(timeout, handlerLog)
         : new AdapterTimeoutError(
-            `${apiName}: Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${state}${handlerLog.map((line) => `\n  - ${line}`).join("")}`
+            `Timeout ${timeout}ms exceeded.\nCall log:\n  - waiting for ${formatLocator(selector)} to be ${state}${handlerLog.map((line) => `\n  - ${line}`).join("")}`
           );
     if (expiresAtOnce(timeout)) throw timeoutError();
 
@@ -5030,7 +5012,7 @@ export class PageImpl {
     let attempted: Element | undefined;
     const timeoutError = () =>
       new AdapterTimeoutError(
-        `${actionName}: Timeout ${deadline.timeout}ms exceeded.${lastError ? ` ${lastError.message}` : ""}` +
+        `Timeout ${deadline.timeout}ms exceeded.${lastError ? ` ${lastError.message}` : ""}` +
           (logsAttempts
             ? `\nCall log:\n${compressCallLog(log).join("\n")}`
             : ""),
@@ -5038,7 +5020,7 @@ export class PageImpl {
       );
     const throwTimeout = () => {
       if (lastError) throw timeoutError();
-      this.assertActionDeadline(deadline, actionName);
+      this.assertActionDeadline(deadline);
     };
 
     while (true) {
@@ -5155,8 +5137,7 @@ export class PageImpl {
         try {
           await this.waitWithinActionDeadline(
             Math.min(delay, remaining),
-            deadline,
-            actionName
+            deadline
           );
         } catch (error) {
           if (error instanceof AdapterTimeoutError) throw timeoutError();
@@ -5343,14 +5324,13 @@ export class PageImpl {
   private insertFilledText(
     element: Element,
     value: string,
-    deadline: ActionDeadline,
-    actionName: string
+    deadline: ActionDeadline
   ) {
     if (isFillableInputWithoutSelection(element, this.window)) {
       // Pinned InjectedScript has already validated and selected this input.
       // Its browser keyboard path cannot be represented with setRangeText:
       // these fillable input types deliberately do not support selection APIs.
-      this.assertActionDeadline(deadline, actionName);
+      this.assertActionDeadline(deadline);
       setNativeInputValue(
         element,
         isNumberInput(element, this.window) ? value.trim() : value,
@@ -5360,7 +5340,7 @@ export class PageImpl {
       return;
     }
 
-    this.assertActionDeadline(deadline, actionName);
+    this.assertActionDeadline(deadline);
     // Playwright's server answers `needsinput` with Keyboard.insertText, so a
     // rich-text editor sees a beforeinput it can take over before the browser
     // edits the DOM. The in-document Keyboard.insertText path does the same
@@ -5385,7 +5365,7 @@ export class PageImpl {
     eventData: string | null = text,
     deadline?: ActionDeadline
   ) {
-    this.assertActionDeadline(deadline, "press");
+    this.assertActionDeadline(deadline);
     if (!isEditableElement(element, this.window)) return;
     if (this.insertTextAtCaret(element, text, inputType)) return;
     if (isFillableInputWithoutSelection(element, this.window)) {
@@ -5441,7 +5421,7 @@ export class PageImpl {
     deadline?: ActionDeadline,
     typedByKey = false
   ) {
-    this.assertActionDeadline(deadline, "press");
+    this.assertActionDeadline(deadline);
     const editable = isEditableElement(element, this.window);
     // Text no key produced (Keyboard.insertText) reaches Chromium's editor
     // whatever element has focus. A key's text and a line break are handled
@@ -5465,7 +5445,7 @@ export class PageImpl {
     if ((typedByKey || insertedText) && !this.dispatchTextInput(element, text))
       return;
     if (!takesText) return;
-    this.assertActionDeadline(deadline, "press");
+    this.assertActionDeadline(deadline);
     this.insertPressedText(element, text, inputType, eventData, deadline);
   }
 
@@ -5484,13 +5464,13 @@ export class PageImpl {
       (candidate) => candidate,
       deadline
     );
-    this.assertActionDeadline(deadline, "press");
+    this.assertActionDeadline(deadline);
     this.focusElement(element);
     this.insertKeyboardText(element, text, "insertText", text, deadline);
   }
 
   pressEnter(element: Element, deadline?: ActionDeadline) {
-    this.assertActionDeadline(deadline, "press");
+    this.assertActionDeadline(deadline);
     if (isHtmlButton(element, this.window)) {
       element.click();
       return;
@@ -6036,7 +6016,7 @@ class BrowserKeyboard {
    */
   private async start(deadline?: ActionDeadline) {
     await inputTaskFor(this.page.window).start();
-    this.page.assertInputDeadline(deadline, "press");
+    this.page.assertInputDeadline(deadline);
   }
 
   /** One event of the current input, in the window's input task. */
@@ -6049,7 +6029,7 @@ class BrowserKeyboard {
    * once it has passed, though the input has landed.
    */
   private landed(deadline?: ActionDeadline) {
-    this.page.assertInputDeadline(deadline, "press");
+    this.page.assertInputDeadline(deadline);
   }
 }
 

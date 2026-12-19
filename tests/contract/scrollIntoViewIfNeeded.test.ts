@@ -27,7 +27,9 @@ describe("Locator.scrollIntoViewIfNeeded", () => {
 
     await expect(
       page.locator("#unrendered").scrollIntoViewIfNeeded({ timeout: 250 })
-    ).rejects.toThrow(/scroll into view: Timeout 250ms exceeded/);
+    ).rejects.toThrow(
+      /^locator\.scrollIntoViewIfNeeded: Timeout 250ms exceeded/
+    );
   });
 
   it("uses the native scrollIntoViewIfNeeded primitive when available", async () => {
