@@ -2,6 +2,7 @@ import { playwright } from "@vitest/browser-playwright";
 import { defineConfig, type Plugin } from "vitest/config";
 
 import { playwrightInjectedPlugin } from "./build/playwrightInjectedPlugin.ts";
+import { nativeTimeoutNames } from "./tests/contract/timeouts.ts";
 
 /** A 1×1 transparent GIF. */
 const pixel = Buffer.from(
@@ -61,6 +62,7 @@ export default defineConfig({
       headless: true,
       instances: [{ browser: "chromium" }],
       provider: playwright(),
+      commands: { nativeTimeoutNames },
     },
     include: ["src/**/*.test.ts", "tests/contract/**/*.test.ts"],
   },

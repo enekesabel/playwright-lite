@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { commands } from "vitest/browser";
 import type { Page } from "@playwright/test";
 
 import { ADAPTER_TIMEOUT_ERROR } from "../../../src/errors";
 import { createPage, expect as browserExpect } from "../../../src/index";
 import { pendingFont } from "../fonts";
-import { prepareTraversal } from "../history";
+import { prepareTraversal, stubLoading } from "../history";
+import { timeoutCases, withoutNativeTimeout } from "../timeouts";
 import { emulateTouch } from "../touch";
 
 afterEach(() => {
@@ -372,6 +374,59 @@ describe("timeouts", () => {
         restore();
       }
     }
+  });
+});
+
+describe("timeout messages", () => {
+  const setups = {
+    loading: stubLoading,
+    back: () => prepareTraversal("back"),
+    forward: () => prepareTraversal("forward"),
+    // A capture waits for fonts first, so a pending one holds it.
+    font: () => pendingFont(1_000),
+    touch: emulateTouch,
+  };
+
+  // Pinned `_wrapApiCall` prefixes every error with the API name of the
+  // outermost call; the name each case expects is read from the pinned
+  // Playwright itself. -1 expires at once, as any out-of-range timeout does.
+  it("starts every timeout with Playwright's API name for the call, once", async () => {
+    const nativeNames = await commands.nativeTimeoutNames();
+    const page = createPage();
+    for (const [index, [apiName, run, setup]] of timeoutCases.entries()) {
+      const expected = withoutNativeTimeout.has(apiName)
+        ? apiName
+        : nativeNames[index];
+      expect(expected, `${apiName} times out in Playwright`).toBeTypeOf(
+        "string"
+      );
+      for (const timeout of [20, -1]) {
+        const restore = await (setup && setups[setup]());
+        try {
+          const error = (await run(page, { timeout }).catch(
+            (error) => error
+          )) as Error | undefined;
+          const context = `${apiName} ${timeout}`;
+          const start = `${expected}: Timeout ${timeout}ms exceeded`;
+          expect(error?.name, context).toBe("TimeoutError");
+          expect(error?.message.slice(0, start.length), context).toBe(start);
+          expect(
+            error?.message.match(/\b(page|locator|elementHandle)\.\w+: /g),
+            context
+          ).toHaveLength(1);
+        } finally {
+          restore?.();
+        }
+      }
+    }
+  });
+
+  // An AI-mode snapshot does not wait, so only a timeout that expires at
+  // once reaches it.
+  it("names an AI-mode snapshot's timeout", async () => {
+    await expect(
+      createPage().locator("#never").ariaSnapshot({ mode: "ai", timeout: -1 })
+    ).rejects.toThrow(/^locator\.ariaSnapshot: Timeout -1ms exceeded\.$/);
   });
 });
 

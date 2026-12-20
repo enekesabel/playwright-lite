@@ -364,7 +364,7 @@ export function capture(task: CaptureTask): Promise<Uint8Array> {
   if (signal.aborted) return Promise.reject(aborted(signal, log, false));
   const timeoutError = () =>
     new AdapterTimeoutError(
-      `${task.apiName}: Timeout ${task.timeout}ms exceeded.${callLog(log)}`
+      `Timeout ${task.timeout}ms exceeded.${callLog(log)}`
     );
   if (expiresAtOnce(task.timeout)) return Promise.reject(timeoutError());
   const coordinator = coordinatorFor(task.window);

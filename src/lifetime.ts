@@ -12,6 +12,7 @@ import {
   Object,
 } from "virtual:playwright-lite-globals";
 
+import { AdapterTimeoutError } from "./errors";
 import { CallValidationError } from "./protocolValidation";
 
 /** Pinned client/errors.ts `TargetClosedError` default message. */
@@ -42,11 +43,12 @@ export class TargetClosedError extends Error {
 
 /**
  * Pinned client methods prefix an error with the member that raised it. An
- * `AbortError` is prefixed once; the closed error and a failed call check are
- * re-prefixed from their reason, so the outermost member's name is the one
- * reported.
+ * `AbortError` is prefixed once; the closed error, a failed call check and a
+ * timeout are re-prefixed from their reason, so the outermost member's name
+ * is the one reported.
  */
 export function prefixApiError(error: unknown, apiName: string): unknown {
+  if (error instanceof AdapterTimeoutError) error.reason ??= error.message;
   if (isReasonError(error)) error.message = `${apiName}: ${error.reason}`;
   else if (error instanceof Error && error.name === "AbortError")
     error.message = `${apiName}: ${error.message}`;
@@ -56,8 +58,12 @@ export function prefixApiError(error: unknown, apiName: string): unknown {
 /** An error `prefixApiError` names from its unprefixed `reason`. */
 function isReasonError(
   error: unknown
-): error is TargetClosedError | CallValidationError {
-  return isTargetClosedError(error) || error instanceof CallValidationError;
+): error is TargetClosedError | CallValidationError | AdapterTimeoutError {
+  return (
+    isTargetClosedError(error) ||
+    error instanceof CallValidationError ||
+    error instanceof AdapterTimeoutError
+  );
 }
 
 export function isTargetClosedError(

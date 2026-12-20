@@ -155,6 +155,10 @@ Place a test by the member whose behaviour it asserts:
   Vitest, because a tab Playwright drives never reports hidden. Vitest runs the
   table in its visible tab; `pnpm test:hidden-tab` runs it in a hidden one over
   raw CDP and needs full Chromium (`pnpm exec playwright install chromium`).
+- `timeouts` keeps its naming cases in `tests/contract/timeouts.ts`, also free
+  of Vitest at run time, because a Vitest browser command runs the same cases
+  in Node on a page of the pinned Playwright to read the API name each
+  timeout error must start with.
 - Using other members as setup does not make a test cross-API; it stays with the
   member it asserts. Multi-API scenarios are the corpus's job.
 

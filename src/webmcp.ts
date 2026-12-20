@@ -166,7 +166,12 @@ export class PageWebMCP implements WebMCP {
         );
       });
     } catch (error) {
-      if (error instanceof Error && !isTargetClosedError(error))
+      // guardLifetimeCalls names a timeout from its reason, once.
+      if (
+        error instanceof Error &&
+        !isTargetClosedError(error) &&
+        !(error instanceof AdapterTimeoutError)
+      )
         error.message = `${apiName}: ${error.message}`;
       throw error;
     }

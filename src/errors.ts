@@ -9,6 +9,8 @@ export const ADAPTER_TIMEOUT_ERROR = Symbol.for("playwright-lite:TimeoutError");
 
 export class AdapterTimeoutError extends Error {
   readonly [ADAPTER_TIMEOUT_ERROR] = true;
+  /** The message before `prefixApiError` first named the call, as `TargetClosedError.reason`. */
+  reason?: string;
 
   constructor(message: string, options?: ErrorOptions) {
     super(message, options);
