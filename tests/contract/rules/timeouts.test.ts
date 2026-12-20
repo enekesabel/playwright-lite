@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { commands } from "vitest/browser";
 import type { Page } from "@playwright/test";
 
 import { ADAPTER_TIMEOUT_ERROR } from "../../../src/errors";
 import { createPage, expect as browserExpect } from "../../../src/index";
 import { pendingFont } from "../fonts";
 import { prepareTraversal, stubLoading } from "../history";
+import { timeoutCases, withoutNativeTimeout } from "../timeouts";
 import { emulateTouch } from "../touch";
 
 afterEach(() => {
@@ -251,133 +253,38 @@ describe("timeouts", () => {
 });
 
 describe("timeout messages", () => {
-  type Options = { timeout: number };
-  type Prepare = () => (() => void) | Promise<() => void> | void;
-
-  /** Every Page and Locator call that takes a `timeout`, set up never to finish. */
-  function members(
-    page: Page
-  ): [string, (options: Options) => Promise<unknown>, Prepare?][] {
-    const locator = () => page.locator("#never");
-    return [
-      ["page.ariaSnapshot", (o) => page.ariaSnapshot(o), stubLoading],
-      ["page.ariaSnapshotJSON", (o) => page.ariaSnapshotJSON(o), stubLoading],
-      ["page.check", (o) => page.check("#never", o)],
-      ["page.click", (o) => page.click("#never", o)],
-      ["page.dblclick", (o) => page.dblclick("#never", o)],
-      ["page.dispatchEvent", (o) => page.dispatchEvent("#never", "x", {}, o)],
-      ["page.dragAndDrop", (o) => page.dragAndDrop("#never", "#never", o)],
-      ["page.fill", (o) => page.fill("#never", "x", o)],
-      ["page.focus", (o) => page.focus("#never", o)],
-      ["page.getAttribute", (o) => page.getAttribute("#never", "name", o)],
-      ["page.goBack", (o) => page.goBack(o), () => prepareTraversal("back")],
-      [
-        "page.goForward",
-        (o) => page.goForward(o),
-        () => prepareTraversal("forward"),
-      ],
-      [
-        "page.goto",
-        (o) => page.goto("#goto", { ...o, waitUntil: "networkidle" }),
-      ],
-      ["page.hover", (o) => page.hover("#never", o)],
-      ["page.innerHTML", (o) => page.innerHTML("#never", o)],
-      ["page.innerText", (o) => page.innerText("#never", o)],
-      ["page.inputValue", (o) => page.inputValue("#never", o)],
-      ["page.isChecked", (o) => page.isChecked("#never", o)],
-      ["page.isDisabled", (o) => page.isDisabled("#never", o)],
-      ["page.isEditable", (o) => page.isEditable("#never", o)],
-      ["page.isEnabled", (o) => page.isEnabled("#never", o)],
-      ["page.press", (o) => page.press("#never", "a", o)],
-      // A capture waits for fonts first, so a pending one holds it.
-      ["page.screenshot", (o) => page.screenshot(o), () => pendingFont(1_000)],
-      ["page.selectOption", (o) => page.selectOption("#never", "x", o)],
-      ["page.setChecked", (o) => page.setChecked("#never", true, o)],
-      ["page.setInputFiles", (o) => page.setInputFiles("#never", [], o)],
-      ["page.tap", (o) => page.tap("#never", o), emulateTouch],
-      ["page.textContent", (o) => page.textContent("#never", o)],
-      ["page.type", (o) => page.type("#never", "x", o)],
-      ["page.uncheck", (o) => page.uncheck("#never", o)],
-      ["page.waitForEvent", (o) => page.waitForEvent("load", o)],
-      [
-        "page.waitForFunction",
-        (o) => page.waitForFunction("false", undefined, o),
-      ],
-      [
-        "page.waitForLoadState",
-        (o) => page.waitForLoadState(undefined, o),
-        stubLoading,
-      ],
-      ["page.waitForLoadState", (o) => page.waitForLoadState("networkidle", o)],
-      ["page.waitForNavigation", (o) => page.waitForNavigation(o)],
-      ["page.waitForRequest", (o) => page.waitForRequest("**/never", o)],
-      ["page.waitForResponse", (o) => page.waitForResponse("**/never", o)],
-      ["page.waitForSelector", (o) => page.waitForSelector("#never", o)],
-      ["page.waitForURL", (o) => page.waitForURL("**/*#never", o)],
-      ["locator.ariaSnapshot", (o) => locator().ariaSnapshot(o)],
-      ["locator.ariaSnapshotJSON", (o) => locator().ariaSnapshotJSON(o)],
-      ["locator.blur", (o) => locator().blur(o)],
-      ["locator.boundingBox", (o) => locator().boundingBox(o)],
-      ["locator.check", (o) => locator().check(o)],
-      ["locator.clear", (o) => locator().clear(o)],
-      ["locator.click", (o) => locator().click(o)],
-      ["locator.dblclick", (o) => locator().dblclick(o)],
-      ["locator.dispatchEvent", (o) => locator().dispatchEvent("x", {}, o)],
-      ["locator.dragTo", (o) => locator().dragTo(locator(), o)],
-      ["locator.elementHandle", (o) => locator().elementHandle(o)],
-      [
-        "locator.evaluate",
-        (o) => locator().evaluate((element) => element.id, undefined, o),
-      ],
-      [
-        "locator.evaluateHandle",
-        (o) => locator().evaluateHandle((element) => element, undefined, o),
-      ],
-      ["locator.fill", (o) => locator().fill("x", o)],
-      ["locator.focus", (o) => locator().focus(o)],
-      ["locator.getAttribute", (o) => locator().getAttribute("name", o)],
-      ["locator.hover", (o) => locator().hover(o)],
-      ["locator.innerHTML", (o) => locator().innerHTML(o)],
-      ["locator.innerText", (o) => locator().innerText(o)],
-      ["locator.inputValue", (o) => locator().inputValue(o)],
-      ["locator.isChecked", (o) => locator().isChecked(o)],
-      ["locator.isDisabled", (o) => locator().isDisabled(o)],
-      ["locator.isEditable", (o) => locator().isEditable(o)],
-      ["locator.isEnabled", (o) => locator().isEnabled(o)],
-      ["locator.press", (o) => locator().press("a", o)],
-      ["locator.pressSequentially", (o) => locator().pressSequentially("x", o)],
-      ["locator.screenshot", (o) => locator().screenshot(o)],
-      [
-        "locator.scrollIntoViewIfNeeded",
-        (o) => locator().scrollIntoViewIfNeeded(o),
-      ],
-      ["locator.selectOption", (o) => locator().selectOption("x", o)],
-      ["locator.selectText", (o) => locator().selectText(o)],
-      ["locator.setChecked", (o) => locator().setChecked(true, o)],
-      ["locator.setInputFiles", (o) => locator().setInputFiles([], o)],
-      ["locator.tap", (o) => locator().tap(o), emulateTouch],
-      ["locator.textContent", (o) => locator().textContent(o)],
-      ["locator.type", (o) => locator().type("x", o)],
-      ["locator.uncheck", (o) => locator().uncheck(o)],
-      ["locator.waitFor", (o) => locator().waitFor(o)],
-    ];
-  }
+  const setups = {
+    loading: stubLoading,
+    back: () => prepareTraversal("back"),
+    forward: () => prepareTraversal("forward"),
+    // A capture waits for fonts first, so a pending one holds it.
+    font: () => pendingFont(1_000),
+    touch: emulateTouch,
+  };
 
   // Pinned `_wrapApiCall` prefixes every error with the API name of the
-  // outermost call. -1 expires at once, as any out-of-range timeout does.
-  it("starts every timeout with the API name of the call, once", async () => {
+  // outermost call; the name each case expects is read from the pinned
+  // Playwright itself. -1 expires at once, as any out-of-range timeout does.
+  it("starts every timeout with Playwright's API name for the call, once", async () => {
+    const nativeNames = await commands.nativeTimeoutNames();
     const page = createPage();
-    for (const [apiName, run, prepare] of members(page)) {
+    for (const [index, [apiName, run, setup]] of timeoutCases.entries()) {
+      const expected = withoutNativeTimeout.has(apiName)
+        ? apiName
+        : nativeNames[index];
+      expect(expected, `${apiName} times out in Playwright`).toBeTypeOf(
+        "string"
+      );
       for (const timeout of [20, -1]) {
-        const restore = await prepare?.();
+        const restore = await (setup && setups[setup]());
         try {
-          const error = (await run({ timeout }).catch((error) => error)) as
-            Error | undefined;
+          const error = (await run(page, { timeout }).catch(
+            (error) => error
+          )) as Error | undefined;
           const context = `${apiName} ${timeout}`;
+          const start = `${expected}: Timeout ${timeout}ms exceeded`;
           expect(error?.name, context).toBe("TimeoutError");
-          expect(error?.message, context).toMatch(
-            new RegExp(`^${apiName}: Timeout ${timeout}ms exceeded`)
-          );
+          expect(error?.message.slice(0, start.length), context).toBe(start);
           expect(
             error?.message.match(/\b(page|locator|elementHandle)\.\w+: /g),
             context
