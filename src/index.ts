@@ -47,12 +47,18 @@ export function createPage(options: CreatePageOptions = {}): Page {
   resolvePageGlobals();
   // Taken now, so a second copy of the package in the document warns at once.
   copySeq(window);
-  const page = PageImpl.fromWindow(window, options.testIdAttribute);
-  // A given option is read as `|| 0`, as pinned playwright/src/index.ts
-  // reads `actionTimeout` and `navigationTimeout`.
-  if (options.actionTimeout !== undefined)
-    page.setDefaultTimeout(options.actionTimeout || 0);
-  if (options.navigationTimeout !== undefined)
-    page.setDefaultNavigationTimeout(options.navigationTimeout || 0);
+  // Pinned playwright/src/index.ts gives `actionTimeout` and
+  // `navigationTimeout` to the context, read as `|| 0`, so the page's own
+  // defaults still win over them.
+  const page = PageImpl.fromWindow(window, options.testIdAttribute, {
+    timeout:
+      options.actionTimeout === undefined
+        ? undefined
+        : options.actionTimeout || 0,
+    navigationTimeout:
+      options.navigationTimeout === undefined
+        ? undefined
+        : options.navigationTimeout || 0,
+  });
   return page as unknown as Page;
 }

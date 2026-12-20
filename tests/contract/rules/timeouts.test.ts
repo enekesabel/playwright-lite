@@ -222,6 +222,131 @@ describe("timeouts", () => {
       );
   });
 
+  // Pinned playwright/src/index.ts gives both options to the context, and
+  // pinned client/timeoutSettings.ts reads the page's defaults before its
+  // context's.
+  it("resolves the createPage options beneath the page's own defaults", async () => {
+    type Case = [
+      string,
+      Parameters<typeof createPage>[0],
+      (page: Page) => void,
+      "page.goBack" | "locator.click",
+      number | "built-in",
+    ];
+    const cases: Case[] = [
+      [
+        "a page default beats navigationTimeout",
+        { navigationTimeout: 20 },
+        (page) => page.setDefaultTimeout(5),
+        "page.goBack",
+        5,
+      ],
+      [
+        "navigationTimeout bounds a navigation",
+        { navigationTimeout: 20 },
+        () => {},
+        "page.goBack",
+        20,
+      ],
+      [
+        "navigationTimeout leaves an action alone",
+        { navigationTimeout: 20 },
+        () => {},
+        "locator.click",
+        "built-in",
+      ],
+      [
+        "actionTimeout bounds a navigation",
+        { actionTimeout: 20 },
+        () => {},
+        "page.goBack",
+        20,
+      ],
+      [
+        "actionTimeout bounds an action",
+        { actionTimeout: 20 },
+        () => {},
+        "locator.click",
+        20,
+      ],
+      [
+        "a page navigation default beats everything else",
+        { actionTimeout: 30, navigationTimeout: 20 },
+        (page) => {
+          page.setDefaultTimeout(10);
+          page.setDefaultNavigationTimeout(5);
+        },
+        "page.goBack",
+        5,
+      ],
+      [
+        "a page default beats actionTimeout",
+        { actionTimeout: 20 },
+        (page) => page.setDefaultTimeout(5),
+        "locator.click",
+        5,
+      ],
+      [
+        "an unset page default falls back to actionTimeout",
+        { actionTimeout: 20 },
+        (page) => {
+          page.setDefaultTimeout(5);
+          page.setDefaultTimeout(undefined as unknown as number);
+        },
+        "locator.click",
+        20,
+      ],
+      [
+        "an unset page navigation default falls back to navigationTimeout",
+        { navigationTimeout: 20 },
+        (page) => {
+          page.setDefaultNavigationTimeout(5);
+          page.setDefaultNavigationTimeout(undefined as unknown as number);
+        },
+        "page.goBack",
+        20,
+      ],
+    ];
+
+    // The button appears after every bounded timeout above, so only an
+    // action under the built-in default reaches it.
+    const LATE = 100;
+    for (const [name, options, configure, apiName, expected] of cases) {
+      const page = createPage(options);
+      configure(page);
+      let outcome: string;
+      if (apiName === "page.goBack") {
+        const restore = await prepareTraversal("back");
+        try {
+          outcome = await page.goBack().then(
+            () => "done",
+            (error: Error) => error.message
+          );
+        } finally {
+          restore();
+        }
+      } else {
+        document.body.innerHTML = "";
+        const late = setTimeout(() => {
+          document.body.innerHTML = "<button>Late</button>";
+        }, LATE);
+        outcome = await page
+          .locator("button")
+          .click()
+          .then(
+            () => "done",
+            (error: Error) => error.message
+          );
+        clearTimeout(late);
+      }
+      expect(outcome, name).toContain(
+        expected === "built-in"
+          ? "done"
+          : `${apiName}: Timeout ${expected}ms exceeded.`
+      );
+    }
+  });
+
   it("applies the navigation timeout to history traversal", async () => {
     // The traversal commits, then waits for a `load` that never comes.
     const page = createPage({ navigationTimeout: 20 });
