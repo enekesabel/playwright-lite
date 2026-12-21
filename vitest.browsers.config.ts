@@ -14,6 +14,8 @@ export default defineConfig({
     },
     include: [
       "clear",
+      "click",
+      "dblclick",
       "fill",
       "keyboard",
       "press",

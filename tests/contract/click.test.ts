@@ -620,6 +620,132 @@ describe("Locator.click", () => {
     expect(document.activeElement).toBe(host);
   });
 
+  describe("the caret", () => {
+    const style = "<style>* { font: 16px/20px monospace }</style>";
+    // Between the fifth and the sixth character of a 16px monospace line.
+    const fifth = { x: 3 + 5 * 9.6, y: 10 };
+    const text = (element: Element) =>
+      (element as HTMLInputElement).value ?? element.innerHTML;
+
+    it.each([
+      ["<input value=12>", "123"],
+      ["<input type=password value=12>", "123"],
+      ["<input type=email value=12>", "123"],
+      ["<input type=number value=12>", "123"],
+      ["<textarea>1\n2</textarea>", "1\n23"],
+      ["<div contenteditable>12</div>", "123"],
+    ])("goes past the text of %s", async (html, typed) => {
+      document.body.innerHTML = style + html;
+      const field = document.body.lastElementChild!;
+      const page = createPage();
+      const box = field.getBoundingClientRect();
+      await page.locator("body > :last-child").click({
+        position: { x: 100, y: box.height - 8 },
+      });
+      await page.keyboard.type("3");
+      expect(text(field)).toBe(typed);
+    });
+
+    it("goes to the paragraph and the place that was clicked", async () => {
+      document.body.innerHTML = `${style}<div contenteditable><p>one</p><p>two</p></div>`;
+      const page = createPage();
+      await page.locator("p").nth(1).click();
+      await page.keyboard.type("2");
+      await page
+        .locator("p")
+        .nth(0)
+        .click({ position: { x: 1, y: 10 } });
+      await page.keyboard.type("1");
+      expect(document.querySelector("div")!.innerHTML).toBe(
+        "<p>1one</p><p>two2</p>"
+      );
+    });
+
+    it("follows the clicks in one field, and extends with Shift", async () => {
+      document.body.innerHTML = `${style}<input value="0123456789">`;
+      const page = createPage();
+      const input = page.locator("input");
+      const element = document.querySelector("input")!;
+      await input.click({ position: { x: 1, y: 10 } });
+      expect([element.selectionStart, element.selectionEnd]).toEqual([0, 0]);
+      await input.click({ position: fifth, modifiers: ["Shift"] });
+      const { selectionStart, selectionEnd } = element;
+      expect(selectionStart).toBe(0);
+      expect(selectionEnd).toBeGreaterThan(3);
+      expect(selectionEnd).toBeLessThan(8);
+      await input.click();
+      expect([element.selectionStart, element.selectionEnd]).toEqual([10, 10]);
+    });
+
+    it("goes into nested closed shadow roots", async () => {
+      const { roots } = await closedShadow(
+        `${style}<input id=field value=ab><div contenteditable><p>one</p><p id=second>two</p></div>`,
+        { depth: 2 }
+      );
+      const page = createPage();
+      await page.locator("closed=field").click();
+      await page.keyboard.type("X");
+      await page.locator("closed=second").click();
+      await page.keyboard.type("Y");
+      expect(roots[1].querySelector("input")!.value).toBe("abX");
+      expect(roots[1].querySelector("#second")!.innerHTML).toBe("twoY");
+    });
+
+    it("stays when the page cancels the mousedown", async () => {
+      document.body.innerHTML = `${style}<input value=abc>`;
+      const input = document.querySelector("input")!;
+      input.focus();
+      input.setSelectionRange(1, 2);
+      input.onmousedown = (event) => event.preventDefault();
+      await createPage().locator("input").click();
+      expect([input.selectionStart, input.selectionEnd]).toEqual([1, 2]);
+    });
+
+    it.each(["text", "number"])(
+      "leaves the content of a %s field that selects it on focus",
+      async (type) => {
+        document.body.innerHTML = `${style}<input type=${type} value=123>`;
+        const input = document.querySelector("input")!;
+        input.onfocus = () => input.select();
+        const page = createPage();
+        await page.locator("input").click();
+        await page.keyboard.type("4");
+        expect(input.value).toBe("4");
+        // The focused field no longer selects its content.
+        await page.locator("input").click();
+        await page.keyboard.type("5");
+        expect(input.value).toBe("45");
+      }
+    );
+
+    it("types nothing into a part of an editor that is not editable", async () => {
+      document.body.innerHTML = `<div contenteditable>to <span contenteditable=false>Ada</span> now</div>`;
+      const editor = document.querySelector("div")!;
+      const before = editor.innerHTML;
+      const page = createPage();
+      await page.locator("span").click();
+      await page.keyboard.type("X");
+      expect(editor.innerHTML).toBe(before);
+    });
+
+    it("selects the line of a textarea or the paragraph on a triple click", async () => {
+      document.body.innerHTML = `${style}<textarea>one\ntwo</textarea><input value="one two"><div contenteditable><p>one</p><p>t<b>w</b>o</p></div>`;
+      const page = createPage();
+      for (const selector of ["textarea", "input", "p >> nth=1"]) {
+        await page
+          .locator(selector)
+          .click({ clickCount: 3, position: { x: 8, y: 10 } });
+        await page.keyboard.type("X");
+      }
+      const [area, input] = document.querySelectorAll("textarea, input");
+      // Chromium and WebKit take the line's break too, as they do for a user.
+      expect(text(area)).toMatch(/^X\n?two$/);
+      expect(text(input)).toBe("X");
+      expect(document.querySelectorAll("p")[0].textContent).toBe("one");
+      expect(document.querySelectorAll("p")[1].textContent).toBe("X");
+    });
+  });
+
   describe("concurrent clicks", () => {
     const setup = () => {
       document.body.innerHTML = `
