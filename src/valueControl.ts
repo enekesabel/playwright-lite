@@ -15,7 +15,8 @@ export type ValueControl = {
 /** The control a left press on `target` should change, before that press. */
 export function valueControl(
   target: Element,
-  modifiers: readonly string[]
+  modifiers: readonly string[],
+  point: { x: number; y: number }
 ): ValueControl | undefined {
   if (target.matches(":disabled")) return undefined;
   if (
@@ -23,6 +24,8 @@ export function valueControl(
     (target as HTMLInputElement).type === "range"
   ) {
     const slider = target as HTMLInputElement;
+    // Pressing the middle of a slider that stands in the middle changes nothing.
+    if (isAtMiddle(slider) && isMiddle(slider, point)) return undefined;
     return watch(
       () => slider.value,
       "The press did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
@@ -50,6 +53,28 @@ export function valueControl(
         .join(),
     "The press did not select the option, because the browser selects it only for real mouse input. Use selectOption() on the <select> instead."
   );
+}
+
+/**
+ * Whether the slider has the value of a press on its middle. That is the value
+ * the browser gives a slider that has none, rounded to the step.
+ */
+function isAtMiddle(slider: HTMLInputElement): boolean {
+  const untouched = slider.ownerDocument.createElement("input");
+  for (const name of ["min", "max", "step"])
+    untouched.setAttribute(name, slider.getAttribute(name) ?? "");
+  untouched.type = "range";
+  return slider.value === untouched.value;
+}
+
+/** Whether `point` is halfway along the slider, whichever way it lies. */
+function isMiddle(
+  slider: HTMLInputElement,
+  { x, y }: { x: number; y: number }
+): boolean {
+  const { left, top, width, height } = slider.getBoundingClientRect();
+  const offset = width >= height ? x - left - width / 2 : y - top - height / 2;
+  return offset >= -1 && offset <= 1;
 }
 
 function watch(read: () => string, message: string): ValueControl {

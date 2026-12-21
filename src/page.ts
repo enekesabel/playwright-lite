@@ -155,6 +155,8 @@ const EXPECT_RETRY_BACKOFF = [20, 50, 100, 100, 500];
 /** Pinned client/timeoutSettings.ts: every call but an assertion has this default. */
 const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
+/** The most lines a browser inserts without a pause a user would notice. */
+const LONG_TEXT_LINES = 100;
 const QUERY_RETRY_DELAY = 50;
 const CURRENT_DOCUMENT_WAIT_POLL_DELAY = 20;
 
@@ -5303,8 +5305,10 @@ export class PageImpl {
       if (this.deleteSelection(element)) return;
     } else {
       if (!this.dispatchBeforeInput(element, value, "insertText")) return;
-      if (!this.dispatchTextInput(element, value)) return;
-      if (this.insertTextAtCaret(element, value, "insertText")) return;
+      const long = this.writeLongText(element, value);
+      const text = long?.rest ?? value;
+      if (!this.dispatchTextInput(element, text)) return long?.undoIfCanceled();
+      if (this.insertTextAtCaret(element, text, "insertText")) return;
     }
     // The browser refused the edit, or a focus handler moved the focus away.
     if (isFillableInputWithoutSelection(element, this.window)) {
@@ -5317,6 +5321,52 @@ export class PageImpl {
       return;
     }
     this.replaceSelectedText(element, value);
+  }
+
+  /**
+   * Writes all but the last character of a long text into the focused textarea
+   * and returns that character, for the browser to insert.
+   *
+   * Chromium and WebKit take longer for each line they insert, and the page is
+   * frozen until they are done: 2,000 lines take seconds. One character is
+   * enough for the browser to count the edit as the user's.
+   */
+  private writeLongText(element: Element, value: string) {
+    if (
+      !isTextArea(element, this.window) ||
+      this.deepActiveElement() !== element ||
+      value.split("\n", LONG_TEXT_LINES + 1).length <= LONG_TEXT_LINES
+    )
+      return undefined;
+    const { value: before, selectionStart, selectionEnd, maxLength } = element;
+    let text = value.replace(/\r\n?/g, "\n");
+    // The browser applies maxlength only to what it inserts itself.
+    if (maxLength >= 0)
+      text = text
+        .slice(
+          0,
+          Math.max(0, maxLength - before.length + selectionEnd - selectionStart)
+        )
+        // Half of a character that no longer fits.
+        .replace(/\p{Surrogate}$/u, "");
+    const rest = /[^]$/u.exec(text)?.[0];
+    if (!rest) return undefined;
+    element.setRangeText(
+      text.slice(0, -rest.length),
+      selectionStart,
+      selectionEnd,
+      "end"
+    );
+    const written = element.value;
+    return {
+      rest,
+      /** The page canceled the text input, so the field keeps its old value. */
+      undoIfCanceled: () => {
+        if (element.value !== written) return;
+        element.setRangeText(before, 0, written.length);
+        element.setSelectionRange(selectionStart, selectionEnd);
+      },
+    };
   }
 
   insertPressedText(
