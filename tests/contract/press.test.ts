@@ -278,6 +278,41 @@ describe("Locator.press", () => {
     );
   });
 
+  it.each([
+    ["Enter", "a<div>b</div>", "a\nb"],
+    ["Shift+Enter", "a<br>b", "a\nb"],
+    ["Control+Enter", "ab", "ab"],
+    ["Alt+Enter", "ab", "ab"],
+  ])("breaks a line of text only where %s does", async (key, html, text) => {
+    document.body.innerHTML =
+      "<div id=box contenteditable></div><textarea id=area></textarea>";
+    const page = createPage();
+
+    for (const id of ["#box", "#area"])
+      for (const each of ["a", key, "b"]) await page.locator(id).press(each);
+
+    expect(document.querySelector("#box")!.innerHTML).toBe(html);
+    expect(document.querySelector("textarea")!.value).toBe(text);
+  });
+
+  it("does nothing on Enter with a modifier that types no text", async () => {
+    document.body.innerHTML =
+      "<form><input id=field><button id=submit>go</button></form>";
+    const page = createPage();
+    const events: string[] = [];
+    for (const type of ["keypress", "click", "submit"])
+      document.querySelector("form")!.addEventListener(type, (event) => {
+        event.preventDefault();
+        events.push(type);
+      });
+
+    for (const modifier of ["Control", "Alt", "Meta"])
+      for (const id of ["#field", "#submit"])
+        await page.locator(id).press(`${modifier}+Enter`);
+
+    expect(events).toEqual([]);
+  });
+
   it("routes selector presses through the shared current-focus keyboard path", async () => {
     document.body.innerHTML = "<input id=first /><input id=second />";
     const page = createPage();

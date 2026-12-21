@@ -5403,12 +5403,17 @@ export class PageImpl {
     text: string,
     inputType: string
   ): boolean {
-    // The command only inserts plain text, and only into the focused element,
-    // because it acts on the document's own caret rather than on an argument.
-    if (inputType !== "insertText") return false;
+    // The command only edits the focused element, because it acts on the
+    // document's own caret rather than on an argument.
     if (this.deepActiveElement() !== element) return false;
-    // Hosts the editing engine refuses leave the command's result false.
-    return this.document.execCommand("insertText", false, text);
+    // The editing commands carry the names of the input types. Hosts the
+    // editing engine refuses leave the command's result false, as does
+    // Firefox for insertLineBreak, which it does not have.
+    return (
+      this.document.execCommand(inputType, false, text) ||
+      (inputType === "insertLineBreak" &&
+        this.document.execCommand("insertText", false, text))
+    );
   }
 
   /** Deletes the focused element's selected text, or returns false. */
@@ -5488,8 +5493,7 @@ export class PageImpl {
     this.insertKeyboardText(element, text, "insertText", text, deadline);
   }
 
-  pressEnter(element: Element, deadline?: ActionDeadline) {
-    this.assertActionDeadline(deadline);
+  pressEnter(element: Element, modifiers: Set<string>) {
     if (isHtmlButton(element, this.window)) {
       element.click();
       return;
@@ -5502,8 +5506,19 @@ export class PageImpl {
       element.form?.requestSubmit();
       return;
     }
+    const startsParagraph =
+      isContentEditable(element) &&
+      element.contentEditable !== "plaintext-only" &&
+      !modifiers.has("Shift");
     if (isTextArea(element, this.window) || isContentEditable(element))
-      this.insertKeyboardText(element, "\n", "insertLineBreak", null, deadline);
+      this.insertKeyboardText(
+        element,
+        "\n",
+        startsParagraph ? "insertParagraph" : "insertLineBreak",
+        null,
+        undefined,
+        true
+      );
   }
 
   applyKeydownDefault(
@@ -5959,9 +5974,9 @@ class BrowserKeyboard {
       return { target, allowed };
     });
     this.keydownState.set(description.code, keyDown);
-    const dispatchKeyPress =
-      keyDown.allowed &&
-      (description.text.length > 0 || description.key === "Enter");
+    // Enter has text too, unless Control, Alt or Meta is held: Chromium then
+    // sends no keypress and the key does nothing.
+    const dispatchKeyPress = keyDown.allowed && description.text.length > 0;
     const keyPressAllowed =
       keyDown.allowed &&
       (await this.event(() => {
@@ -5993,7 +6008,9 @@ class BrowserKeyboard {
         )
       );
     if (keyPressAllowed && description.key === "Enter")
-      await this.event(() => this.page.pressEnter(this.activeTarget()));
+      await this.event(() =>
+        this.page.pressEnter(this.activeTarget(), this.pressedModifiers)
+      );
     this.landed(deadline);
   }
 
