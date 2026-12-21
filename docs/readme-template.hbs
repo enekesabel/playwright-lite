@@ -85,7 +85,7 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 
 - **Current document only.** No iframe traversal, `Frame`, or `FrameLocator` support.
 - **Navigation ends execution.** `goto()`, `reload()`, `goBack()` and `goForward()` can start a navigation, but the new document destroys the script that called them, so automation cannot continue across a full-page navigation or reload.
-- **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated.
+- **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; Enter and Space work the focused button, link, `<summary>` or form field as in a browser, but other native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated.
 - **Sliders and open list boxes need their own calls.** Browsers change them only for real mouse input, so a click that leaves one as it was throws an error that names the call to use: `fill()` for `<input type="range">`, `selectOption()` for the options of a `<select>` that shows a list. A click on the arrows of a number field does nothing.
 - **No browser control.** No browser launch, browser contexts, or browser-level control over network traffic, downloads, or other tabs.
 - **Content Security Policy applies.** A string expression is evaluated with `eval`, which the page's policy must allow; a function needs no `eval`.
