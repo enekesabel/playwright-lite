@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import type { Page } from "@playwright/test";
+import { afterEach, describe, expect, it } from "vitest";
 
-import { createPage } from "../../src/index";
+import { createPage, type Response } from "../../src/index";
 import { assetUrl, contractUrl, restoreFetch } from "./network";
 
 describe("Response", () => {
@@ -45,5 +46,183 @@ describe("Response", () => {
     expect(await response.headerValue("__proto__")).toBe(null);
     expect(await response.headerValues("constructor")).toEqual([]);
     expect(await response.headerValues("__proto__")).toEqual([]);
+  });
+
+  // `fetch` is wrapped again only once no earlier page still listens, so each
+  // page that observes a stand-in for `fetch` is closed.
+  const pages: Page[] = [];
+  const observe = () => {
+    const page = createPage();
+    pages.push(page);
+    return page;
+  };
+  afterEach(async () => {
+    for (const page of pages.splice(0)) await page.close();
+  });
+
+  /** Makes `fetch` answer with an endless body, and tells when it is stopped. */
+  function endlessFetch() {
+    const state = { stopped: false };
+    window.fetch = async () =>
+      new window.Response(
+        new ReadableStream<Uint8Array>({
+          async pull(controller) {
+            await new Promise((resolve) => setTimeout(resolve, 5));
+            controller.enqueue(new TextEncoder().encode("chunk "));
+          },
+          cancel() {
+            state.stopped = true;
+          },
+        })
+      );
+    return state;
+  }
+
+  const read = async (body: ReadableStream<Uint8Array>) => {
+    const reader = body.getReader();
+    await reader.read();
+    return reader;
+  };
+
+  it.each<[string, (response: globalThis.Response) => Promise<unknown>]>([
+    ["body.cancel()", (response) => response.body!.cancel()],
+    [
+      "reader.cancel()",
+      async (response) => (await read(response.body!)).cancel(),
+    ],
+    [
+      "both clones",
+      async (response) => {
+        const copy = response.clone();
+        await Promise.all([response.body!.cancel(), copy.body!.cancel()]);
+      },
+    ],
+  ])("stops the download when the page cancels it with %s", async (_, stop) => {
+    const state = endlessFetch();
+    const page = observe();
+    let observed: Response | undefined;
+    page.on("response", (response) => {
+      observed = response as unknown as Response;
+    });
+    const failed = page.waitForEvent("requestfailed", { timeout: 5_000 });
+    await stop(await window.fetch("/endless"));
+
+    const request = await failed;
+    expect(state.stopped).toBe(true);
+    expect(request.failure()!.errorText).toBe(
+      "AbortError: The page canceled the response body."
+    );
+    await expect(observed!.text()).rejects.toThrow(
+      "The page canceled the response body."
+    );
+  });
+
+  it("keeps downloading while the page still reads a clone", async () => {
+    const state = endlessFetch();
+    const page = observe();
+    const failures: unknown[] = [];
+    page.on("requestfailed", (request) => failures.push(request));
+    const response = await window.fetch("/endless");
+    const copy = response.clone();
+    const reader = await read(response.body!);
+    // Settles only once the clone is canceled too.
+    const canceled = reader.cancel();
+    const rest = await read(copy.body!);
+    for (let index = 0; index < 5; index++)
+      expect((await rest.read()).done).toBe(false);
+    expect([state.stopped, failures.length]).toEqual([false, 0]);
+    await Promise.all([rest.cancel(), canceled]);
+    expect(state.stopped).toBe(true);
+  });
+
+  it("gives the page the whole body, whichever way it reads", async () => {
+    const text = "0123456789".repeat(20_000);
+    window.fetch = async () => new window.Response(text);
+    const page = observe();
+    const bodies: Promise<string>[] = [];
+    page.on("response", (response) => bodies.push(response.text()));
+
+    const streamed = await window.fetch("/a");
+    expect(streamed.body).toBe(streamed.body);
+    expect(await new window.Response(streamed.body).text()).toBe(text);
+    expect(streamed.bodyUsed).toBe(true);
+    await expect(streamed.text()).rejects.toThrow(TypeError);
+
+    const checked = await window.fetch("/b");
+    expect(checked.body).toBeInstanceOf(ReadableStream);
+    const copy = checked.clone();
+    expect(await checked.text()).toBe(text);
+    expect(await copy.text()).toBe(text);
+
+    expect(await Promise.all(bodies)).toEqual([text, text]);
+  });
+
+  it("keeps the body of a page that cancels it while text() reads it", async () => {
+    window.fetch = async () =>
+      new window.Response(
+        new ReadableStream({
+          async start(controller) {
+            controller.enqueue(new Uint8Array());
+            await new Promise((resolve) => setTimeout(resolve, 20));
+            controller.enqueue(new TextEncoder().encode("whole"));
+            controller.close();
+          },
+        })
+      );
+    const page = observe();
+    const finished = page.waitForEvent("requestfinished", { timeout: 5_000 });
+    const response = await window.fetch("/text");
+    const text = response.text();
+    await expect(response.body!.cancel()).rejects.toThrow(TypeError);
+    expect(await text).toBe("whole");
+    const observed = await (await finished).response();
+    expect(await observed!.text()).toBe("whole");
+
+    const streamed = await window.fetch("/empty-chunk");
+    expect(await new window.Response(streamed.body).text()).toBe("whole");
+  });
+
+  it("leaves a response without a body alone", async () => {
+    window.fetch = async () => new window.Response(null, { status: 204 });
+    const page = observe();
+    const finished = page.waitForEvent("requestfinished", { timeout: 5_000 });
+    expect((await window.fetch("/none")).body).toBe(null);
+    const response = await (await finished).response();
+    expect(await response!.text()).toBe("");
+  });
+
+  it("drops the oldest bodies past 20 MB in total", async () => {
+    const megabytes = (count: number) => new Uint8Array(count * 1024 * 1024);
+    let size = 8;
+    window.fetch = async () => new window.Response(megabytes(size));
+    const page = observe();
+    const responses: Response[] = [];
+    page.on("response", (response) => {
+      responses.push(response as unknown as Response);
+    });
+    const load = async () => {
+      const finished = page.waitForEvent("requestfinished", {
+        timeout: 5_000,
+      });
+      await window.fetch("/large");
+      await finished;
+    };
+    for (let index = 0; index < 3; index++) await load();
+    await expect(responses[0].body()).rejects.toThrow(
+      "Response body is not available: only the newest 20 MB of response bodies are kept, and this one was dropped."
+    );
+    expect(await responses[0].finished()).toBe(null);
+    expect((await responses[1].body()).length).toBe(8 * 1024 * 1024);
+
+    // One body above the limit is kept only for a caller already waiting.
+    size = 21;
+    page.once("response", (response) => {
+      void response.body().then((body) => (size = body.length));
+    });
+    await load();
+    await expect.poll(() => size).toBe(21 * 1024 * 1024);
+    size = 21;
+    await load();
+    await expect(responses[4].body()).rejects.toThrow("this one was dropped");
   });
 });

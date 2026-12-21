@@ -107,6 +107,7 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 | `Element.prototype.setPointerCapture`, `releasePointerCapture` and `hasPointerCapture`, and `moveBefore` on `Element`, `Document` and `DocumentFragment` | press a mouse button or tap, with `page.mouse`, `page.touchscreen` or a pointer action | every mouse button is up, no element holds the mouse's capture and the tap has ended. |
 
 - A function the page replaced itself is never put back.
+- While `window.fetch` is replaced, a `Response` it returns gets a `body` and a `clone()` of its own, so canceling the body still ends the download.
 - When the page wrapped a function before playwright-lite replaced it, including a wrapper the page put over an earlier replacement once you subscribe again, a `console` or network event reports the call as the calling code made it, where Playwright reports what the page's wrapper passed on: changed arguments, or nothing for a call the wrapper drops.
 - Closing a page removes its listeners and waits, so the functions are put back once no open page still uses them.
 - The dialog replacements are described in [Dialog](#dialog).
