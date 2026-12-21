@@ -234,6 +234,36 @@ describe("Locator.fill", () => {
 
   // page-fill.spec.ts's "should throw nice error without injected script stack
   // when element is not an <input>" covers the Page form upstream.
+  // Chromium and WebKit take seconds to insert this many lines, one input
+  // event or two for each, and freeze the page meanwhile.
+  it.each([
+    ["the whole text", "", undefined],
+    ["as much as maxlength allows", "maxlength=40", 40],
+  ])("fills %s of 2,000 lines in one edit", async (_, attribute, length) => {
+    document.body.innerHTML = `<textarea ${attribute}>old</textarea><button>`;
+    const area = document.querySelector("textarea")!;
+    const events: string[] = [];
+    for (const type of ["beforeinput", "input", "change"])
+      area.addEventListener(type, () => events.push(type));
+    const text = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+
+    await createPage().locator("textarea").fill(text);
+    document.querySelector("button")!.focus();
+
+    expect(area.value).toBe(text.slice(0, length));
+    expect(events).toEqual(["beforeinput", "input", "change"]);
+  });
+
+  it("keeps the old value when the page cancels the text input of a long text", async () => {
+    document.body.innerHTML = "<textarea>old</textarea>";
+    const area = document.querySelector("textarea")!;
+    area.addEventListener("textInput", (event) => event.preventDefault());
+
+    await createPage().locator("textarea").fill("line\n".repeat(200));
+
+    expect(area.value).toBe("old");
+  });
+
   it("reports an injected rejection under its own member name", async () => {
     document.body.innerHTML = `<select><option>value1</option></select>`;
     const page = createPage();

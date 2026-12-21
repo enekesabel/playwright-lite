@@ -27,7 +27,18 @@ export function selectForPress(
   const position = window.document.caretPositionFromPoint?.(point.x, point.y, {
     shadowRoots: rootsToSearch(window, target),
   });
-  if (!position) return;
+  if (!position) {
+    // Safari before 26.2 cannot say which text is under a point. The end of
+    // the field is where a press beside short text lands.
+    if (
+      !window.document.caretPositionFromPoint &&
+      isTextField(target) &&
+      press.clickCount <= 1 &&
+      !press.extend
+    )
+      selectInField(window, target, target.value.length, press);
+    return;
+  }
   const { offsetNode: node, offset } = position;
   if (isTextField(target)) {
     if (node === target) selectInField(window, target, offset, press);

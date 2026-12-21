@@ -477,7 +477,7 @@ export class Pointer {
       );
       await this.task(() => {
         pressTarget = this.hitTarget(point);
-        const control = valueControl(pressTarget, this.host.modifiers());
+        const control = valueControl(pressTarget, this.host.modifiers(), point);
         const allowed = this.fire(pressTarget, "mousedown", point, {
           button: 0,
           buttons: 1,
@@ -751,7 +751,7 @@ export class Pointer {
         const current = targets.mouse();
         const control =
           button === "left"
-            ? valueControl(current, this.host.modifiers())
+            ? valueControl(current, this.host.modifiers(), point)
             : undefined;
         const allowed = this.fire(current, "mousedown", point, {
           ...fields,
