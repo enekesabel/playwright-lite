@@ -90,6 +90,8 @@ const elementHandleNote =
   "Returned `ElementHandle` methods and options differ; see [ElementHandle and JSHandle](#elementhandle-and-jshandle).";
 const emptyingNote =
   "Emptying a text field sends no `Delete` keydown and keyup; Playwright presses the key.";
+const longTextNote =
+  "A text of more than 100 lines reaches a `<textarea>` in one `input` event, whose `data` is its last character; Chromium and WebKit would freeze the page while they insert it line by line.";
 const enterNote =
   "Enter in a text field fires `change` only once the field loses focus, where Playwright fires it before the form is submitted.";
 const byValueNote =
@@ -128,7 +130,7 @@ const mouseDifferences = {
     playwright: "The browser starts a native HTML drag.",
   },
   down: {
-    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. Throws when it leaves a slider or an option of an open list box as it was; see [Limits](#limits). Starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
+    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. Throws when it leaves a slider or an option of an open list box as it was; see [Limits](#limits). Starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, as in every text field in a browser without `document.caretPositionFromPoint()`, such as Safari before 26.2, where a click in rich text does not place it, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
     playwright:
       "The browser also selects text by dragging, opens its context menu and autoscrolls.",
   },
@@ -560,7 +562,7 @@ export const pageLedger = {
   evaluateHandle: partial(handlePreviewNote),
   exposeBinding: partial(exposeBindingNote),
   exposeFunction: partial(exposeFunctionNote),
-  fill: partial(emptyingNote),
+  fill: partial(`${emptyingNote} ${longTextNote}`),
   focus: implemented(),
   frame: outOfScope("Iframe realms are outside the single-document boundary."),
   frameLocator: outOfScope(
@@ -726,7 +728,7 @@ export const locatorLedger = {
   evaluate: implemented(byValueNote),
   evaluateAll: implemented(byValueNote),
   evaluateHandle: partial(handlePreviewNote),
-  fill: partial(emptyingNote),
+  fill: partial(`${emptyingNote} ${longTextNote}`),
   filter: implemented(),
   first: implemented(),
   focus: implemented(),
