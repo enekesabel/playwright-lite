@@ -288,6 +288,14 @@ function watchBodyCancel(
   response: NativeResponse,
   onCancel: () => void
 ) {
+  // A byte stream, as the browser's own body is, so the page can bring its own
+  // buffer. Safari 26.0 had none, for its own bodies neither.
+  let type: "bytes" | undefined = "bytes";
+  try {
+    new ReadableStream({ type });
+  } catch {
+    type = undefined;
+  }
   let open = 0;
   const watch = (watched: NativeResponse) => {
     const prototype = Object.getPrototypeOf(watched) as NativeResponse;
@@ -304,7 +312,7 @@ function watchBodyCancel(
       get: () =>
         (body ??= new ReadableStream(
           {
-            type: "bytes",
+            type: type as "bytes",
             async pull(controller) {
               let done: boolean, value: Uint8Array<ArrayBuffer> | undefined;
               // A byte stream refuses an empty chunk.

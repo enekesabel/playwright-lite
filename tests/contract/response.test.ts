@@ -157,6 +157,34 @@ describe("Response", () => {
     expect(await Promise.all(bodies)).toEqual([text, text]);
   });
 
+  // As in the WebKit builds of Safari 26.0.
+  it("gives the page its body in a browser without byte streams", async () => {
+    const { ReadableStream } = window;
+    window.fetch = async () => new window.Response("hello");
+    observe().on("response", () => {});
+    window.ReadableStream = class<R> extends ReadableStream<R> {
+      constructor(source?: UnderlyingSource, strategy?: QueuingStrategy) {
+        if (source?.type) throw new TypeError("not implemented");
+        super(source, strategy);
+      }
+    } as typeof window.ReadableStream;
+    try {
+      const response = await window.fetch("/a");
+      const chunks: string[] = [];
+      const reader = response
+        .body!.pipeThrough(new TextDecoderStream())
+        .getReader();
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        chunks.push(value);
+      }
+      expect(chunks.join("")).toBe("hello");
+    } finally {
+      window.ReadableStream = ReadableStream;
+    }
+  });
+
   it("keeps the body of a page that cancels it while text() reads it", async () => {
     window.fetch = async () =>
       new window.Response(
