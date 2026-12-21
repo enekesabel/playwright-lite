@@ -677,6 +677,32 @@ describe("Locator.click", () => {
       expect([element.selectionStart, element.selectionEnd]).toEqual([10, 10]);
     });
 
+    // As in Safari before 26.2.
+    it.each([
+      "<input value=ab>",
+      "<input type=email value=ab>",
+      "<textarea>ab</textarea>",
+    ])(
+      "goes to the end of %s in a browser without caretPositionFromPoint",
+      async (html) => {
+        document.body.innerHTML = style + html;
+        const field = document.body.lastElementChild as HTMLInputElement;
+        field.select();
+        const page = createPage();
+        Object.defineProperty(document, "caretPositionFromPoint", {
+          configurable: true,
+          value: undefined,
+        });
+        try {
+          await page.locator("body > :last-child").click();
+        } finally {
+          Reflect.deleteProperty(document, "caretPositionFromPoint");
+        }
+        await page.keyboard.type("X");
+        expect(field.value).toBe("abX");
+      }
+    );
+
     it("goes into nested closed shadow roots", async () => {
       const { roots } = await closedShadow(
         `${style}<input id=field value=ab><div contenteditable><p>one</p><p id=second>two</p></div>`,
