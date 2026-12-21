@@ -90,6 +90,8 @@ const elementHandleNote =
   "Returned `ElementHandle` methods and options differ; see [ElementHandle and JSHandle](#elementhandle-and-jshandle).";
 const emptyingNote =
   "Emptying a text field sends no `Delete` keydown and keyup; Playwright presses the key.";
+const enterNote =
+  "Enter in a text field fires `change` only once the field loses focus, where Playwright fires it before the form is submitted.";
 const byValueNote =
   "Uses the pinned Playwright by-value argument and result serializers, and rejects a result nested deeper than Chromium's DevTools protocol accepts (298 serialized levels) in every browser, as Playwright does on Chromium. A function runs as the function it is, where Playwright evaluates its source in the page, so it needs no `eval`, which a Content Security Policy may forbid, and keeps its closure and its strict mode, where Playwright's copy is sloppy-mode code unless its body says otherwise; a string expression is evaluated as in Playwright. A function whose source does not re-parse, such as a bound or native function, runs, where Playwright rejects it as not well-serializable.";
 const handlePreviewNote =
@@ -619,7 +621,7 @@ export const pageLedger = {
   pdf: outOfScope("Generating a PDF requires the browser process."),
   pickLocator: undecided(),
   prependListener: partial(listenerNote),
-  press: implemented(),
+  press: partial(enterNote),
   reload: partial(
     "Does not resolve in the old document, which the reload destroys, and returns no `Response`, since the reload [ends execution](#limits); rejects with a timeout only if the document is not replaced."
   ),
@@ -761,7 +763,7 @@ export const locatorLedger = {
   nth: implemented(),
   or: implemented(),
   page: implemented("Returns the adapter Page facade."),
-  press: implemented(),
+  press: partial(enterNote),
   pressSequentially: implemented(),
   screenshot: partial(
     'Returns a `Uint8Array` rendered from the DOM, and rejects `path` and `animations: "disabled"`; see [Screenshots](#screenshots).'
