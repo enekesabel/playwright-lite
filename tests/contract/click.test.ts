@@ -801,6 +801,20 @@ describe("Locator.click", () => {
     expect(events).toEqual(["click"]);
   });
 
+  // The middle of the slider is where the value already stands.
+  it.each([
+    ["with its default value", "", "50"],
+    ["of any step", "min=0 max=1 step=any", "0.5"],
+    ["with one possible value", "min=5 max=5", "5"],
+    ["that stands upright", "style='writing-mode:vertical-lr'", "50"],
+  ])("clicks a slider %s", async (_, attributes, value) => {
+    document.body.innerHTML = `<input type=range ${attributes}>`;
+
+    await createPage().locator("input").click();
+
+    expect(document.querySelector("input")!.value).toBe(value);
+  });
+
   describe("concurrent clicks", () => {
     const setup = () => {
       document.body.innerHTML = `
