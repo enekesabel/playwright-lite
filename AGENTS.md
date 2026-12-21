@@ -176,7 +176,9 @@ logic of its own and a stable interface keeps a test next to its source.
 sources, not the output, then run `pnpm generate:readme`. `pnpm check` rejects drift.
 
 The README is for consumers. Keep contributor setup, Devbox, CI, implementation
-architecture, and corpus/baseline mechanics out of it. Installation instructions
+architecture, and corpus/baseline mechanics out of it. The one exception is which
+tests run in which browser, because it says how far the browser support is
+checked. Installation instructions
 must describe a verified distribution path, not an assumed registry release.
 It stays one page, because there is no docs site to move detail to.
 
