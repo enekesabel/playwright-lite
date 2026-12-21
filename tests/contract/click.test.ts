@@ -53,12 +53,12 @@ describe("Locator.click", () => {
         button.addEventListener("click", () => events.push(button.id))
       );
 
-    await expect(page.locator("#hidden").click()).rejects.toThrow(
-      /Timeout 1000ms exceeded.*not visible/
-    );
-    await expect(page.locator("#disabled").click()).rejects.toThrow(
-      /Timeout 1000ms exceeded.*not enabled/
-    );
+    await expect(
+      page.locator("#hidden").click({ timeout: 200 })
+    ).rejects.toThrow(/Timeout 200ms exceeded.*not visible/);
+    await expect(
+      page.locator("#disabled").click({ timeout: 200 })
+    ).rejects.toThrow(/Timeout 200ms exceeded.*not enabled/);
     expect(events).toEqual([]);
   });
 
@@ -183,7 +183,7 @@ describe("Locator.click", () => {
 
     expect(clicks).toBe(0);
     await expect(
-      page.locator("#disabled").click({ trial: true })
+      page.locator("#disabled").click({ trial: true, timeout: 200 })
     ).rejects.toThrow(/not enabled/);
   });
 

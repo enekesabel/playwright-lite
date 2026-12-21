@@ -377,16 +377,16 @@ describe("timeouts", () => {
   });
 });
 
-describe("timeout messages", () => {
-  const setups = {
-    loading: stubLoading,
-    back: () => prepareTraversal("back"),
-    forward: () => prepareTraversal("forward"),
-    // A capture waits for fonts first, so a pending one holds it.
-    font: () => pendingFont(1_000),
-    touch: emulateTouch,
-  };
+const setups = {
+  loading: stubLoading,
+  back: () => prepareTraversal("back"),
+  forward: () => prepareTraversal("forward"),
+  // A capture waits for fonts first, so a pending one holds it.
+  font: () => pendingFont(1_000),
+  touch: emulateTouch,
+};
 
+describe("timeout messages", () => {
   // Pinned `_wrapApiCall` prefixes every error with the API name of the
   // outermost call; the name each case expects is read from the pinned
   // Playwright itself. -1 expires at once, as any out-of-range timeout does.
@@ -507,6 +507,38 @@ describe("default timeout values", () => {
 
   afterEach(() => {
     delete (document as { modelContext?: unknown }).modelContext;
+  });
+
+  // Pinned client/timeoutSettings.ts has one default for every call but an
+  // assertion. The page's clock runs 1000 times as fast, which `createPage()`
+  // takes with the other globals.
+  it("waits 30 s for every call given no timeout", async () => {
+    const { Date: PageDate, setTimeout: pageTimeout } = window;
+    const start = PageDate.now();
+    window.Date = class extends PageDate {
+      static now = () => start + (PageDate.now() - start) * 1_000;
+    } as DateConstructor;
+    window.setTimeout = ((run: () => void, delay = 0) =>
+      pageTimeout(run, delay / 1_000)) as typeof window.setTimeout;
+    try {
+      const page = createPage();
+      for (const [apiName, run, setup] of timeoutCases) {
+        // These wait for network idle, which comes long before 30 s.
+        if (["page.goto", "page.waitForLoadState"].includes(apiName)) continue;
+        const restore = await (setup && setups[setup]());
+        try {
+          const error = await rejection(run(page, {} as { timeout: number }));
+          expect(error?.message, apiName).toContain("Timeout 30000ms exceeded");
+        } finally {
+          restore?.();
+        }
+      }
+    } finally {
+      window.Date = PageDate;
+      window.setTimeout = pageTimeout;
+      // Later pages take the document's own clock again.
+      createPage();
+    }
   });
 
   // Pinned client/timeoutSettings.ts stores a default unchecked, and pinned
