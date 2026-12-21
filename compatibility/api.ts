@@ -91,7 +91,11 @@ const elementHandleNote =
 const emptyingNote =
   "Emptying a text field sends no `Delete` keydown and keyup; Playwright presses the key.";
 const enterNote =
-  "Enter in a text field fires `change` only once the field loses focus, where Playwright fires it before the form is submitted.";
+  "Playwright fires `change` on Enter in a text field, before the form is submitted; here it fires once the field loses focus, except in WebKit.";
+const keysNote =
+  "Some keys only send their events, such as Backspace, Delete, Tab and the arrow keys; see [Limits](#limits).";
+const typingNote =
+  "Typing into a date or time field or a `<select>` only sends the events; use `fill()` or `selectOption()`.";
 const byValueNote =
   "Uses the pinned Playwright by-value argument and result serializers, and rejects a result nested deeper than Chromium's DevTools protocol accepts (298 serialized levels) in every browser, as Playwright does on Chromium. A function runs as the function it is, where Playwright evaluates its source in the page, so it needs no `eval`, which a Content Security Policy may forbid, and keeps its closure and its strict mode, where Playwright's copy is sloppy-mode code unless its body says otherwise; a string expression is evaluated as in Playwright. A function whose source does not re-parse, such as a bound or native function, runs, where Playwright rejects it as not well-serializable.";
 const handlePreviewNote =
@@ -597,9 +601,7 @@ export const pageLedger = {
   isEnabled: implemented(),
   isHidden: implemented(),
   isVisible: implemented(),
-  keyboard: implemented(
-    "Synthetic current-document events and editable insertion only; browser cursor movement, deletion, focus traversal, and navigation defaults are not simulated."
-  ),
+  keyboard: partial(`${keysNote} ${typingNote} ${enterNote}`),
   localStorage: implemented("Native current-window Storage only."),
   locator: implemented(),
   mainFrame: partial("Returns the same `Page` object, not a `Frame`."),
@@ -621,7 +623,7 @@ export const pageLedger = {
   pdf: outOfScope("Generating a PDF requires the browser process."),
   pickLocator: undecided(),
   prependListener: partial(listenerNote),
-  press: partial(enterNote),
+  press: partial(`${keysNote} ${enterNote}`),
   reload: partial(
     "Does not resolve in the old document, which the reload destroys, and returns no `Response`, since the reload [ends execution](#limits); rejects with a timeout only if the document is not replaced."
   ),
@@ -663,7 +665,7 @@ export const pageLedger = {
   touchscreen: partial(
     "Taps only where the document reports touch points, and runs no gesture handling; see [Touchscreen](#touchscreen)."
   ),
-  type: implemented(),
+  type: partial(`${typingNote} ${enterNote}`),
   uncheck: implemented(),
   unroute: outOfScope(
     "Removes handlers registered by `route()`, which is excluded."
@@ -763,8 +765,8 @@ export const locatorLedger = {
   nth: implemented(),
   or: implemented(),
   page: implemented("Returns the adapter Page facade."),
-  press: partial(enterNote),
-  pressSequentially: implemented(),
+  press: partial(`${keysNote} ${enterNote}`),
+  pressSequentially: partial(`${typingNote} ${enterNote}`),
   screenshot: partial(
     'Returns a `Uint8Array` rendered from the DOM, and rejects `path` and `animations: "disabled"`; see [Screenshots](#screenshots).'
   ),
@@ -778,7 +780,7 @@ export const locatorLedger = {
   tap: partial(tapNote),
   textContent: implemented(),
   toString: implemented(),
-  type: implemented(),
+  type: partial(`${typingNote} ${enterNote}`),
   uncheck: implemented(),
   visible: implemented(),
   waitFor: implemented(),
@@ -789,8 +791,8 @@ export const locatorLedger = {
 export const keyboardLedger = {
   down: implemented("Synthetic current-document keyboard events only."),
   insertText: implemented("Synthetic editable insertion only."),
-  press: implemented("Synthetic current-document keyboard events only."),
-  type: implemented("Synthetic editable insertion only."),
+  press: partial(`${keysNote} ${enterNote}`),
+  type: partial(`${typingNote} ${enterNote}`),
   up: implemented("Synthetic current-document keyboard events only."),
 } as const satisfies Ledger<Keyboard>;
 
