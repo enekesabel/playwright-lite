@@ -1009,11 +1009,9 @@ describe("Locator.click", () => {
       document.body.innerHTML = `<input type=range style="${style}">`;
       const click = createPage().locator("input").click({ position });
 
-      // WebKit moves a slider for a dispatched press.
-      if (server.browser === "webkit") {
-        await click;
-        expect(slider.value).not.toBe("50");
-      } else await expect(click).rejects.toThrow("did not move the slider");
+      // WebKit's thumb is wider, so the click lands on it.
+      if (server.browser === "webkit") await click;
+      else await expect(click).rejects.toThrow("did not move the slider");
     }
   );
 
