@@ -97,7 +97,7 @@ const enterNote =
 const keysNote =
   "Some keys only send their events, such as Backspace, Delete, Tab and the arrow keys; see [Limits](#limits).";
 const typingNote =
-  "Typing into a date or time field or a `<select>` only sends the events; use `fill()` or `selectOption()`.";
+  "Typing into a date or time field, or outside WebKit into a `<select>`, only sends the events; see [Limits](#limits).";
 const byValueNote =
   "Uses the pinned Playwright by-value argument and result serializers, and rejects a result nested deeper than Chromium's DevTools protocol accepts (298 serialized levels) in every browser, as Playwright does on Chromium. A function runs as the function it is, where Playwright evaluates its source in the page, so it needs no `eval`, which a Content Security Policy may forbid, and keeps its closure and its strict mode, where Playwright's copy is sloppy-mode code unless its body says otherwise; a string expression is evaluated as in Playwright. A function whose source does not re-parse, such as a bound or native function, runs, where Playwright rejects it as not well-serializable.";
 const handlePreviewNote =
@@ -134,7 +134,7 @@ const mouseDifferences = {
     playwright: "The browser starts a native HTML drag.",
   },
   down: {
-    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. Throws when it leaves a slider or an option of an open list box as it was; see [Limits](#limits). Starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, as in every text field in a browser without `document.caretPositionFromPoint()`, such as Safari before 26.2, where a click in rich text does not place it, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
+    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. Throws when it should have moved a slider or selected an option of an open list box and the browser did not; see [Limits](#limits). Starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, as in every text field in a browser without `document.caretPositionFromPoint()`, such as Safari before 26.2, where a click in rich text does not place it, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
     playwright:
       "The browser also selects text by dragging, opens its context menu and autoscrolls.",
   },
@@ -299,7 +299,7 @@ export const objectSections: readonly ObjectSection[] = [
       "A scroll container's scrollbars are drawn in the capture, where Playwright's headless browser hides them.",
       "A capture rejects instead of substituting what it cannot reproduce: a `<canvas>` cross-origin content tainted, an image the renderer cannot load, and in the captured area, until their capture can be verified, `<video>`, `<iframe>`, `<frame>`, `<object>`, `<embed>`, SVG `<image>`, and CSS `background-image`, `mask-image`, `border-image-source`, `list-style-image` or `content` images that load from a URL. Images from `data:` URLs are captured.",
       "Text whose web font the renderer cannot embed also rejects the capture: a font added through the `FontFace` API rather than an `@font-face` rule, or one whose family name looks like an icon font's, such as one containing `icon`, `glyph` or `symbols`.",
-      "A `mask` exempts only what it covers from these checks: the background of an element entirely inside it, and the element's media, text and generated content when its `overflow` clips them to its box. Generated content positioned outside that clip, and an image that failed to load, still reject.",
+      "A `mask` exempts only what it covers from these checks: the background of an element entirely inside it, and the element's media, text and generated content when its `overflow` clips them to its box. WebKit clips media and frames whatever their `overflow`, so there a mask also exempts a `<video>` or `<iframe>` with `overflow: visible`. Generated content positioned outside that clip, an image that failed to load, an `<object>` or `<embed>` that loads something, and in Chromium a cross-origin `<iframe>` still reject.",
     ],
     edgeCases: [
       "An image that failed to load in the page also rejects the capture, where Playwright captures the browser's broken-image rendering.",
