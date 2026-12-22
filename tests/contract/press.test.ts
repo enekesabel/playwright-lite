@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- intentional casts to test runtime validation */
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
@@ -276,6 +277,59 @@ describe("Locator.press", () => {
     expect((document.querySelector("#radio") as HTMLInputElement).checked).toBe(
       false
     );
+  });
+
+  // The markup is that of Playwright in the same browser.
+  it.each([
+    [
+      "Enter",
+      server.browser === "firefox"
+        ? "<div>a</div><div>b</div>"
+        : "a<div>b</div>",
+      ["insertParagraph"],
+      "a\nb",
+    ],
+    ["Shift+Enter", "a<br>b", ["insertLineBreak"], "a\nb"],
+    ["Control+Enter", "ab", [], "ab"],
+    ["Alt+Enter", "ab", [], "ab"],
+  ])(
+    "breaks a line of text only where %s does",
+    async (key, html, edits, text) => {
+      document.body.innerHTML =
+        "<div id=box contenteditable></div><textarea id=area></textarea>";
+      const page = createPage();
+      const breaks: Record<string, string[]> = { beforeinput: [], input: [] };
+      for (const [type, inputTypes] of Object.entries(breaks))
+        document.querySelector("#box")!.addEventListener(type, (event) => {
+          const { inputType } = event as InputEvent;
+          if (inputType !== "insertText") inputTypes.push(inputType);
+        });
+
+      for (const id of ["#box", "#area"])
+        for (const each of ["a", key, "b"]) await page.locator(id).press(each);
+
+      expect(document.querySelector("#box")!.innerHTML).toBe(html);
+      expect(breaks).toEqual({ beforeinput: edits, input: edits });
+      expect(document.querySelector("textarea")!.value).toBe(text);
+    }
+  );
+
+  it("does nothing on Enter with a modifier that types no text", async () => {
+    document.body.innerHTML =
+      "<form><input id=field><button id=submit>go</button></form>";
+    const page = createPage();
+    const events: string[] = [];
+    for (const type of ["keypress", "click", "submit"])
+      document.querySelector("form")!.addEventListener(type, (event) => {
+        event.preventDefault();
+        events.push(type);
+      });
+
+    for (const modifier of ["Control", "Alt", "Meta"])
+      for (const id of ["#field", "#submit"])
+        await page.locator(id).press(`${modifier}+Enter`);
+
+    expect(events).toEqual([]);
   });
 
   it("routes selector presses through the shared current-focus keyboard path", async () => {

@@ -5478,12 +5478,18 @@ export class PageImpl {
     text: string,
     inputType: string
   ): boolean {
-    // The command only inserts plain text, and only into the focused element,
-    // because it acts on the document's own caret rather than on an argument.
-    if (inputType !== "insertText") return false;
+    // The command only edits the focused element, because it acts on the
+    // document's own caret rather than on an argument.
     if (this.deepActiveElement() !== element) return false;
-    // Hosts the editing engine refuses leave the command's result false.
-    return this.document.execCommand("insertText", false, text);
+    // The editing commands carry the names of the input types. Hosts the
+    // editing engine refuses leave the command's result false, as does
+    // Firefox for insertLineBreak, which it does not have.
+    return this.withoutNativeBeforeInput(
+      () =>
+        this.document.execCommand(inputType, false, text) ||
+        (inputType === "insertLineBreak" &&
+          this.document.execCommand("insertText", false, text))
+    ).result;
   }
 
   /** Deletes the focused element's selected text, or returns false. */
@@ -5536,7 +5542,10 @@ export class PageImpl {
       return;
     // Chromium dispatches the legacy TextEvent between beforeinput and input,
     // for a key's text and for inserted text alike.
-    if ((typedByKey || insertedText) && !this.dispatchTextInput(element, text))
+    if (
+      (typedByKey || insertedText) &&
+      !this.dispatchTextInput(element, text, inputType)
+    )
       return;
     if (!takesText) return;
     this.assertActionDeadline(deadline);
@@ -5563,8 +5572,7 @@ export class PageImpl {
     this.insertKeyboardText(element, text, "insertText", text, deadline);
   }
 
-  pressEnter(element: Element, deadline?: ActionDeadline) {
-    this.assertActionDeadline(deadline);
+  pressEnter(element: Element, modifiers: Set<string>) {
     if (isHtmlButton(element, this.window)) {
       element.click();
       return;
@@ -5577,8 +5585,19 @@ export class PageImpl {
       element.form?.requestSubmit();
       return;
     }
+    const startsParagraph =
+      isContentEditable(element) &&
+      element.contentEditable !== "plaintext-only" &&
+      !modifiers.has("Shift");
     if (isTextArea(element, this.window) || isContentEditable(element))
-      this.insertKeyboardText(element, "\n", "insertLineBreak", null, deadline);
+      this.insertKeyboardText(
+        element,
+        "\n",
+        startsParagraph ? "insertParagraph" : "insertLineBreak",
+        null,
+        undefined,
+        true
+      );
   }
 
   applyKeydownDefault(
@@ -5688,28 +5707,40 @@ export class PageImpl {
   // initTextEvent is the only way to produce the event Chromium dispatches.
   // Canceling it cancels the insertion, as it does for a real key press.
   // Returns whether the text is still to be inserted.
-  private dispatchTextInput(element: Element, text: string): boolean {
+  private dispatchTextInput(
+    element: Element,
+    text: string,
+    inputType = "insertText"
+  ): boolean {
     const event = this.document.createEvent("TextEvent");
     event.initTextEvent("textInput", true, true, this.window, text);
     // WebKit inserts the text as this event's default action, so nothing is
     // left to insert.
-    const { result, native } = this.withoutNativeBeforeInput(() =>
-      element.dispatchEvent(event)
+    const { result, native } = this.withoutNativeBeforeInput(
+      () => element.dispatchEvent(event),
+      inputType === "insertLineBreak"
     );
     return result && !native;
   }
 
   // WebKit sends a beforeinput of its own for an edit a script makes. The page
   // has already answered the one this package sent, so it does not see a second.
-  private withoutNativeBeforeInput(edit: () => boolean): {
+  // `native` says that WebKit made the edit. For a line break it does not get to:
+  // it starts a paragraph for every "\n" sent to rich text, Shift or not.
+  private withoutNativeBeforeInput(
+    edit: () => boolean,
+    breaksLine = false
+  ): {
     result: boolean;
     native: boolean;
   } {
     let native = false;
-    const hide = (beforeInput: Event) => {
+    const hide = (beforeInput: InputEvent) => {
       if (!beforeInput.isTrusted) return;
-      native = true;
       beforeInput.stopImmediatePropagation();
+      if (breaksLine && beforeInput.inputType === "insertParagraph")
+        beforeInput.preventDefault();
+      else native = true;
     };
     this.window.addEventListener("beforeinput", hide, true);
     try {
@@ -6034,9 +6065,9 @@ class BrowserKeyboard {
       return { target, allowed };
     });
     this.keydownState.set(description.code, keyDown);
-    const dispatchKeyPress =
-      keyDown.allowed &&
-      (description.text.length > 0 || description.key === "Enter");
+    // Enter has text too, unless Control, Alt or Meta is held: Chromium then
+    // sends no keypress and the key does nothing.
+    const dispatchKeyPress = keyDown.allowed && description.text.length > 0;
     const keyPressAllowed =
       keyDown.allowed &&
       (await this.event(() => {
@@ -6068,7 +6099,9 @@ class BrowserKeyboard {
         )
       );
     if (keyPressAllowed && description.key === "Enter")
-      await this.event(() => this.page.pressEnter(this.activeTarget()));
+      await this.event(() =>
+        this.page.pressEnter(this.activeTarget(), this.pressedModifiers)
+      );
     this.landed(deadline);
   }
 

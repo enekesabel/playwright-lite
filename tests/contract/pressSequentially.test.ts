@@ -50,6 +50,42 @@ describe("Locator.pressSequentially", () => {
     expect(input.value).toBe("ab");
   });
 
+  // Contract coverage: no corpus spec types a line break into rich text.
+  it("starts a new line in a rich-text box and a new item in its lists", async () => {
+    document.body.innerHTML =
+      "<div id=box contenteditable></div><ul id=list contenteditable><li>.</li></ul>";
+    const page = createPage();
+    const inputTypes: string[] = [];
+    for (const type of ["beforeinput", "input"])
+      document.querySelector("#box")!.addEventListener(type, (event) => {
+        const { inputType } = event as InputEvent;
+        if (inputType !== "insertText") inputTypes.push(`${type}:${inputType}`);
+      });
+
+    await page.locator("#box").pressSequentially("a\nb");
+    await page.locator("#list").pressSequentially("a\nb");
+
+    expect((document.querySelector("#box") as HTMLElement).innerText).toBe(
+      "a\nb"
+    );
+    expect(document.querySelector("#list")!.innerHTML).toBe(
+      "<li>a</li><li>b.</li>"
+    );
+    expect(inputTypes).toEqual([
+      "beforeinput:insertParagraph",
+      "input:insertParagraph",
+    ]);
+  });
+
+  it("types no line break past a textarea's maxlength", async () => {
+    document.body.innerHTML = "<textarea id=short maxlength=1></textarea>";
+    const page = createPage();
+
+    await page.locator("#short").pressSequentially("a\n");
+
+    expect(document.querySelector("textarea")!.value).toBe("a");
+  });
+
   it("types into an element inside nested closed shadow roots", async () => {
     const { roots } = await closedShadow("<input id=field>", { depth: 2 });
     const page = createPage();
