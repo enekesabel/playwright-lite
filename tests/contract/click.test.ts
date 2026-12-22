@@ -1033,6 +1033,23 @@ describe("Locator.click", () => {
     }
   );
 
+  // The value a click belongs to depends on the thumb's width, which is 20
+  // pixels in Firefox and WebKit on a thinner slider too.
+  it("clicks a thin slider near its last step", async () => {
+    document.body.innerHTML = `<input type=range step=25 value=75 style="width:200px;height:10px">`;
+    const slider = document.querySelector("input")!;
+    const click = createPage()
+      .locator("input")
+      .click({ position: { x: 168, y: 5 } });
+
+    if (server.browser === "firefox")
+      await expect(click).rejects.toThrow("did not move the slider");
+    else {
+      await click;
+      expect(slider.value).toBe(server.browser === "webkit" ? "100" : "75");
+    }
+  });
+
   // Chromium takes hold of the thumb there, and Firefox moves it to the click.
   it("clicks the thumb of a slider", async () => {
     document.body.innerHTML = `<input type=range value=53 style="width:200px">`;
