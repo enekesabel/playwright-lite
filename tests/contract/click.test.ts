@@ -36,7 +36,9 @@ describe("Locator.click", () => {
       document.querySelector("button")!.onclick = () => {
         clicked = true;
       };
-      await createPage().locator("button").click({ timeout: 500 });
+      // A wrong point misses the button until the timeout. WebKit can draw no
+      // frame for 0.7 s on a new page, and the click waits for frames.
+      await createPage().locator("button").click({ timeout: 5000 });
       expect(clicked).toBe(true);
     }
   );
