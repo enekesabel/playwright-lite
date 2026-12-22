@@ -403,6 +403,82 @@ describe("Locator.press", () => {
     expect(events).toEqual([]);
   });
 
+  it.each([
+    ["a link", "<a id=target href='#followed'>go</a>"],
+    [
+      "an SVG link",
+      "<svg width=50 height=50><a id=target href='#followed'><text y=20>go</text></a></svg>",
+    ],
+  ])("follows %s on Enter once, and not on Space", async (_, html) => {
+    history.replaceState(null, "", "#");
+    document.body.innerHTML = html;
+    const page = createPage();
+    let clicks = 0;
+    const target = document.querySelector("#target")!;
+    target.addEventListener("click", () => clicks++);
+
+    await page.locator("#target").press("Space");
+    expect([clicks, location.hash]).toEqual([0, ""]);
+    await page.locator("#target").press("Enter");
+    expect([clicks, location.hash]).toEqual([1, "#followed"]);
+    history.replaceState(null, "", "#");
+  });
+
+  it("reports held modifiers on the click that follows a link", async () => {
+    document.body.innerHTML = "<a href='#followed'>go</a>";
+    const events: string[] = [];
+    document.querySelector("a")!.addEventListener("click", (event) => {
+      event.preventDefault();
+      events.push(`${event.ctrlKey} ${event.shiftKey} ${event.detail}`);
+    });
+    await createPage().locator("a").press("Control+Shift+Enter");
+    expect(events).toEqual(["true true 0"]);
+  });
+
+  it("follows no link when the page cancels the keydown or the link is not one", async () => {
+    history.replaceState(null, "", "#");
+    document.body.innerHTML = `
+      <a id=canceled href="#followed">go</a>
+      <a id=anchor tabindex=0>no link</a>
+      <div contenteditable><a href="#followed">edited</a></div>`;
+    document
+      .querySelector("#canceled")!
+      .addEventListener("keydown", (event) => event.preventDefault());
+    const page = createPage();
+    for (const selector of ["#canceled", "#anchor", "[contenteditable]"])
+      await page.locator(selector).press("Enter");
+    expect(location.hash).toBe("");
+  });
+
+  it("opens and closes details from their summary on Enter and on Space", async () => {
+    document.body.innerHTML = `
+      <details><summary id=first>one</summary>
+        <summary id=second tabindex=0>two</summary>body</details>
+      <summary id=orphan tabindex=0>three</summary>`;
+    const details = document.querySelector("details")!;
+    const page = createPage();
+    const states: boolean[] = [];
+    let clicks = 0;
+    document.body.onclick = () => clicks++;
+    for (const key of ["Enter", "Enter", "Space", "Space"]) {
+      await page.locator("#first").press(key);
+      states.push(details.open);
+    }
+    expect(states).toEqual([true, false, true, false]);
+    expect(clicks).toBe(4);
+
+    details.open = true;
+    for (const id of ["#second", "#orphan"])
+      for (const key of ["Enter", "Space"]) await page.locator(id).press(key);
+    expect([details.open, clicks]).toEqual([true, 4]);
+
+    document.querySelector<HTMLElement>("#first")!.onkeydown = () => false;
+    await page.locator("#first").press("Enter");
+    await page.locator("#first").press("Space");
+    expect([details.open, clicks]).toEqual([true, 4]);
+    document.body.onclick = null;
+  });
+
   it("routes selector presses through the shared current-focus keyboard path", async () => {
     document.body.innerHTML = "<input id=first /><input id=second />";
     const page = createPage();

@@ -85,7 +85,7 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 
 - **Current document only.** No iframe traversal, `Frame`, or `FrameLocator` support.
 - **Navigation ends execution.** `goto()`, `reload()`, `goBack()` and `goForward()` can start a navigation, but the new document destroys the script that called them, so automation cannot continue across a full-page navigation or reload.
-- **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated.
+- **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; Enter and Space work the focused button, link, `<summary>` or form field as in a browser, but other native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated. See [Keys](#keys).
 - **Sliders and open list boxes need their own calls.** Chromium and Firefox change them only for real mouse input, so a click that would have changed one throws an error that names the call to use: `fill()` for `<input type="range">`, `selectOption()` for the options of a `<select>` that shows a list. In WebKit, a click on a slider's thumb moves the middle of the thumb to the click, where a real click leaves it. A click on the arrows of a number field does nothing.
 - **No browser control.** No browser launch, browser contexts, or browser-level control over network traffic, downloads, or other tabs.
 - **Content Security Policy applies.** A string expression is evaluated with `eval`, which the page's policy must allow; a function needs no `eval`.
@@ -96,6 +96,19 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 - **In WebKit, moving the focus clears the selection.** A click that moves the focus to a link or a button clears a selection elsewhere on the page. Playwright keeps it.
 - **Shared JavaScript globals.** Some changes the page makes to built-in globals reach playwright-lite; see [Page globals](#page-globals).
 - **One copy per document.** Copies loaded separately, such as an app's and an embedded widget's, interfere over dialogs, file choosers, exposed functions and console and network events; the later copy logs a warning when both are releases that include it.
+
+### Keys
+
+For keys a script sends, the browser does little by itself: it follows no link and opens no `<summary>`. playwright-lite does that in its place.
+
+<details>
+<summary>Edge cases</summary>
+
+- Space with Shift, Control, Alt or Meta held does nothing on a button or a `<summary>`, where a real key works it. In Firefox the same goes for Enter with Control, Alt or Meta held.
+- Enter on a link with a modifier held sends a click that carries the modifier, and the browser decides what that click does. WebKit follows the link in the same tab on Shift+Enter and `ControlOrMeta+Enter`, and Chromium on Alt+Enter, where a real key does not; Firefox opens no new window on Shift+Enter.
+- In Firefox, Enter on an `<area>`, or on a button or `<summary>` inside a link, also clicks the link, where a real key does not.
+
+</details>
 
 ### Page functions playwright-lite replaces
 

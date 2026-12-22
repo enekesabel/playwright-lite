@@ -5518,7 +5518,45 @@ export class PageImpl {
     this.insertPressedText(element, text, inputType, eventData, deadline);
   }
 
+  /**
+   * Follows the focused link for an Enter keydown and returns whether it did.
+   * Chromium and WebKit then send no keypress.
+   */
+  followLink(
+    element: Element,
+    modifiers: Set<string>,
+    sendsKeypress: boolean
+  ): boolean {
+    if (!element.matches(":any-link") || isContentEditable(element))
+      return false;
+    if (sendsKeypress && this.keypressFollowsLinks) return false;
+    this.clickByKey(element, modifiers);
+    return true;
+  }
+
+  /** The click of a key, which unlike `click()` reports held modifiers and reaches SVG links. */
+  private clickByKey(element: Element, modifiers: Set<string>) {
+    element.dispatchEvent(
+      new this.window.PointerEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: this.window,
+        // What Chromium reports for a click that no pointer made.
+        pointerId: -1,
+        altKey: modifiers.has("Alt"),
+        ctrlKey: modifiers.has("Control"),
+        metaKey: modifiers.has("Meta"),
+        shiftKey: modifiers.has("Shift"),
+      })
+    );
+  }
+
   pressEnter(element: Element, modifiers: Set<string>) {
+    if (isDetailsSummary(element)) {
+      if (!this.keypressActivates) this.clickByKey(element, modifiers);
+      return;
+    }
     if (
       isHtmlButton(element, this.window) ||
       isKeyboardClickableInput(element, this.window)
@@ -5553,6 +5591,7 @@ export class PageImpl {
   }
 
   private keypressActivatesResult: boolean | undefined;
+  private keypressFollowsLinksResult: boolean | undefined;
 
   /**
    * Whether the browser itself clicks a button or submits a form when a script
@@ -5560,21 +5599,43 @@ export class PageImpl {
    * would repeat it.
    */
   private get keypressActivates(): boolean {
-    if (this.keypressActivatesResult === undefined) {
-      // WebKit clicks a <button> only while it has the focus.
-      const button = this.document.createElement("input");
-      button.type = "button";
-      let clicked = false;
-      button.addEventListener("click", () => (clicked = true));
-      this.dispatchKeyboardEvent(
-        button,
-        "keypress",
-        keyboardLayout.get("Enter")!,
-        new Set()
-      );
-      this.keypressActivatesResult = clicked;
-    }
-    return this.keypressActivatesResult;
+    // WebKit clicks a <button> only while it has the focus.
+    return (this.keypressActivatesResult ??= this.enterClicks(
+      this.document.createElement("input"),
+      { type: "button" }
+    ));
+  }
+
+  /**
+   * Whether the browser itself follows a link when a script sends the keypress
+   * of Enter, as Firefox does.
+   */
+  private get keypressFollowsLinks(): boolean {
+    return (this.keypressFollowsLinksResult ??= this.enterClicks(
+      this.document.createElement("a"),
+      { href: "#" }
+    ));
+  }
+
+  /** Whether a scripted Enter keypress on a detached `element` clicks it. */
+  private enterClicks(
+    element: HTMLElement,
+    attributes: Record<string, string>
+  ): boolean {
+    for (const [name, value] of Object.entries(attributes))
+      element.setAttribute(name, value);
+    let clicked = false;
+    element.addEventListener("click", (event) => {
+      event.preventDefault();
+      clicked = true;
+    });
+    this.dispatchKeyboardEvent(
+      element,
+      "keypress",
+      keyboardLayout.get("Enter")!,
+      new Set()
+    );
+    return clicked;
   }
 
   // HTML's implicit submission as Chromium does it: a form's first submit
@@ -5626,7 +5687,7 @@ export class PageImpl {
       modifiers.size === 0 &&
       isSpaceActivatable(element, this.window)
     )
-      element.click();
+      (element as HTMLElement).click();
   }
 
   private selectEditableText(element: Element) {
@@ -6070,8 +6131,20 @@ class BrowserKeyboard {
     });
     this.keydownState.set(description.code, keyDown);
     // Enter has text too, unless Control, Alt or Meta is held: Chromium then
-    // sends no keypress and the key does nothing.
+    // sends no keypress and the key does nothing but follow a link.
     const dispatchKeyPress = keyDown.allowed && description.text.length > 0;
+    if (
+      keyDown.allowed &&
+      description.key === "Enter" &&
+      (await this.event(() =>
+        this.page.followLink(
+          this.activeTarget(),
+          this.pressedModifiers,
+          dispatchKeyPress
+        )
+      ))
+    )
+      return this.landed(deadline);
     const keyPressAllowed =
       keyDown.allowed &&
       (await this.event(() => {
@@ -7549,10 +7622,21 @@ function takesTypedText(
   ].includes(element.type.toLowerCase());
 }
 
+/** Whether a click on `element` opens and closes its `<details>`. */
+function isDetailsSummary(element: Element): boolean {
+  const { parentElement: details } = element;
+  return (
+    element.localName === "summary" &&
+    details?.localName === "details" &&
+    details.querySelector(":scope > summary") === element
+  );
+}
+
 function isSpaceActivatable(
   element: Element,
   browserWindow: Window & typeof globalThis
-): element is HTMLButtonElement | HTMLInputElement {
+): boolean {
+  if (isDetailsSummary(element)) return true;
   if (element instanceof browserWindow.HTMLButtonElement) return true;
   if (isKeyboardClickableInput(element, browserWindow)) return true;
   if (!(element instanceof browserWindow.HTMLInputElement)) return false;
