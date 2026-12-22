@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- intentional casts to test runtime validation */
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
@@ -725,6 +726,84 @@ describe("Locator.click", () => {
       input.onmousedown = (event) => event.preventDefault();
       await createPage().locator("input").click();
       expect([input.selectionStart, input.selectionEnd]).toEqual([1, 2]);
+    });
+
+    describe("in what is selected", () => {
+      /** Selects all of the last element, and logs what a click leaves selected. */
+      const setup = (html: string) => {
+        document.body.innerHTML = style + html;
+        const element = document.body.lastElementChild as HTMLInputElement;
+        element.focus();
+        if (element.select) element.select();
+        else getSelection()!.selectAllChildren(element);
+        const log: string[] = [];
+        const note = (when: string) =>
+          log.push(`${when}: ${getSelection()!.toString()}`);
+        for (const type of ["mousedown", "mouseup", "click"])
+          window.addEventListener(type, () => note(type), { once: true });
+        const click = async () => {
+          await createPage()
+            .locator("body > :last-child")
+            .click({ position: fifth });
+          note("after");
+          return log;
+        };
+        return { element, click };
+      };
+      const kept = [
+        "mousedown: hello world",
+        "mouseup: hello world",
+        "click: hello world",
+        "after: hello world",
+      ];
+
+      it.each([
+        ["the page's text", "<p style='margin:0 3px'>hello world</p>"],
+        ["a field", '<input value="hello world">'],
+        ["a textarea", "<textarea>hello world</textarea>"],
+        ["an editor", "<div contenteditable>hello world</div>"],
+      ])("waits for the release in %s", async (_, html) => {
+        const { element, click } = setup(html);
+        expect(await click()).toEqual([
+          "mousedown: hello world",
+          "mouseup: hello world",
+          server.browser === "firefox" ? "click: " : "click: hello world",
+          "after: ",
+        ]);
+        const at = element.selectionStart ?? getSelection()!.anchorOffset;
+        expect(at).toBeGreaterThan(3);
+        expect(at).toBeLessThan(8);
+      });
+
+      it("stays away when the page cancels the mouseup", async () => {
+        const { element, click } = setup('<input value="hello world">');
+        element.onmouseup = (event) => event.preventDefault();
+        expect(await click()).toEqual(kept);
+      });
+
+      it("stays away on a link", async () => {
+        const { click } = setup("<a href='#here'>hello world</a>");
+        expect(await click()).toEqual(kept);
+      });
+
+      it("stays away when the mouse moves before the release", async () => {
+        const { element } = setup("<p style='margin:0'>hello world</p>");
+        const page = createPage();
+        const { left, top } = element.getBoundingClientRect();
+        await page.mouse.move(left + fifth.x, top + fifth.y);
+        await page.mouse.down();
+        await page.mouse.move(left + 80, top + fifth.y);
+        await page.mouse.up();
+        expect(getSelection()!.toString()).toBe("hello world");
+      });
+
+      it("leaves what the page selects during the click", async () => {
+        const { element, click } = setup("<p>hello world</p>");
+        const text = element.firstChild!;
+        element.onclick = () =>
+          getSelection()!.setBaseAndExtent(text, 0, text, 5);
+        expect((await click()).at(-1)).toBe("after: hello");
+      });
     });
 
     it.each(["text", "number"])(
