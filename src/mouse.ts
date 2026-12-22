@@ -17,6 +17,7 @@ import {
 import { inputShadowRoot } from "./closedShadowRoots";
 import { DragDataStore, type DragEventType, type DropEffect } from "./drag";
 import { inputTaskFor } from "./inputTask";
+import { perWindow } from "./hostGlobals";
 import {
   guardLifetimeCalls,
   type LifetimeCalls,
@@ -53,6 +54,20 @@ const MOUSE: PointerSource = {
 
 /** The two event kinds whose over/out and enter/leave state Chromium keeps apart. */
 type BoundaryKind = "pointer" | "mouse";
+
+/**
+ * The element under the mouse at the last boundary update, for its pointer
+ * events and its mouse events apart: a tap's compatibility mouse events move
+ * only the second, as in Chromium. A window has one, as in Chromium, so a
+ * `Page` leaves what another `Page` of the same window, open or closed, hovers.
+ * `at` is where the mouse was then, or where a drag has moved it since.
+ */
+const hoveredFor = perWindow(
+  (): Record<BoundaryKind, Element | undefined> & { at?: Point } => ({
+    pointer: undefined,
+    mouse: undefined,
+  })
+);
 
 /**
  * The Page action an input belongs to; the mouse API itself has no deadline.
@@ -208,15 +223,7 @@ export class BrowserMouse implements Mouse {
 export class Pointer {
   /** Pinned input.ts Mouse starts at the document origin and tracks its moves. */
   private position: Point = { x: 0, y: 0 };
-  /**
-   * The element under the mouse at the last boundary update, for its pointer
-   * events and its mouse events apart: a tap's compatibility mouse events
-   * move only the second, as in Chromium.
-   */
-  private readonly hovered: Record<BoundaryKind, Element | undefined> = {
-    pointer: undefined,
-    mouse: undefined,
-  };
+  private readonly hovered: ReturnType<typeof hoveredFor>;
   /** Chromium numbers each new touch point after the mouse's pointer id 1. */
   private nextTouchId = 2;
   /** The held buttons, pinned input.ts Mouse `_buttons`. */
@@ -261,7 +268,9 @@ export class Pointer {
   /** Restores the capture members `observeCapture` wrapped. */
   private unobserveCapture: (() => void) | undefined;
 
-  constructor(private readonly host: PointerHost) {}
+  constructor(private readonly host: PointerHost) {
+    this.hovered = hoveredFor(host.window);
+  }
 
   /** Restores what the pointer installed on the host; `page.close()` calls it. */
   dispose() {
@@ -294,8 +303,9 @@ export class Pointer {
       });
       if (dispatch(target, event)) this.scrollForWheel(target, delta);
     });
-    // After a scroll the browser updates the element under the pointer.
-    await this.updateHover(point);
+    // After a scroll the browser updates the element under the pointer, which
+    // another `Page` may have moved since; the wheel itself moves nothing.
+    await this.updateHover(this.hovered.at ?? point);
   }
 
   /**
@@ -320,8 +330,6 @@ export class Pointer {
    * click count, `delay` apart. Without a delay pinned Mouse.click sends the
    * move, after its steps when there are several, and every press and
    * release at once, so the deadline cannot stop the click halfway.
-   * `beforePress` lets a Page action stop when its target is replaced
-   * between clicks.
    */
   async click(
     point: Point,
@@ -329,8 +337,7 @@ export class Pointer {
     clickCount: number,
     delay: number | undefined,
     input: PointerInput,
-    steps = 1,
-    beforePress?: () => void
+    steps = 1
   ) {
     const batch = {};
     if (!delay && steps <= 1) input = { ...this.unexpiring(input), batch };
@@ -341,7 +348,6 @@ export class Pointer {
     // mouse is then, which a concurrent move can change.
     const at = delay ? undefined : point;
     for (let count = 1; count <= clickCount; count++) {
-      beforePress?.();
       await this.press(button, count, input, at);
       await this.host.wait(delay, input.deadline, input.action);
       await this.release(button, count, input, at);
@@ -525,6 +531,9 @@ export class Pointer {
   private async moveStep(point: Point, input: PointerInput) {
     await this.start(input);
     if (this.drag) return this.dragOver(this.drag, point);
+    // A move is sent with the last pressed button, or with none after a
+    // release; with none Chromium ends capture even while a button is held.
+    if (!this.lastButton) this.mouseCapture.pending = undefined;
     const buttons = this.buttonsMask();
     const gained = await this.processCapture(this.mouseCapture, point, {
       button: -1,
@@ -621,6 +630,7 @@ export class Pointer {
    * canceled `dragenter` or `dragover` chooses the drag's operation.
    */
   private async dragOver(drag: ActiveDrag, point: Point) {
+    this.hovered.at = point;
     const target = this.hitTarget(point);
     const previous = drag.target;
     const entering = target !== previous;
@@ -697,8 +707,9 @@ export class Pointer {
   }
 
   /**
-   * crInput.ts mousePressed. The first button down is a `pointerdown`; a
-   * further one is a chorded `pointermove`, while `mousedown` fires for each.
+   * crInput.ts mousePressed. The first button down is a `pointerdown`, and so
+   * is the same button again with no other held; a further button is a chorded
+   * `pointermove`, while `mousedown` fires for each.
    * An allowed `mousedown` moves focus as the browser does, and for a single
    * left press it may start a drag. During a drag the press is only held.
    * While a button is held, the page can capture the mouse. It lands where
@@ -712,6 +723,7 @@ export class Pointer {
     point = this.position
   ) {
     await this.start(input);
+    const repeated = this.pressed.delete(button);
     const first = this.pressed.size === 0;
     this.pressed.add(button);
     this.lastButton = button;
@@ -738,7 +750,10 @@ export class Pointer {
         fields
       )
     );
-    if (first) this.mouseEventsWithheld = !pointerAllowed;
+    // A repeated `pointerdown` does not undo an earlier one's cancellation.
+    if (first)
+      this.mouseEventsWithheld =
+        !pointerAllowed || (repeated && this.mouseEventsWithheld);
     if (!this.mouseEventsWithheld)
       await this.task(() => {
         const current = targets.mouse();
@@ -774,10 +789,9 @@ export class Pointer {
    * then `dblclick` for a second left click. During a drag any release drops
    * instead.
    *
-   * Chromium releases pointer capture with every button. The last one loses
-   * it right after `mouseup`, and once the click has fired the pointer enters
-   * the element under it; an earlier one loses it with the next event. Like
-   * `press`, it lands where the mouse was when called.
+   * The last button up loses pointer capture right after `mouseup`, and once
+   * the click has fired the pointer enters the element under it; an earlier
+   * one keeps it. Like `press`, it lands where the mouse was when called.
    */
   async release(
     button: MouseButton,
@@ -875,8 +889,7 @@ export class Pointer {
         );
     }
     if (kept?.until === "click") await this.task(() => kept!.placeCaret(point));
-    if (!last) this.mouseCapture.pending = undefined;
-    else if (captured) await this.updateHover(point, fields.button);
+    if (last && captured) await this.updateHover(point, fields.button);
   }
 
   /**
@@ -901,6 +914,7 @@ export class Pointer {
     changedButton?: number,
     gained?: GainedCapture
   ) {
+    this.hovered.at = point;
     const target = this.mouseCapture.current ?? this.hitTarget(point);
     const buttons = this.buttonsMask();
     for (const kind of ["pointer", "mouse"] as const) {
@@ -920,9 +934,14 @@ export class Pointer {
 
   /** Wraps the capture members while the mouse can capture or holds capture. */
   private observeCapture() {
-    this.unobserveCapture ??= pointerCaptureObservationFor(
-      this.host.window
-    ).subscribe(this.recordCapture);
+    try {
+      this.unobserveCapture ??= pointerCaptureObservationFor(
+        this.host.window
+      ).subscribe(this.recordCapture);
+    } catch {
+      // The page has locked one of the capture functions. Input goes on, and
+      // only a capture the page asks for is not kept.
+    }
   }
 
   private readonly recordCapture: CaptureReport = (call) => {

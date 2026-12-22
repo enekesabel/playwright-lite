@@ -148,6 +148,8 @@ type LocatorExpectationAttempt = {
   /** What the call log names as `locator resolved to …`. */
   resolvedTo?: string;
   missing: boolean;
+  /** Takes the ARIA snapshot a failure reports for this check. */
+  ariaSnapshot?: () => string | undefined;
 };
 
 const DEFAULT_EXPECT_TIMEOUT = 5_000;
@@ -352,6 +354,11 @@ type ExpectCapableInjectedScript = {
     element: Element,
     options: { mode: "default" }
   ): string;
+  _ariaSnapshotForExpect(
+    element: Element,
+    options: { expression: string } & Record<string, unknown>,
+    frameVisible: boolean
+  ): string | undefined;
 };
 
 type ActionState = "visible" | "enabled" | "editable" | "stable" | "non-inert";
@@ -998,7 +1005,7 @@ export class PageImpl {
         signal,
         log,
         lastAttempt && {
-          received: lastAttempt.received,
+          received: withAriaSnapshot(lastAttempt),
           errorMessage: lastAttempt.missing
             ? "Error: element(s) not found"
             : undefined,
@@ -1306,9 +1313,7 @@ export class PageImpl {
       // Pinned `_expectInternal` attaches a page-wide ARIA snapshot to a
       // failing check that found no element, unless the value is a list.
       if (attempt.matches === !!options.isNot && !isArray) {
-        const ariaSnapshot = this.bodyAriaSnapshot();
-        if (ariaSnapshot)
-          attempt.received = { ...attempt.received, ariaSnapshot };
+        attempt.ariaSnapshot = () => this.bodyAriaSnapshot();
       }
       return attempt;
     }
@@ -1325,15 +1330,24 @@ export class PageImpl {
         selector
       );
 
-    const injected = this.injected as typeof this.injected &
+    // The pinned script takes an ARIA snapshot for every failing check. On a
+    // large page that freezes the app under automation at each retry, so the
+    // checks run without it and the assertion's failure takes the last one.
+    const pinned = this.injected as typeof this.injected &
       ExpectCapableInjectedScript;
+    const injected: typeof pinned = Object.create(pinned, {
+      _ariaSnapshotForExpect: { value: () => undefined },
+    });
+    const expectation = { expression, ...options };
     const result = await injected.expect(
       elements[0],
-      { expression, ...options },
+      expectation,
       elements,
       frameVisible
     );
     return {
+      ariaSnapshot: () =>
+        pinned._ariaSnapshotForExpect(elements[0], expectation, frameVisible),
       matches: result.matches,
       received: result.received,
       resolvedTo: isArray
@@ -1564,11 +1578,7 @@ export class PageImpl {
                 action === "dblclick" ? 2 : (options.clickCount ?? 1),
                 options.delay,
                 { deadline, action },
-                options.steps,
-                () => {
-                  if (!target.element.isConnected)
-                    throw new Error("Element is not connected");
-                }
+                options.steps
               );
             else
               await this.pointer.moveTo(
@@ -2491,7 +2501,12 @@ export class PageImpl {
     if (!entries) this.listeners.set(event, (entries = []));
     if (prepend) entries.unshift(entry);
     else entries.push(entry);
-    this.observeHost();
+    try {
+      this.observeHost();
+    } catch (error) {
+      this.unsubscribe(event, entry);
+      throw error;
+    }
     return this;
   }
 
@@ -2512,8 +2527,11 @@ export class PageImpl {
   private emit(event: string, payload: unknown) {
     const log = (error: unknown) =>
       this.window.console.error(`page.on("${event}"): listener failed`, error);
-    for (const entry of [...(this.listeners.get(event) ?? [])]) {
-      if (entry.once) this.unsubscribe(event, entry);
+    const entries = [...(this.listeners.get(event) ?? [])];
+    // Before any listener runs, because one can raise the event again, and a
+    // `once` listener would then run for that one too.
+    for (const entry of entries) if (entry.once) this.unsubscribe(event, entry);
+    for (const entry of entries) {
       try {
         const result = entry.listener(payload);
         if (typeof (result as { then?: unknown })?.then === "function")
@@ -3097,7 +3115,8 @@ export class PageImpl {
    * navigation and resolves null. Without it, or in a document whose
    * Navigation API has no entries, Location starts the navigation and only a
    * fragment change counts. A navigation the page cancels
-   * never commits, so like a blocked one it waits until the timeout.
+   * never commits, so like a blocked one it waits until the timeout or the
+   * page's close.
    * Full-document navigation ends this execution; it never resolves with a
    * fabricated Response or destination-ready result in the old document.
    * Relative URLs use document.baseURI. Custom referer and AbortSignal are
@@ -3158,9 +3177,12 @@ export class PageImpl {
         loadState.release();
         this.window.removeEventListener("load", check);
         this.document.removeEventListener("readystatechange", check);
+        signal.removeEventListener("abort", onClose);
         if (error) reject(error);
         else resolve(null);
       };
+      const { signal } = this.lifetime;
+      const onClose = () => settle(this.lifetime.interruption());
       const check = () => {
         if (!navigation)
           committed = fragmentOnly && this.window.location.href === target.href;
@@ -3168,6 +3190,7 @@ export class PageImpl {
       };
       this.window.addEventListener("load", check);
       this.document.addEventListener("readystatechange", check);
+      signal.addEventListener("abort", onClose);
       // If navigation is blocked or does not replace the document (e.g. 204),
       // time out rather than claiming destination readiness. Zero disables it.
       if (delay)
@@ -6326,6 +6349,15 @@ function injectedExpectationOptions(
       injectedOptions.expectedValue
     );
   return injectedOptions;
+}
+
+function withAriaSnapshot(
+  attempt: LocatorExpectationAttempt
+): LocatorExpectationAttempt["received"] {
+  const ariaSnapshot = attempt.ariaSnapshot?.();
+  return ariaSnapshot
+    ? { ...attempt.received, ariaSnapshot }
+    : attempt.received;
 }
 
 function missingExpectationAttempt(

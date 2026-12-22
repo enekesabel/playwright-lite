@@ -27,8 +27,8 @@ const EVENTS_PER_TASK = 256;
  */
 export interface InputTask {
   /**
-   * Resolves at the start of a new raw input: in a task of its own, or in
-   * the running one when that started with the same `batch`.
+   * Resolves at the start of a new raw input: in a task of its own, or as
+   * part of the last one started when that has the same `batch`.
    */
   start(batch?: object): Promise<void>;
   /** Runs `run` as the next event of the raw input in progress. */
@@ -61,10 +61,15 @@ function createInputTask(browserWindow: Window & typeof globalThis): InputTask {
     posted = true;
     port2.postMessage(null);
   };
+  /**
+   * The input in progress goes on before the next one starts, also when it
+   * needed more events than one task has.
+   */
   const queue = (run: () => void) => {
     if (dispatching) running.push(run);
     else {
-      waiting.push({ run });
+      const next = waiting.findIndex(({ start }) => start);
+      waiting.splice(next < 0 ? waiting.length : next, 0, { run });
       post();
     }
   };
@@ -101,8 +106,7 @@ function createInputTask(browserWindow: Window & typeof globalThis): InputTask {
   return {
     start: (batch) =>
       new Promise((resolve) => {
-        if (batch && dispatching && batch === currentBatch)
-          running.push(() => resolve());
+        if (batch && batch === currentBatch) queue(() => resolve());
         else {
           waiting.push({ run: () => resolve(), start: { batch } });
           post();
