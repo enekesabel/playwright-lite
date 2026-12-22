@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { pendingFont, webFont } from "./fonts";
@@ -509,10 +510,11 @@ describe("Page.screenshot", () => {
     expect(context.fillStyle).toBe("#123456");
     expect(context.globalAlpha).toBe(0.5);
     expect(context.getImageData(0, 0, 64, 64).data).toEqual(before);
-    // A canvas with no context still has none, so the page can pick any.
-    expect(
-      blank.getContext("webgl2") ?? blank.getContext("webgl")
-    ).not.toBeNull();
+    // A canvas with no context still has none, so the page can pick any that
+    // a new canvas could, which without a graphics card may not include WebGL.
+    const webgl = (canvas: HTMLCanvasElement) =>
+      Boolean(canvas.getContext("webgl2") ?? canvas.getContext("webgl"));
+    expect(webgl(blank)).toBe(webgl(document.createElement("canvas")));
   });
 
   it("rejects a tainted canvas in the viewport but not one outside it", async () => {
@@ -1107,11 +1109,14 @@ describe("Locator.screenshot", () => {
     );
 
     // Historical measurement with Playwright 1.62.1: the box clipped the target at its
-    // bottom edge, so the box scrolls by 10px to reveal it.
+    // bottom edge, so the box scrolls by 10px to reveal it. Playwright 1.66 in
+    // Firefox centers it instead.
     expect([image.width, image.height]).toEqual([20, 40]);
     expect(image.pixel(10, 5)).toEqual(red);
     expect(image.pixel(10, 35)).toEqual(red);
-    expect(document.getElementById("box")!.scrollTop).toBe(90);
+    expect(document.getElementById("box")!.scrollTop).toBe(
+      server.browser === "firefox" ? 120 : 90
+    );
   });
 
   it("captures an element larger than the viewport", async () => {
@@ -1251,10 +1256,14 @@ describe("Locator.screenshot", () => {
   it("still checks what a masked element paints outside its box", async () => {
     const page = createPage();
     const mask = [page.locator("#m")];
+    // WebKit has no overflow-clip-margin, and clips a video whatever its overflow.
+    const clipMargin = CSS.supports("overflow-clip-margin: 50px");
     for (const style of [
       "",
       "overflow: hidden",
-      "position: relative; overflow: clip; overflow-clip-margin: 50px",
+      ...(clipMargin
+        ? ["position: relative; overflow: clip; overflow-clip-margin: 50px"]
+        : []),
     ]) {
       document.body.innerHTML = `
         <style>#m::before { content: ""; position: absolute; left: 60px; width: 10px; height: 10px; background-image: url(/__delay/0/a.gif) }</style>
@@ -1277,9 +1286,12 @@ describe("Locator.screenshot", () => {
       <div id="target" style="width: 100px; height: 60px">
         <video id="m" style="display: block; width: 40px; height: 30px; overflow: visible"></video>
       </div>`;
-    await expect(page.locator("#target").screenshot({ mask })).rejects.toThrow(
-      "capturing <video> content is not supported yet."
-    );
+    const video = page.locator("#target").screenshot({ mask });
+    if (clipMargin)
+      await expect(video).rejects.toThrow(
+        "capturing <video> content is not supported yet."
+      );
+    else expect(signature(await video)).toBe("png");
   });
 
   it("captures and masks the element as the style lays it out", async () => {
