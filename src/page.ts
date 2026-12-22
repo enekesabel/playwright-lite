@@ -1564,11 +1564,7 @@ export class PageImpl {
                 action === "dblclick" ? 2 : (options.clickCount ?? 1),
                 options.delay,
                 { deadline, action },
-                options.steps,
-                () => {
-                  if (!target.element.isConnected)
-                    throw new Error("Element is not connected");
-                }
+                options.steps
               );
             else
               await this.pointer.moveTo(

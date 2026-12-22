@@ -74,6 +74,38 @@ describe("Locator.dblclick", () => {
     expect(activations).toBe(2);
   });
 
+  it.each([
+    ["dblclick()", (page) => page.locator("#target").dblclick()],
+    ["force", (page) => page.locator("#target").dblclick({ force: true })],
+    [
+      "click({ clickCount: 2 })",
+      (page) => page.locator("#target").click({ clickCount: 2 }),
+    ],
+    [
+      "a handle",
+      async (page) =>
+        (await page.locator("#target").elementHandle())!.dblclick(),
+    ],
+  ] as [string, (page: ReturnType<typeof createPage>) => Promise<void>][])(
+    "sends two clicks when the first replaces the element: %s",
+    async (_, doubleClick) => {
+      document.body.innerHTML = "<button id=target>+1</button>";
+      const clicks: number[] = [];
+      const listen = (button: Element) =>
+        button.addEventListener("click", (event) => {
+          clicks.push((event as MouseEvent).detail);
+          const replacement = button.cloneNode(true) as Element;
+          button.replaceWith(replacement);
+          listen(replacement);
+        });
+      listen(document.querySelector("#target")!);
+
+      await doubleClick(createPage());
+
+      expect(clicks).toEqual([1, 2]);
+    }
+  );
+
   // Pinned input.ts Mouse.click forwards `steps` to Mouse.move for dblclick
   // exactly as it does for click.
   it("emits interpolated mousemove positions for steps", async () => {

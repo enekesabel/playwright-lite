@@ -312,8 +312,6 @@ export class Pointer {
    * click count, `delay` apart. Without a delay pinned Mouse.click sends the
    * move, after its steps when there are several, and every press and
    * release at once, so the deadline cannot stop the click halfway.
-   * `beforePress` lets a Page action stop when its target is replaced
-   * between clicks.
    */
   async click(
     point: Point,
@@ -321,8 +319,7 @@ export class Pointer {
     clickCount: number,
     delay: number | undefined,
     input: PointerInput,
-    steps = 1,
-    beforePress?: () => void
+    steps = 1
   ) {
     const batch = {};
     if (!delay && steps <= 1) input = { ...this.unexpiring(input), batch };
@@ -333,7 +330,6 @@ export class Pointer {
     // mouse is then, which a concurrent move can change.
     const at = delay ? undefined : point;
     for (let count = 1; count <= clickCount; count++) {
-      beforePress?.();
       await this.press(button, count, input, at);
       await this.host.wait(delay, input.deadline, input.action);
       await this.release(button, count, input, at);
