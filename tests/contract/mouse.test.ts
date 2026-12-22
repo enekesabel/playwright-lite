@@ -350,7 +350,7 @@ describe("Mouse", () => {
       "The press did not select the option, because the browser selects it only for real mouse input. Use selectOption() on the <select> instead.";
 
     const { x, y } = (await page.locator("input").boundingBox())!;
-    await page.mouse.move(x + 5, y + 5);
+    await page.mouse.move(x + 60, y + 5);
     await expect(page.mouse.down()).rejects.toThrow(`mouse.down: ${slide}`);
     await page.mouse.up();
     await expect(

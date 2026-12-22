@@ -1,11 +1,17 @@
-import { Array, Error } from "virtual:playwright-lite-globals";
+import { Array, Error, Math } from "virtual:playwright-lite-globals";
+
+import { isFirefox } from "./caret";
+
+type Point = { x: number; y: number };
 
 /**
  * A control whose value the browser changes for a real press on it, but mostly
  * not for a dispatched one: a slider, or a list box with its options.
  *
  * Emulating it would mean guessing at the browser's own layout of the control,
- * so a press that should have changed the value and did not is an error.
+ * so a press that should have changed the value and did not is an error. For a
+ * slider that takes a guess at the layout too, but one that only has to tell
+ * whether the press would change anything.
  */
 export type ValueControl = {
   /** Throws when the control still has the value it had before the press. */
@@ -16,16 +22,12 @@ export type ValueControl = {
 export function valueControl(
   target: Element,
   modifiers: readonly string[],
-  point: { x: number; y: number }
+  point: Point
 ): ValueControl | undefined {
   if (target.matches(":disabled")) return undefined;
-  if (
-    target.localName === "input" &&
-    (target as HTMLInputElement).type === "range"
-  ) {
-    const slider = target as HTMLInputElement;
-    // Pressing the middle of a slider that stands in the middle changes nothing.
-    if (isAtMiddle(slider) && isMiddle(slider, point)) return undefined;
+  if (isSlider(target)) {
+    const slider = target;
+    if (standsAt(slider, point)) return undefined;
     return watch(
       () => slider.value,
       "The press did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
@@ -56,25 +58,49 @@ export function valueControl(
 }
 
 /**
- * Whether the slider has the value of a press on its middle. That is the value
- * the browser gives a slider that has none, rounded to the step.
+ * Whether a real press at `point` would leave the slider where it is: its value
+ * is the one that belongs there or, in Chromium and WebKit, its thumb is there,
+ * which such a press only takes hold of.
  */
-function isAtMiddle(slider: HTMLInputElement): boolean {
-  const untouched = slider.ownerDocument.createElement("input");
-  for (const name of ["min", "max", "step"])
-    untouched.setAttribute(name, slider.getAttribute(name) ?? "");
-  untouched.type = "range";
-  return slider.value === untouched.value;
+function standsAt(slider: HTMLInputElement, point: Point): boolean {
+  const { along, length, thumb } = positionAlong(slider, point);
+  const travel = Math.max(length - thumb, 1);
+  const window = slider.ownerDocument.defaultView!;
+  let place = (along - thumb / 2) / travel;
+  if (window.getComputedStyle(slider).direction === "rtl") place = 1 - place;
+
+  // The browser rounds and limits the value of a copy as it does the slider's.
+  const copy = slider.cloneNode() as HTMLInputElement;
+  const rounded = (value: number, step: string) => {
+    copy.step = step;
+    copy.valueAsNumber = value;
+    return copy.valueAsNumber;
+  };
+  const min = rounded(-1e300, "any");
+  const range = rounded(1e300, "any") - min;
+  const pressed = min + Math.min(Math.max(place, 0), 1) * range;
+  const value = slider.valueAsNumber;
+  if (rounded(pressed, slider.step) === value) return true;
+  // Firefox moves the thumb's middle to the point; a pixel is as near as it gets.
+  const reach = isFirefox(window) ? 1 : thumb / 2;
+  return Math.abs((value - min) / range - place) * travel <= reach;
 }
 
-/** Whether `point` is halfway along the slider, whichever way it lies. */
-function isMiddle(
-  slider: HTMLInputElement,
-  { x, y }: { x: number; y: number }
-): boolean {
+/** Where along the slider `point` is, whichever way the slider lies. */
+function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
   const { left, top, width, height } = slider.getBoundingClientRect();
-  const offset = width >= height ? x - left - width / 2 : y - top - height / 2;
-  return offset >= -1 && offset <= 1;
+  const [along, length, thickness] =
+    width >= height ? [x - left, width, height] : [y - top, height, width];
+  // Browsers draw a thumb of 16 to 20 pixels, also on a thicker slider. The
+  // size a page's own style gives it cannot be read.
+  return { along, length, thumb: Math.min(Math.max(thickness, 16), 20) };
+}
+
+function isSlider(element: Element): element is HTMLInputElement {
+  return (
+    element.localName === "input" &&
+    (element as HTMLInputElement).type === "range"
+  );
 }
 
 function watch(read: () => string, message: string): ValueControl {
