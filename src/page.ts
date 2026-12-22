@@ -2527,8 +2527,11 @@ export class PageImpl {
   private emit(event: string, payload: unknown) {
     const log = (error: unknown) =>
       this.window.console.error(`page.on("${event}"): listener failed`, error);
-    for (const entry of [...(this.listeners.get(event) ?? [])]) {
-      if (entry.once) this.unsubscribe(event, entry);
+    const entries = [...(this.listeners.get(event) ?? [])];
+    // Before any listener runs, because one can raise the event again, and a
+    // `once` listener would then run for that one too.
+    for (const entry of entries) if (entry.once) this.unsubscribe(event, entry);
+    for (const entry of entries) {
       try {
         const result = entry.listener(payload);
         if (typeof (result as { then?: unknown })?.then === "function")
