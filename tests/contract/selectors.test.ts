@@ -18,8 +18,27 @@ const tagEngineSource = `({
   queryAll(root, selector) { return Array.from(root.querySelectorAll(selector)); },
 })`;
 
+/** Snapshots a button, runs `change`, then clicks the button by its ref. */
+async function clickRefAfter(change: () => void | Promise<void>) {
+  document.body.innerHTML = "<button>Save</button><p>Text</p>";
+  let clicks = 0;
+  document.querySelector("button")!.onclick = () => clicks++;
+  const page = createPage();
+  const snapshot = await page.ariaSnapshot({ mode: "ai" });
+  const ref = /button "Save" \[ref=(\w+)\]/.exec(snapshot)![1];
+  await change();
+  await page.locator(`aria-ref=${ref}`).click();
+  return clicks;
+}
+
 describe("Selectors.setTestIdAttribute", () => {
   afterEach(() => selectors.setTestIdAttribute("data-testid"));
+
+  it("keeps the refs of a snapshot taken before", async () => {
+    expect(
+      await clickRefAfter(() => selectors.setTestIdAttribute("data-qa"))
+    ).toBe(1);
+  });
 
   it("applies to getByTestId on every page, including pages created before", async () => {
     document.body.innerHTML =
@@ -141,6 +160,14 @@ describe("Selectors.setTestIdAttribute", () => {
 });
 
 describe("Selectors.register", () => {
+  it("keeps the refs of a snapshot taken before", async () => {
+    expect(
+      await clickRefAfter(() =>
+        selectors.register("after-snapshot", tagEngineSource)
+      )
+    ).toBe(1);
+  });
+
   it("resolves locators, $, $$ and expect through the engine", async () => {
     document.body.innerHTML =
       "<div><span>A</span></div><div><span>B</span></div>";

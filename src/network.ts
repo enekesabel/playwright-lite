@@ -443,6 +443,9 @@ export class NetworkObservation {
   private readonly host: HostObservation<NetworkReport>;
   /** What `open` recorded for an `XMLHttpRequest` this observation saw. */
   private readonly openedRequests = new WeakMap<XMLHttpRequest, OpenedXhr>();
+  /** Events not yet reported, while another one is being reported. */
+  private readonly queued: [NetworkEventName, unknown][] = [];
+  private reporting = false;
   /**
    * The reported requests that count for network idle and have not ended.
    * Kept while anything is subscribed, so a `networkidle` wait also sees the
@@ -537,6 +540,11 @@ export class NetworkObservation {
     };
   }
 
+  /**
+   * Reports `event` once every subscriber has seen the ones before it. A
+   * listener runs inside the call it hears of, so a request it makes itself
+   * would otherwise reach the listeners after it first.
+   */
   private emit(event: NetworkEventName, payload: unknown) {
     // Pinned server/network.ts `_isFavicon` excludes favicons from networkidle.
     if (event === "request") {
@@ -544,7 +552,14 @@ export class NetworkObservation {
       if (!request.url().endsWith("/favicon.ico")) this.inflight.add(request);
     } else if (event === "requestfinished" || event === "requestfailed")
       this.inflight.delete(payload as Request);
-    this.host.report(event, payload);
+    this.queued.push([event, payload]);
+    if (this.reporting) return;
+    this.reporting = true;
+    try {
+      while (this.queued.length) this.host.report(...this.queued.shift()!);
+    } finally {
+      this.reporting = false;
+    }
   }
 
   private observeFetch(
