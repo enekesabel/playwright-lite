@@ -56,3 +56,64 @@ describe("Page.hover", () => {
     expect(hovers).toBe(1);
   });
 });
+
+describe("Several pages of one document", () => {
+  // Contract coverage: pinned tests drive a document with one Page. Two
+  // Playwright clients connected to one Chromium page get the same events.
+  it.each(["open", "closed"])(
+    "leaves the element another page hovers, with that page %s",
+    async (state) => {
+      const box = (id: string, left: number) =>
+        `<div id=${id} style="position:absolute;left:${left}px;top:10px;width:80px;height:80px"></div>`;
+      document.body.innerHTML = box("menu", 10) + box("other", 150);
+      const menu = document.querySelector("#menu")!;
+      const log: string[] = [];
+      for (const type of [
+        "pointerenter",
+        "pointerleave",
+        "mouseenter",
+        "mouseleave",
+      ])
+        menu.addEventListener(type, (event) => {
+          if (!event.isTrusted) log.push(type);
+        });
+      const first = createPage();
+      const second = createPage();
+
+      await first.locator("#menu").hover();
+      if (state === "closed") await first.close();
+      await second.locator("#menu").hover();
+      await second.locator("#other").click();
+
+      expect(log).toEqual([
+        "pointerenter",
+        "mouseenter",
+        "pointerleave",
+        "mouseleave",
+      ]);
+    }
+  );
+
+  // Contract coverage: as above. Two clients keep the menu hovered too, and
+  // leave it once a wheel scrolls it from under the mouse.
+  it("keeps the element another page hovers until a wheel scrolls it away", async () => {
+    document.body.innerHTML = `
+      <div style="height:3000px"></div>
+      <div id=menu style="position:absolute;left:10px;top:10px;width:80px;height:200px"></div>`;
+    const log: string[] = [];
+    for (const type of ["mouseenter", "mouseleave"])
+      document.querySelector("#menu")!.addEventListener(type, (event) => {
+        if (!event.isTrusted) log.push(type);
+      });
+    await createPage().locator("#menu").hover();
+    const second = createPage();
+
+    await second.mouse.wheel(0, 20);
+    const small = [...log];
+    await second.mouse.wheel(0, 400);
+    window.scrollTo(0, 0);
+
+    expect(small).toEqual(["mouseenter"]);
+    expect(log).toEqual(["mouseenter", "mouseleave"]);
+  });
+});
