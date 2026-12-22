@@ -775,12 +775,6 @@ export class PageImpl {
     return this.injected.previewNode(node);
   }
 
-  requireSingle(selector: string, label: string): Element {
-    const element = this.resolveLocatorElement(selector, true);
-    if (!element) throw new Error(`No elements found for locator ${label}`);
-    return element;
-  }
-
   // ── State ───────────────────────────────────────────────────────
 
   elementState(element: Element, state: "visible" | "hidden") {
@@ -5521,26 +5515,6 @@ export class PageImpl {
     if (!takesText) return;
     this.assertActionDeadline(deadline);
     this.insertPressedText(element, text, inputType, eventData, deadline);
-  }
-
-  private async insertTextSelector(
-    selector: string,
-    text: string,
-    label: string,
-    deadline: ActionDeadline,
-    strict = true
-  ) {
-    const element = await this.query(
-      selector,
-      label,
-      { timeout: deadline.timeout },
-      strict,
-      (candidate) => candidate,
-      deadline
-    );
-    this.assertActionDeadline(deadline);
-    this.focusElement(element);
-    this.insertKeyboardText(element, text, "insertText", text, deadline);
   }
 
   pressEnter(element: Element, modifiers: Set<string>) {
