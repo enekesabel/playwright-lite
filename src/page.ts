@@ -157,6 +157,8 @@ const DEFAULT_NAVIGATION_TIMEOUT = 30_000;
 /** Pinned client/timeoutSettings.ts `DEFAULT_PLAYWRIGHT_TIMEOUT`. */
 const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
+/** The most lines a browser inserts without a pause a user would notice. */
+const LONG_TEXT_LINES = 100;
 const DEFAULT_QUERY_TIMEOUT = 0;
 const QUERY_RETRY_DELAY = 50;
 const CURRENT_DOCUMENT_WAIT_POLL_DELAY = 20;
@@ -5340,11 +5342,24 @@ export class PageImpl {
     value: string,
     deadline: ActionDeadline
   ) {
+    this.assertActionDeadline(deadline);
+    // InjectedScript.fill has focused the element and selected its text.
+    // Playwright's server then answers `needsinput` with Keyboard.insertText,
+    // or with the Delete key for an empty value, so the browser itself edits
+    // the text: it applies maxlength and fires change once the element loses
+    // focus, and an editor that reconciles the DOM itself can cancel the
+    // beforeinput and insert the text through its own model.
+    if (value === "") {
+      if (this.deleteSelection(element)) return;
+    } else {
+      if (!this.dispatchBeforeInput(element, value, "insertText")) return;
+      const long = this.writeLongText(element, value);
+      const text = long?.rest ?? value;
+      if (!this.dispatchTextInput(element, text)) return long?.undoIfCanceled();
+      if (this.insertTextAtCaret(element, text, "insertText")) return;
+    }
+    // The browser refused the edit, or a focus handler moved the focus away.
     if (isFillableInputWithoutSelection(element, this.window)) {
-      // Pinned InjectedScript has already validated and selected this input.
-      // Its browser keyboard path cannot be represented with setRangeText:
-      // these fillable input types deliberately do not support selection APIs.
-      this.assertActionDeadline(deadline);
       setNativeInputValue(
         element,
         isNumberInput(element, this.window) ? value.trim() : value,
@@ -5353,23 +5368,53 @@ export class PageImpl {
       this.dispatchInputEvent(element);
       return;
     }
-
-    this.assertActionDeadline(deadline);
-    // Playwright's server answers `needsinput` with Keyboard.insertText, so a
-    // rich-text editor sees a beforeinput it can take over before the browser
-    // edits the DOM. The in-document Keyboard.insertText path does the same
-    // here for a contenteditable host that InjectedScript.fill has focused
-    // and selected: an editor that reconciles the DOM itself cancels the
-    // beforeinput and inserts the text through its own model. Playwright
-    // presses Delete for an empty value; the DOM replacement below covers
-    // that case and a host that leaves the events alone but refuses the
-    // editing command.
-    if (isContentEditable(element) && value !== "") {
-      if (!this.dispatchBeforeInput(element, value, "insertText")) return;
-      if (!this.dispatchTextInput(element, value)) return;
-      if (this.insertTextAtCaret(element, value, "insertText")) return;
-    }
     this.replaceSelectedText(element, value);
+  }
+
+  /**
+   * Writes all but the last character of a long text into the focused textarea
+   * and returns that character, for the browser to insert.
+   *
+   * Chromium and WebKit take longer for each line they insert, and the page is
+   * frozen until they are done: 2,000 lines take seconds. One character is
+   * enough for the browser to count the edit as the user's.
+   */
+  private writeLongText(element: Element, value: string) {
+    if (
+      !isTextArea(element, this.window) ||
+      this.deepActiveElement() !== element ||
+      value.split("\n", LONG_TEXT_LINES + 1).length <= LONG_TEXT_LINES
+    )
+      return undefined;
+    const { value: before, selectionStart, selectionEnd, maxLength } = element;
+    let text = value.replace(/\r\n?/g, "\n");
+    // The browser applies maxlength only to what it inserts itself.
+    if (maxLength >= 0)
+      text = text
+        .slice(
+          0,
+          Math.max(0, maxLength - before.length + selectionEnd - selectionStart)
+        )
+        // Half of a character that no longer fits.
+        .replace(/\p{Surrogate}$/u, "");
+    const rest = /[^]$/u.exec(text)?.[0];
+    if (!rest) return undefined;
+    element.setRangeText(
+      text.slice(0, -rest.length),
+      selectionStart,
+      selectionEnd,
+      "end"
+    );
+    const written = element.value;
+    return {
+      rest,
+      /** The page canceled the text input, so the field keeps its old value. */
+      undoIfCanceled: () => {
+        if (element.value !== written) return;
+        element.setRangeText(before, 0, written.length);
+        element.setSelectionRange(selectionStart, selectionEnd);
+      },
+    };
   }
 
   insertPressedText(
@@ -5414,6 +5459,16 @@ export class PageImpl {
     if (this.deepActiveElement() !== element) return false;
     // Hosts the editing engine refuses leave the command's result false.
     return this.document.execCommand("insertText", false, text);
+  }
+
+  /** Deletes the focused element's selected text, or returns false. */
+  private deleteSelection(element: Element): boolean {
+    if (this.deepActiveElement() !== element) return false;
+    if (!this.dispatchBeforeInput(element, null, "deleteContentForward"))
+      return true;
+    return this.withoutNativeBeforeInput(() =>
+      this.document.execCommand("forwardDelete")
+    ).result;
   }
 
   deepActiveElement(): Element {
@@ -5611,20 +5666,32 @@ export class PageImpl {
   private dispatchTextInput(element: Element, text: string): boolean {
     const event = this.document.createEvent("TextEvent");
     event.initTextEvent("textInput", true, true, this.window, text);
-    // WebKit inserts the text as this event's default action, behind a
-    // beforeinput of its own. The page has already answered the one sent before
-    // this event, so it does not see a second, and nothing is left to insert.
-    let inserted = false;
-    const onNativeInsertion = (beforeInput: Event) => {
+    // WebKit inserts the text as this event's default action, so nothing is
+    // left to insert.
+    const { result, native } = this.withoutNativeBeforeInput(() =>
+      element.dispatchEvent(event)
+    );
+    return result && !native;
+  }
+
+  // WebKit sends a beforeinput of its own for an edit a script makes. The page
+  // has already answered the one this package sent, so it does not see a second.
+  private withoutNativeBeforeInput(edit: () => boolean): {
+    result: boolean;
+    native: boolean;
+  } {
+    let native = false;
+    const hide = (beforeInput: Event) => {
       if (!beforeInput.isTrusted) return;
-      inserted = true;
+      native = true;
       beforeInput.stopImmediatePropagation();
     };
-    this.window.addEventListener("beforeinput", onNativeInsertion, true);
+    this.window.addEventListener("beforeinput", hide, true);
     try {
-      return element.dispatchEvent(event) && !inserted;
+      const result = edit();
+      return { result, native };
     } finally {
-      this.window.removeEventListener("beforeinput", onNativeInsertion, true);
+      this.window.removeEventListener("beforeinput", hide, true);
     }
   }
 
