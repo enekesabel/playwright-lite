@@ -1,6 +1,6 @@
 import { Array, Error, Math } from "virtual:playwright-lite-globals";
 
-import { isFirefox } from "./caret";
+import { isFirefox, isWebKit } from "./caret";
 
 type Point = { x: number; y: number };
 
@@ -84,9 +84,11 @@ function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
   const { left, top, width, height } = slider.getBoundingClientRect();
   const [along, length, thickness] =
     width >= height ? [x - left, width, height] : [y - top, height, width];
-  // Browsers draw a thumb of 16 to 20 pixels, also on a thicker slider. The
-  // size a page's own style gives it cannot be read.
-  return { along, length, thumb: Math.min(Math.max(thickness, 16), 20) };
+  // Chromium draws a thumb of 16 pixels, the others one of up to 20, also on a
+  // thicker slider. The size a page's own style gives it cannot be read.
+  const window = slider.ownerDocument.defaultView!;
+  const largest = isFirefox(window) || isWebKit(window) ? 20 : 16;
+  return { along, length, thumb: Math.min(Math.max(thickness, 16), largest) };
 }
 
 function isSlider(element: Element): element is HTMLInputElement {
