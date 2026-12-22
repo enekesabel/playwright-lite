@@ -1082,7 +1082,7 @@ function assertCapturableContent(
     // mask covers its box snapped as the mask is.
     const painted = snappedRect(browserWindow, box);
     const masked = masks.some((mask) => contains(mask, painted));
-    if (!masked || !clipsToBox(browserWindow.getComputedStyle(owner))) {
+    if (!masked || !clipsContentToBox(owner, browserWindow)) {
       if (name === "canvas" && !isReadable(element as HTMLCanvasElement))
         refuse(
           element,
@@ -1141,6 +1141,18 @@ function clipsPseudo(
     (style.position === "absolute"
       ? elementStyle.position !== "static"
       : style.position !== "fixed")
+  );
+}
+
+/**
+ * Whether an element clips its replaced content to its own box. WebKit always
+ * does, though the element's `overflow` is `visible` there; it is the engine
+ * without `overflow-clip-margin`.
+ */
+function clipsContentToBox(element: Element, browserWindow: Window): boolean {
+  const style = browserWindow.getComputedStyle(element);
+  return (
+    clipsToBox(style) || (!isSvg(element) && !("overflowClipMargin" in style))
   );
 }
 
