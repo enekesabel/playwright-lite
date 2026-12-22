@@ -649,3 +649,108 @@ describe("Keyboard", () => {
     expect(targets).toEqual(["host"]);
   });
 });
+
+describe("Escape", () => {
+  const open = () =>
+    [
+      ...document.querySelectorAll<HTMLElement>("dialog[open], :popover-open"),
+    ].map(({ id }) => id);
+  const dialog = (id: string) =>
+    document.querySelector<HTMLDialogElement>(`#${id}`)!;
+
+  it.each([
+    ["a modal dialog", "<dialog id=a><input></dialog>", []],
+    [
+      "nothing when the page cancels the keydown",
+      `<dialog id=a onkeydown="event.preventDefault()"><input></dialog>`,
+      ["a"],
+    ],
+    [
+      "nothing with closedby=none",
+      "<dialog id=a closedby=none><input></dialog>",
+      // Safari before the attribute closes it, as it does for a real key.
+      "closedBy" in HTMLDialogElement.prototype ? ["a"] : [],
+    ],
+  ])("closes %s", async (_, html, left) => {
+    document.body.innerHTML = html;
+    dialog("a").showModal();
+
+    await createPage().keyboard.press("Escape");
+
+    expect(open()).toEqual(left);
+  });
+
+  it("lets the page keep a dialog open once until the user acts again", async () => {
+    document.body.innerHTML = "<dialog id=a><input></dialog>";
+    const page = createPage();
+    const events: string[] = [];
+    dialog("a").addEventListener("cancel", (event) => {
+      events.push("cancel");
+      event.preventDefault();
+    });
+    dialog("a").showModal();
+
+    await page.keyboard.press("Escape");
+    await page.keyboard.press("x");
+    await page.keyboard.press("Escape");
+    expect(open()).toEqual(["a"]);
+    await page.keyboard.press("Escape");
+
+    expect(open()).toEqual([]);
+    expect(events).toEqual(["cancel", "cancel", "cancel"]);
+  });
+
+  it("leaves a dialog that is not modal open", async () => {
+    document.body.innerHTML = "<dialog id=a><input></dialog>";
+    dialog("a").show();
+
+    await createPage().keyboard.press("Escape");
+
+    expect(open()).toEqual(["a"]);
+  });
+
+  it("closes the dialog opened last, whatever their order in the document", async () => {
+    document.body.innerHTML =
+      "<dialog id=a><input></dialog><dialog id=b><input></dialog>";
+    const page = createPage();
+    dialog("b").showModal();
+    dialog("a").showModal();
+
+    await page.keyboard.press("Escape");
+    expect(open()).toEqual(["b"]);
+    await page.keyboard.press("Escape");
+    expect(open()).toEqual([]);
+  });
+
+  it("closes the top popover before the one that opened it and the dialog below", async () => {
+    document.body.innerHTML =
+      "<div id=c popover>c</div>" +
+      "<div id=b popover><button popovertarget=c>open</button></div>" +
+      "<div id=m popover=manual>m</div>" +
+      "<dialog id=a><input></dialog>";
+    const page = createPage();
+    dialog("a").showModal();
+    document.querySelector<HTMLElement>("#m")!.showPopover();
+    document.querySelector<HTMLElement>("#b")!.showPopover();
+    document.querySelector<HTMLElement>("#b button")!.click();
+    expect(open()).toEqual(["c", "b", "m", "a"]);
+
+    for (const left of [["b", "m", "a"], ["m", "a"], ["m"], ["m"]]) {
+      await page.keyboard.press("Escape");
+      expect(open()).toEqual(left);
+    }
+  });
+
+  it("closes a dialog inside an open shadow root", async () => {
+    document.body.innerHTML = "<div id=host></div>";
+    const root = document
+      .querySelector("#host")!
+      .attachShadow({ mode: "open" });
+    root.innerHTML = "<dialog><input></dialog>";
+    root.querySelector("dialog")!.showModal();
+
+    await createPage().keyboard.press("Escape");
+
+    expect(root.querySelector("dialog")!.open).toBe(false);
+  });
+});

@@ -952,3 +952,122 @@ describe.each(["Page", "Locator"] as const)("%s.click options", (owner) => {
     }
   );
 });
+
+describe("A click beside an open popover", () => {
+  const style = "position:fixed;inset:auto;margin:0;left:200px;top:200px";
+  const popover = (id: string) => document.querySelector<HTMLElement>(id)!;
+  const isOpen = (id: string) => popover(id).matches(":popover-open");
+
+  it("closes it after mouseup and before the click", async () => {
+    document.body.innerHTML = `<button id=out>out</button><div id=p popover style="${style}">p</div>`;
+    popover("#p").showPopover();
+    const log: string[] = [];
+    const out = document.querySelector<HTMLElement>("#out")!;
+    for (const type of ["pointerdown", "mousedown", "mouseup", "click"])
+      out.addEventListener(type, (event) => {
+        log.push(`${type} ${isOpen("#p")}`);
+        // What the page does with the events does not matter.
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      });
+
+    await createPage().locator("#out").click();
+
+    expect(log).toEqual(["pointerdown true", "click false"]);
+  });
+
+  it("closes only the popovers opened from the one that is clicked", async () => {
+    document.body.innerHTML =
+      `<div id=q popover style="${style};top:300px">q</div>` +
+      `<div id=p popover style="${style}"><p>text</p><button popovertarget=q>open</button></div>`;
+    const page = createPage();
+    popover("#p").showPopover();
+    await page.locator("#p button").click();
+    expect([isOpen("#p"), isOpen("#q")]).toEqual([true, true]);
+
+    await page.locator("#q").click();
+    expect([isOpen("#p"), isOpen("#q")]).toEqual([true, true]);
+    await page.locator("#p p").click();
+    expect([isOpen("#p"), isOpen("#q")]).toEqual([true, false]);
+  });
+
+  it("leaves the button that opens a popover to toggle it", async () => {
+    document.body.innerHTML = `<button popovertarget=p>open</button><div id=p popover style="${style}">p</div>`;
+    const page = createPage();
+
+    await page.locator("button").click();
+    expect(isOpen("#p")).toBe(true);
+    await page.locator("button").click();
+    expect(isOpen("#p")).toBe(false);
+  });
+
+  it("leaves a manual popover open, and any popover on a right click", async () => {
+    document.body.innerHTML =
+      `<button id=out>out</button><div id=m popover=manual style="${style}">m</div>` +
+      `<div id=p popover style="${style};top:300px">p</div>`;
+    const page = createPage();
+    popover("#m").showPopover();
+    popover("#p").showPopover();
+
+    await page.locator("#out").click({ button: "right" });
+    expect([isOpen("#m"), isOpen("#p")]).toEqual([true, true]);
+    await page.locator("#out").click();
+    expect([isOpen("#m"), isOpen("#p")]).toEqual([true, false]);
+  });
+
+  it.each([
+    ["left", "right", "left", "right"],
+    ["left", "right", "right", "left"],
+    ["right", "left", "left", "right"],
+    ["right", "left", "right", "left"],
+  ] as const)(
+    "leaves it open for overlapping buttons: %s and %s down, %s and %s up",
+    async (down, down2, up, up2) => {
+      document.body.innerHTML = `<div id=p popover style="${style}">p</div>`;
+      popover("#p").showPopover();
+      const { mouse } = createPage();
+      await mouse.move(20, 20);
+
+      await mouse.down({ button: down });
+      await mouse.down({ button: down2 });
+      await mouse.up({ button: up });
+      await mouse.up({ button: up2 });
+      const overlapped = isOpen("#p");
+      await mouse.down();
+      await mouse.up();
+
+      expect([overlapped, isOpen("#p")]).toEqual([true, false]);
+    }
+  );
+});
+
+describe("A click on the backdrop of a modal dialog", () => {
+  it.each([
+    ["leaves it open", "", true, ["click"]],
+    [
+      "closes one with closedby=any, without a click",
+      "closedby=any",
+      false,
+      [],
+    ],
+  ])("%s", async (_, attribute, open, clicks) => {
+    document.body.innerHTML = `<dialog ${attribute}><input></dialog>`;
+    const dialog = document.querySelector("dialog")!;
+    const log: string[] = [];
+    const record = () => log.push("click");
+    document.addEventListener("click", record);
+    dialog.showModal();
+    try {
+      const page = createPage();
+      await page.locator("input").click();
+      expect(dialog.open).toBe(true);
+      log.length = 0;
+      await page.mouse.click(3, 3);
+    } finally {
+      document.removeEventListener("click", record);
+    }
+
+    expect(dialog.open).toBe(open);
+    expect(log).toEqual(clicks);
+  });
+});

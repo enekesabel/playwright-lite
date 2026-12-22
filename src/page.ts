@@ -73,6 +73,7 @@ import {
 import { inputFilePayloads, type InputFiles } from "./inputFiles";
 import { keyboardLayout, type KeyboardKeyDescription } from "./keyboardLayout";
 import { BrowserMouse, Pointer } from "./mouse";
+import { TopLayer } from "./topLayer";
 import { BrowserTouchscreen, supportsTouch } from "./touchscreen";
 import { PageWebMCP } from "./webmcp";
 import { inputTaskFor } from "./inputTask";
@@ -530,6 +531,7 @@ export class PageImpl {
   readonly touchscreen: BrowserTouchscreen;
   /** The pointer `mouse`, `touchscreen` and the pointer actions share. */
   private readonly pointer: Pointer;
+  readonly topLayer: TopLayer;
   readonly evaluation: Evaluation;
   readonly localStorage: PageWebStorage;
   readonly sessionStorage: PageWebStorage;
@@ -591,10 +593,16 @@ export class PageImpl {
     this.document = browserWindow.document;
     this.keyboard = new BrowserKeyboard(this);
     inputTaskFor(browserWindow);
+    this.topLayer = new TopLayer({
+      window: browserWindow,
+      query: (selector) => this.resolveAll(selector),
+      deepActiveElement: () => this.deepActiveElement(),
+    });
     this.pointer = new Pointer({
       window: browserWindow,
       modifiers: () => this.keyboard.modifierState(),
       deepActiveElement: () => this.deepActiveElement(),
+      topLayer: this.topLayer,
       assertDeadline: (deadline) => this.assertInputDeadline(deadline),
       wait: (durationMs, deadline) =>
         this.waitWithinActionDeadline(durationMs, deadline),
@@ -6082,6 +6090,9 @@ class BrowserKeyboard {
       return { target, allowed };
     });
     this.keydownState.set(description.code, keyDown);
+    if (description.key !== "Escape") this.page.topLayer.userActive();
+    else if (keyDown.allowed)
+      await this.event(() => this.page.topLayer.escape());
     // Enter has text too, unless Control, Alt or Meta is held: Chromium then
     // sends no keypress and the key does nothing but follow a link.
     const dispatchKeyPress = keyDown.allowed && description.text.length > 0;
