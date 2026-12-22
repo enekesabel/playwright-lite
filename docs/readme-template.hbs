@@ -85,7 +85,8 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 
 - **Current document only.** No iframe traversal, `Frame`, or `FrameLocator` support.
 - **Navigation ends execution.** `goto()`, `reload()`, `goBack()` and `goForward()` can start a navigation, but the new document destroys the script that called them, so automation cannot continue across a full-page navigation or reload.
-- **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; Enter and Space work the focused button, link, `<summary>` or form field as in a browser, but other native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated. See [Keys](#keys).
+- **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; Enter and Space work the focused button, link, `<summary>` or form field as in a browser, Escape closes the top modal dialog or popover, and a click beside an open popover closes it, but other native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated. See [Keys](#keys) and [Closing dialogs and popovers](#closing-dialogs-and-popovers).
+- **Stacked popovers are told apart by their HTML.** A document does not say in which order they opened, so when a script opens one popover from another, without `popovertarget`, `commandfor` or nesting to show it, Escape may close both.
 - **Sliders and open list boxes need their own calls.** Chromium and Firefox change them only for real mouse input, so a click that would have changed one throws an error that names the call to use: `fill()` for `<input type="range">`, `selectOption()` for the options of a `<select>` that shows a list. In WebKit, a click on a slider's thumb moves the middle of the thumb to the click, where a real click leaves it. A click on the arrows of a number field does nothing.
 - **No browser control.** No browser launch, browser contexts, or browser-level control over network traffic, downloads, or other tabs.
 - **Content Security Policy applies.** A string expression is evaluated with `eval`, which the page's policy must allow; a function needs no `eval`.
@@ -107,6 +108,22 @@ For keys a script sends, the browser does little by itself: it follows no link a
 - Space with Shift, Control, Alt or Meta held does nothing on a button or a `<summary>`, where a real key works it. In Firefox the same goes for Enter with Control, Alt or Meta held.
 - Enter on a link with a modifier held sends a click that carries the modifier, and the browser decides what that click does. WebKit follows the link in the same tab on Shift+Enter and `ControlOrMeta+Enter`, and Chromium on Alt+Enter, where a real key does not; Firefox opens no new window on Shift+Enter.
 - In Firefox, Enter on an `<area>`, or on a button or `<summary>` inside a link, also clicks the link, where a real key does not.
+
+</details>
+
+### Closing dialogs and popovers
+
+Escape closes the top popover or modal `<dialog>`, and a click beside an open popover closes it. A `<dialog>` opened with `show()` closes on Escape when its `closedby` is `any` or `closerequest`, and any `<dialog closedby="any">` closes on a click beside it or on its backdrop. Apart from one case listed below, playwright-lite does what Chromium does, in every browser.
+
+<details>
+<summary>Edge cases</summary>
+
+- In Firefox and WebKit, Playwright closes a popover or a `closedby="any"` dialog after `mousedown`; here it closes after `mouseup`.
+- In Firefox and WebKit, a right or middle click beside a popover closes it in Playwright too, and so do two buttons that overlap; here it stays open.
+- In Firefox and WebKit, the click on the backdrop that closes a `closedby="any"` dialog still reaches the page as a `click` in Playwright; here it does not.
+- After the page canceled a dialog's `cancel` event, the next Escape closes the dialog unless a key or a click came between. Modifier and lock keys, such as Shift and Caps Lock, count as such a key only in WebKit, as in Playwright.
+- Dialogs and popovers that a script opens before the first key or click on the page behave as one in Playwright: a single Escape closes them all, and the page cannot cancel it. Here Escape closes the top one, and the page can cancel it once.
+- When a script opened a modal dialog before the first key or click on the page, and a key press or `page.mouse.click()` then opens a second one over it, the page cannot cancel Escape on the second in Playwright; here it can, once.
 
 </details>
 

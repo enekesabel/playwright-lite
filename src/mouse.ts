@@ -16,6 +16,7 @@ import {
 } from "./caret";
 import { inputShadowRoot } from "./closedShadowRoots";
 import { DragDataStore, type DragEventType, type DropEffect } from "./drag";
+import { flatTreeParent, flatTreeParentElement } from "./flatTree";
 import { inputTaskFor } from "./inputTask";
 import { perWindow } from "./hostGlobals";
 import {
@@ -31,6 +32,7 @@ import {
 } from "./pointerCapture";
 import { validateFloat, validateInteger } from "./protocolValidation";
 import { RemovalWatch } from "./removalWatch";
+import type { Press, TopLayer } from "./topLayer";
 import { valueControl, type ValueControl } from "./valueControl";
 
 type MouseButton = "left" | "middle" | "right";
@@ -85,6 +87,7 @@ export type PointerHost = {
   modifiers(): readonly string[];
   /** The focused element, followed into open shadow roots; the body when none is. */
   deepActiveElement(): Element;
+  readonly topLayer: TopLayer;
   assertDeadline(deadline: ActionDeadline | undefined, action: string): void;
   wait(
     durationMs: number | undefined,
@@ -246,6 +249,8 @@ export class Pointer {
    * held tries a drag from there; any other press or a release forgets it.
    */
   private dragPress: Point | undefined;
+  /** What the left button's press means for open popovers and dialogs. */
+  private layerPress: Press | undefined;
   /** The control the last press should have changed, unless the page canceled it. */
   private pressedControl: ValueControl | undefined;
   /** The selection the last press landed in, until its release places the caret. */
@@ -414,6 +419,7 @@ export class Pointer {
     const released = { button: 0, buttons: 0 };
     const touchTarget = this.hitTarget(point);
     let target = touchTarget;
+    this.host.topLayer.userActive();
     await this.boundary("pointer", undefined, target, point, pressed, touch);
     // Chromium sets the implicit capture before `pointerdown` reaches its
     // listeners.
@@ -508,6 +514,17 @@ export class Pointer {
         else if (kept?.until === "mouseup") kept.placeCaret(point);
       });
     }
+    let onClosedBackdrop = false;
+    await this.task(() => {
+      const release = this.hitTarget(point);
+      const { topLayer } = this.host;
+      onClosedBackdrop = topLayer.released(
+        topLayer.pressed(release, point),
+        release,
+        point
+      );
+    });
+    if (onClosedBackdrop) return;
     await this.task(() => {
       const release = this.hitTarget(point);
       const clicked = commonAncestor(pressTarget ?? release, release);
@@ -742,6 +759,12 @@ export class Pointer {
     const targets = this.eventTargets(point);
     this.clickTargetSet = true;
     this.clickTarget.element = targets.mouse();
+    this.host.topLayer.userActive();
+    // Chromium closes nothing when another button is down during the press.
+    this.layerPress =
+      button === "left" && this.pressed.size === 1
+        ? this.host.topLayer.pressed(targets.pointer(), point)
+        : undefined;
     const pointerAllowed = await this.task(() =>
       this.fire(
         targets.pointer(),
@@ -838,6 +861,7 @@ export class Pointer {
     const last = this.pressed.size === 0;
     const targets = this.eventTargets(point);
     const captured = this.mouseCapture.current;
+    const releaseTarget = targets.pointer();
     await this.task(() =>
       this.fire(
         targets.pointer(),
@@ -859,6 +883,15 @@ export class Pointer {
         if (!allowed) kept = undefined;
         else if (kept?.until === "mouseup") kept.placeCaret(point);
       });
+    const { layerPress } = this;
+    if (button === "left" && layerPress) {
+      this.layerPress = undefined;
+      await this.task(() => {
+        // A dialog closed by a press on its own backdrop gets no click.
+        if (this.host.topLayer.released(layerPress, releaseTarget, point))
+          this.clickTarget.element = undefined;
+      });
+    }
     if (last) {
       this.mouseCapture.pending = undefined;
       await this.processCapture(this.mouseCapture, point, released);
@@ -1456,23 +1489,6 @@ function canScroll(
 ): boolean {
   if (!delta || !userScrollable(overflow)) return false;
   return delta > 0 ? offset + size < extent : offset > 0;
-}
-
-/** The parent in the flat tree: a slotted node's slot, a shadow root's host. */
-function flatTreeParent(node: Node): Node | undefined {
-  const slot = (node as Element | Text).assignedSlot;
-  if (slot) return slot;
-  const parent = node.parentNode;
-  if (!parent) return undefined;
-  // Node types, not constructors: a page may delete its own globals.
-  return parent.nodeType === 11 && (parent as ShadowRoot).host
-    ? (parent as ShadowRoot).host
-    : parent;
-}
-
-function flatTreeParentElement(node: Node): Element | undefined {
-  const parent = flatTreeParent(node);
-  return parent?.nodeType === 1 ? (parent as Element) : undefined;
 }
 
 /** `node` and its flat-tree ancestors, from the document down. */

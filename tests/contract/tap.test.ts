@@ -116,6 +116,27 @@ describe("Locator.tap", () => {
   });
 });
 
+describe("A tap beside an open popover", () => {
+  it.each([
+    ["closes it", "", false],
+    ["leaves it open when touchstart is canceled", "touchstart", true],
+  ])("%s", async (_, canceled, open) => {
+    emulateTouch();
+    document.body.innerHTML =
+      "<button>out</button><div popover style='inset:auto;left:200px;top:200px'>p</div>";
+    const popover = document.querySelector<HTMLElement>("[popover]")!;
+    if (canceled)
+      document
+        .querySelector("button")!
+        .addEventListener(canceled, (event) => event.preventDefault());
+    popover.showPopover();
+
+    await createPage().locator("button").tap();
+
+    expect(popover.matches(":popover-open")).toBe(open);
+  });
+});
+
 describe("Page.tap", () => {
   // Contract coverage: as for Locator.tap, under the Page's name.
   it("rejects without touch points, with Playwright's tap error", async () => {
