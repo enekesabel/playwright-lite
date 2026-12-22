@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- intentional casts to test runtime validation */
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
@@ -279,28 +280,40 @@ describe("Locator.press", () => {
     );
   });
 
+  // The markup is that of Playwright in the same browser.
   it.each([
-    ["Enter", ["insertParagraph"], "a\nb"],
-    ["Shift+Enter", ["insertLineBreak"], "a\nb"],
-    ["Control+Enter", [], "ab"],
-    ["Alt+Enter", [], "ab"],
-  ])("breaks a line of text only where %s does", async (key, edits, text) => {
-    document.body.innerHTML =
-      "<div id=box contenteditable></div><textarea id=area></textarea>";
-    const page = createPage();
-    const box = document.querySelector("#box") as HTMLElement;
-    const inputTypes: string[] = [];
-    box.addEventListener("beforeinput", ({ inputType }) => {
-      if (inputType !== "insertText") inputTypes.push(inputType);
-    });
+    [
+      "Enter",
+      server.browser === "firefox"
+        ? "<div>a</div><div>b</div>"
+        : "a<div>b</div>",
+      ["insertParagraph"],
+      "a\nb",
+    ],
+    ["Shift+Enter", "a<br>b", ["insertLineBreak"], "a\nb"],
+    ["Control+Enter", "ab", [], "ab"],
+    ["Alt+Enter", "ab", [], "ab"],
+  ])(
+    "breaks a line of text only where %s does",
+    async (key, html, edits, text) => {
+      document.body.innerHTML =
+        "<div id=box contenteditable></div><textarea id=area></textarea>";
+      const page = createPage();
+      const breaks: Record<string, string[]> = { beforeinput: [], input: [] };
+      for (const [type, inputTypes] of Object.entries(breaks))
+        document.querySelector("#box")!.addEventListener(type, (event) => {
+          const { inputType } = event as InputEvent;
+          if (inputType !== "insertText") inputTypes.push(inputType);
+        });
 
-    for (const id of ["#box", "#area"])
-      for (const each of ["a", key, "b"]) await page.locator(id).press(each);
+      for (const id of ["#box", "#area"])
+        for (const each of ["a", key, "b"]) await page.locator(id).press(each);
 
-    expect(inputTypes).toEqual(edits);
-    expect(box.innerText).toBe(text);
-    expect(document.querySelector("textarea")!.value).toBe(text);
-  });
+      expect(document.querySelector("#box")!.innerHTML).toBe(html);
+      expect(breaks).toEqual({ beforeinput: edits, input: edits });
+      expect(document.querySelector("textarea")!.value).toBe(text);
+    }
+  );
 
   // Contract coverage: no corpus spec submits a form with Enter through its
   // button. The expected submissions are those of Playwright on Chromium.
