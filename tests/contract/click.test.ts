@@ -880,6 +880,18 @@ describe("Locator.click", () => {
     expect(events).toEqual(["click"]);
   });
 
+  it("clicks a list box beside its options, the first of which is hidden", async () => {
+    document.body.innerHTML =
+      "<select size=6><option hidden>a<option>b<option>c</select>";
+    const select = document.querySelector("select")!;
+
+    await createPage()
+      .locator("select")
+      .click({ position: { x: 10, y: select.clientHeight - 5 } });
+
+    expect(select.selectedIndex).toBe(-1);
+  });
+
   // A real click there leaves the slider as it is, too.
   it.each([
     ["with its default value, in the middle", "", 0.5, "50"],
