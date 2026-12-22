@@ -1,5 +1,6 @@
 import type { Page } from "@playwright/test";
 import { afterEach, describe, expect, it } from "vitest";
+import { cdp, server } from "vitest/browser";
 
 import { createPage, type Response } from "../../src/index";
 import { assetUrl, contractUrl, restoreFetch } from "./network";
@@ -253,4 +254,36 @@ describe("Response", () => {
     await load();
     await expect(responses[4].body()).rejects.toThrow("this one was dropped");
   });
+
+  // Only Chromium's protocol can collect garbage and measure what stays.
+  it.runIf(server.browser === "chromium")(
+    "keeps no body once every page is closed but that of a Response still held",
+    async () => {
+      const megabytes = (count: number) => count * 1024 * 1024;
+      const kept = async () => {
+        await cdp().send("HeapProfiler.collectGarbage");
+        return (await cdp().send("Runtime.getHeapUsage")).backingStorageSize;
+      };
+      window.fetch = async () =>
+        new window.Response(new Uint8Array(megabytes(3)));
+      const before = await kept();
+      // Both stay referenced to the end, as a script's own variables do.
+      const pages = [observe(), observe()];
+      let held: Response | undefined;
+      for (const page of pages) page.on("response", () => {});
+      for (let index = 0; index < 5; index++) {
+        const finished = pages[0].waitForEvent("requestfinished", {
+          timeout: 5_000,
+        });
+        await window.fetch("/kept");
+        held = (await (await finished).response()) as unknown as Response;
+      }
+      expect((await kept()) - before).toBeGreaterThan(megabytes(14));
+
+      for (const page of pages) await page.close();
+      expect((await kept()) - before).toBeLessThan(megabytes(4));
+      expect((await held!.body()).length).toBe(megabytes(3));
+      expect(pages.every((page) => page.isClosed())).toBe(true);
+    }
+  );
 });

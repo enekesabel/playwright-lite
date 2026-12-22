@@ -1,6 +1,7 @@
 import { HostObservation, perWindow } from "./hostGlobals";
 import { timersFor } from "./timers";
 import {
+  Map,
   Set,
   WeakMap,
   Promise,
@@ -194,28 +195,35 @@ async function xhrResponseBody(xhr: XMLHttpRequest): Promise<Uint8Array> {
 
 /** The response bodies kept for `body()`, up to `BODY_LOG_LIMIT` in total. */
 class BodyLog {
-  /** In the order their first bytes came. */
-  private readonly bodies = new Set<RecordedBody>();
+  /**
+   * The size of each body, in the order their first bytes came. Held weakly,
+   * because the log outlives every page: a body goes with the last `Response`
+   * that can read it. Its size counts until it is dropped all the same, so
+   * garbage collection never decides which bodies can still be read.
+   */
+  private readonly bodies = new Map<WeakRef<RecordedBody>, number>();
   private size = 0;
 
   /** Counts bytes `body` has just taken, and drops the oldest bodies past the limit. */
   add(body: RecordedBody, bytes: number) {
-    this.bodies.add(body);
+    this.bodies.set(body.ref, body.size);
     this.size += bytes;
-    for (const oldest of this.bodies) {
+    for (const ref of this.bodies.keys()) {
       if (this.size <= BODY_LOG_LIMIT) return;
-      if (!oldest.awaited) this.drop(oldest);
+      if (!ref.deref()?.awaited) this.drop(ref);
     }
   }
 
-  drop(body: RecordedBody) {
-    if (this.bodies.delete(body)) this.size -= body.size;
-    body.forget();
+  drop(ref: WeakRef<RecordedBody>) {
+    this.size -= this.bodies.get(ref) ?? 0;
+    this.bodies.delete(ref);
+    ref.deref()?.forget();
   }
 }
 
 /** One response body as it arrives. */
 class RecordedBody {
+  readonly ref = new WeakRef(this);
   size = 0;
   private chunks: Uint8Array[] | undefined = [];
   private readers = 0;
@@ -244,7 +252,7 @@ class RecordedBody {
 
   fail(error: unknown) {
     this.ended.reject(error);
-    this.log.drop(this);
+    this.log.drop(this.ref);
   }
 
   /** Lets go of the bytes; see `BodyLog.drop`. */
