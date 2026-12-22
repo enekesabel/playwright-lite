@@ -200,6 +200,8 @@ describe("Keyboard", () => {
     document.body.innerHTML = "<input id=input />";
     const page = createPage();
     const input = document.querySelector("#input") as HTMLInputElement;
+    // WebKit gives an input the text of the one it replaces.
+    input.value = "";
     input.focus();
     const typing = page.keyboard.insertText("x");
     await page.close();
@@ -506,6 +508,8 @@ describe("Keyboard", () => {
       input.addEventListener(type, () => events.push(type));
     input.addEventListener("textInput", (event) => event.preventDefault());
 
+    // WebKit gives an input the text of the one it replaces.
+    input.value = "";
     input.focus();
     await page.keyboard.press("f");
     await page.keyboard.insertText("g");

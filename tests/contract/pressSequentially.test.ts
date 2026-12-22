@@ -36,9 +36,10 @@ describe("Locator.pressSequentially", () => {
     await expect(
       page
         .locator("#input")
-        .pressSequentially("ab", { delay: 100, timeout: 20 })
-    ).rejects.toThrow("Timeout 20ms exceeded");
-    await page.waitForTimeout(120);
+        // Long enough for the first key in a slow browser.
+        .pressSequentially("ab", { delay: 300, timeout: 150 })
+    ).rejects.toThrow("Timeout 150ms exceeded");
+    await page.waitForTimeout(320);
 
     expect(input.value).toBe("a");
 

@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- intentional casts to test runtime validation */
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
@@ -295,7 +296,14 @@ describe("Locator.fill", () => {
   );
 
   it.each([
-    ["text", "focused", "hello", "focusedhello"],
+    // Only Chromium keeps the caret after text a focus handler writes; Playwright
+    // fills "hello" in Firefox and WebKit too.
+    [
+      "text",
+      "focused",
+      "hello",
+      server.browser === "chromium" ? "focusedhello" : "hello",
+    ],
     ["date", "2019-01-01", "2020-01-01", "2020-01-01"],
   ])(
     "keeps a page-defined value setter for a %s input's focus handler",

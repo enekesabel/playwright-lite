@@ -4396,6 +4396,10 @@ export class PageImpl {
     );
     if (!completed) throw actionAborted(signal, true);
     this.assertActionDeadline(deadline);
+    // A timer can fire just before the clock reaches the deadline, most often
+    // in Firefox. The check above then passes a wait the deadline cut short.
+    if (deadline && remaining < durationMs)
+      throw new AdapterTimeoutError(`Timeout ${deadline.timeout}ms exceeded.`);
   }
 
   private async wait(durationMs: number | undefined) {
@@ -5603,10 +5607,25 @@ export class PageImpl {
   // (coreBundle `_dispatchTextInput`): TextEvent has no constructor, so
   // initTextEvent is the only way to produce the event Chromium dispatches.
   // Canceling it cancels the insertion, as it does for a real key press.
+  // Returns whether the text is still to be inserted.
   private dispatchTextInput(element: Element, text: string): boolean {
     const event = this.document.createEvent("TextEvent");
     event.initTextEvent("textInput", true, true, this.window, text);
-    return element.dispatchEvent(event);
+    // WebKit inserts the text as this event's default action, behind a
+    // beforeinput of its own. The page has already answered the one sent before
+    // this event, so it does not see a second, and nothing is left to insert.
+    let inserted = false;
+    const onNativeInsertion = (beforeInput: Event) => {
+      if (!beforeInput.isTrusted) return;
+      inserted = true;
+      beforeInput.stopImmediatePropagation();
+    };
+    this.window.addEventListener("beforeinput", onNativeInsertion, true);
+    try {
+      return element.dispatchEvent(event) && !inserted;
+    } finally {
+      this.window.removeEventListener("beforeinput", onNativeInsertion, true);
+    }
   }
 
   private dispatchInputEvent(
