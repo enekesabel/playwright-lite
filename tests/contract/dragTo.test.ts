@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 
@@ -120,6 +121,45 @@ describe("Locator.dragTo", () => {
     const page = createPage();
 
     await page.locator("input").dragTo(page.locator("#end"));
+  });
+
+  // A real drag there leaves the slider as it is, too.
+  it.each([
+    ["maximum", "value=100", "100"],
+    ["minimum", "value=0 dir=rtl", "0"],
+    ["last step, which misses its end,", "max=10 step=4 value=8", "8"],
+  ])("drags a slider at its %s past the end", async (_, attributes, value) => {
+    document.body.innerHTML = slider(attributes);
+    const page = createPage();
+
+    await page
+      .locator("input")
+      .dragTo(page.locator("#end"), { sourcePosition: { x: 198, y: 8 } });
+
+    expect(await page.locator("input").inputValue()).toBe(value);
+  });
+
+  it("drags a slider less far than its next step", async () => {
+    document.body.innerHTML = slider("min=1 max=5");
+    const page = createPage();
+    const input = page.locator("input");
+
+    await input.dragTo(input, { targetPosition: { x: 120, y: 8 } });
+
+    expect(await input.inputValue()).toBe("3");
+  });
+
+  // The inner half of the thumb. Chromium takes hold of it for a real press and
+  // leaves it alone for this one; the others move it to the press.
+  it("drags a slider at its maximum past that end by any part of its thumb", async () => {
+    document.body.innerHTML = slider("value=100");
+    const page = createPage();
+    const drag = page
+      .locator("input")
+      .dragTo(page.locator("#end"), { sourcePosition: { x: 186, y: 8 } });
+
+    if (server.browser === "chromium") await drag;
+    else await expect(drag).rejects.toThrow("did not move the slider");
   });
 
   it("leaves no slider error behind for a later call when it times out", async () => {

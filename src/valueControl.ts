@@ -31,7 +31,9 @@ export function sliderDrag(
   if (!isSlider(target) || target.matches(":disabled") || isFixed(target))
     return undefined;
   const { value } = target;
-  const from = thumbOffset(target, start);
+  const from = thumbMiddle(target);
+  // The thumb keeps its distance to the mouse, and stops at the slider's ends.
+  const held = from - positionAlong(target, start).along;
   return (end) => {
     // The page can shift the slider under a mouse that stays where it is, and
     // removing or disabling the slider ends a real drag too.
@@ -41,7 +43,13 @@ export function sliderDrag(
       target.matches(":disabled")
     )
       return;
-    if (Math.abs(thumbOffset(target, end) - from) > 1 && target.value === value)
+    const { along, length, thumb } = positionAlong(target, end);
+    const to = Math.min(Math.max(along + held, thumb / 2), length - thumb / 2);
+    if (
+      Math.abs(to - from) > 1 &&
+      target.value === value &&
+      valueAt(target, to) !== target.valueAsNumber
+    )
       throw new Error(
         "The drag did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
       );
@@ -86,31 +94,56 @@ export function valueControl(
  * which such a press only takes hold of.
  */
 function standsAt(slider: HTMLInputElement, point: Point): boolean {
-  const { along, length, thumb } = positionAlong(slider, point);
-  const travel = Math.max(length - thumb, 1);
-  const window = slider.ownerDocument.defaultView!;
-  let place = (along - thumb / 2) / travel;
-  if (window.getComputedStyle(slider).direction === "rtl") place = 1 - place;
+  const { along, thumb } = positionAlong(slider, point);
+  if (valueAt(slider, along) === slider.valueAsNumber) return true;
+  // Firefox moves the thumb's middle to the point; a pixel is as near as it gets.
+  const reach = isFirefox(slider.ownerDocument.defaultView!) ? 1 : thumb / 2;
+  return Math.abs(thumbMiddle(slider) - along) <= reach;
+}
 
+/** The value that belongs to a place along the slider. */
+function valueAt(slider: HTMLInputElement, along: number): number {
+  const { length, thumb } = positionAlong(slider);
+  const { min, range, mirrored, rounded } = scaleOf(slider);
+  const place = (along - thumb / 2) / Math.max(length - thumb, 1);
+  const share = Math.min(Math.max(mirrored ? 1 - place : place, 0), 1);
+  return rounded(min + share * range);
+}
+
+/** How far along the slider the middle of its thumb stands. */
+function thumbMiddle(slider: HTMLInputElement): number {
+  const { length, thumb } = positionAlong(slider);
+  const { min, range, mirrored } = scaleOf(slider);
+  const share = range && (slider.valueAsNumber - min) / range;
+  return (
+    thumb / 2 + (mirrored ? 1 - share : share) * Math.max(length - thumb, 1)
+  );
+}
+
+/** The values the slider can have, and whether they run from right to left. */
+function scaleOf(slider: HTMLInputElement) {
   // The browser rounds and limits the value of a copy as it does the slider's.
   const copy = slider.cloneNode() as HTMLInputElement;
-  const rounded = (value: number, step: string) => {
+  const rounded = (value: number, step = slider.step) => {
     copy.step = step;
     copy.valueAsNumber = value;
     return copy.valueAsNumber;
   };
   const min = rounded(-1e300, "any");
-  const range = rounded(1e300, "any") - min;
-  const pressed = min + Math.min(Math.max(place, 0), 1) * range;
-  const value = slider.valueAsNumber;
-  if (rounded(pressed, slider.step) === value) return true;
-  // Firefox moves the thumb's middle to the point; a pixel is as near as it gets.
-  const reach = isFirefox(window) ? 1 : thumb / 2;
-  return Math.abs((value - min) / range - place) * travel <= reach;
+  const window = slider.ownerDocument.defaultView!;
+  return {
+    min,
+    range: rounded(1e300, "any") - min,
+    mirrored: window.getComputedStyle(slider).direction === "rtl",
+    rounded,
+  };
 }
 
 /** Where along the slider `point` is, whichever way the slider lies. */
-function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
+function positionAlong(
+  slider: HTMLInputElement,
+  { x, y }: Point = { x: 0, y: 0 }
+) {
   const { left, top, width, height } = slider.getBoundingClientRect();
   const [along, length, thickness] =
     width >= height ? [x - left, width, height] : [y - top, height, width];
@@ -121,20 +154,8 @@ function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
 
 /** Whether the slider's `min`, `max` and `step` leave it only one value. */
 function isFixed(slider: HTMLInputElement): boolean {
-  const probe = slider.cloneNode() as HTMLInputElement;
-  probe.value = "-1e300";
-  const lowest = probe.value;
-  probe.value = "1e300";
-  return probe.value === lowest;
-}
-
-/**
- * How far along the slider `point` puts the middle of the thumb, which stops
- * at the slider's ends.
- */
-function thumbOffset(slider: HTMLInputElement, point: Point): number {
-  const { along, length, thumb } = positionAlong(slider, point);
-  return Math.min(Math.max(along, thumb / 2), length - thumb / 2);
+  const { rounded } = scaleOf(slider);
+  return rounded(-1e300) === rounded(1e300);
 }
 
 function isSlider(element: Element): element is HTMLInputElement {
