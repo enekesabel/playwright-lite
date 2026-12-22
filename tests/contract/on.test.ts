@@ -11,6 +11,7 @@ import {
 import { assetUrl, contractUrl, restoreFetch, sendXhr } from "./network";
 import { restoreConsole } from "./console";
 import { restoreDialogs } from "./dialog";
+import { withLocked, withRefusingSetter } from "./lockedProperty";
 
 swallowWindowErrors();
 restoreURL();
@@ -216,6 +217,34 @@ describe("Page.on", () => {
     await finished;
 
     expect(events).toEqual(["request", "response", "requestfinished"]);
+  });
+
+  it("reports a request a listener makes after the one it answers, on every page", () => {
+    const first = networkPage();
+    const second = networkPage();
+    const a = contractUrl("./answered-a");
+    const b = contractUrl("./answered-b");
+    const seen: string[] = [];
+    const record = (name: string) => (request: { url(): string }) => {
+      if ([a, b].includes(request.url()))
+        seen.push(`${name} ${request.url().slice(-1)}`);
+    };
+    first.on("request", (request) => {
+      if (request.url() === a) void window.fetch(b);
+    });
+    first.on("request", record("first"));
+    first.once("request", record("once"));
+    second.on("request", record("second"));
+
+    void window.fetch(a);
+
+    expect(seen).toEqual([
+      "first a",
+      "once a",
+      "second a",
+      "first b",
+      "second b",
+    ]);
   });
 
   it("reports a fetch with the fields the document can fill", async () => {
@@ -622,6 +651,57 @@ describe("Page.on", () => {
     expect(window.alert).not.toBe(alert);
     expect(window.confirm).not.toBe(confirm);
     expect(window.prompt).not.toBe(prompt);
+  });
+
+  it.each([
+    ["dialog", "confirm", () => window],
+    ["request", "send", () => XMLHttpRequest.prototype],
+  ] as const)(
+    "throws for a %s listener and replaces nothing while the page locks %s",
+    async (event, name, holder) => {
+      const functions = () => [
+        window.alert,
+        window.confirm,
+        window.prompt,
+        window.fetch,
+        XMLHttpRequest.prototype.open,
+        XMLHttpRequest.prototype.send,
+      ];
+      const before = functions();
+      const page = dialogPage();
+
+      await withLocked(holder(), name, async () => {
+        for (const subscriber of [page, dialogPage()])
+          expect(() => subscriber.on(event as "dialog", () => {})).toThrow(
+            `The page has locked "${name}"`
+          );
+        await expect(page.waitForEvent(event as "dialog")).rejects.toThrow(
+          `The page has locked "${name}"`
+        );
+        // The listener that could not start is gone, so it is not tried again.
+        expect(() => page.on("pageerror", () => {})).not.toThrow();
+      });
+
+      expect(functions()).toEqual(before);
+    }
+  );
+
+  it("leaves the page its dialogs when a setter of its own also refuses the undo", async () => {
+    const { confirm } = window;
+    const shown: string[] = [];
+    const alert = (message: string) => void shown.push(message);
+
+    await withRefusingSetter(window, "alert", alert, () =>
+      withLocked(window, "prompt", () => {
+        expect(() => dialogPage().on("dialog", () => {})).toThrow(
+          'The page has locked "prompt"'
+        );
+        expect(window.confirm).toBe(confirm);
+        window.alert("mine");
+      })
+    );
+
+    expect(shown).toEqual(["mine"]);
   });
 
   it("reports closure once per page after all listeners share the decision", async () => {

@@ -11,6 +11,7 @@ import {
 } from "./network";
 import { restoreConsole } from "./console";
 import { restoreDialogs } from "./dialog";
+import { withLocked, withRefusingSetter } from "./lockedProperty";
 
 swallowWindowErrors();
 
@@ -237,6 +238,40 @@ describe("Page.off", () => {
     expect(window.alert).toBe(nativeAlert);
     expect(window.confirm).toBe(nativeConfirm);
     expect(window.prompt).toBe(nativePrompt);
+  });
+
+  it("restores the other functions when the page has locked one since", async () => {
+    const { alert, prompt } = window;
+    const page = dialogPage();
+    const listener = () => {};
+    page.on("dialog", listener);
+
+    await withLocked(window, "confirm", () => {
+      page.off("dialog", listener);
+    });
+
+    expect(window.alert).toBe(alert);
+    expect(window.prompt).toBe(prompt);
+  });
+
+  it("restores the other functions when a setter of the page refuses one", async () => {
+    const { confirm, prompt } = window;
+    const shown: string[] = [];
+    const alert = (message: string) => void shown.push(message);
+    const page = dialogPage();
+    const listener = () => {};
+
+    await withRefusingSetter(window, "alert", alert, () => {
+      page.on("dialog", listener);
+      expect(() => page.off("dialog", listener)).toThrow(
+        "The page's setter refuses"
+      );
+      expect(window.confirm).toBe(confirm);
+      expect(window.prompt).toBe(prompt);
+      window.alert("mine");
+    });
+
+    expect(shown).toEqual(["mine"]);
   });
 
   it("restores window.alert/confirm/prompt only after every page has unsubscribed", () => {
