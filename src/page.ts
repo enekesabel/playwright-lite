@@ -152,7 +152,10 @@ type LocatorExpectationAttempt = {
 
 const DEFAULT_EXPECT_TIMEOUT = 5_000;
 const EXPECT_RETRY_BACKOFF = [20, 50, 100, 100, 500];
-/** Pinned client/timeoutSettings.ts: every call but an assertion has this default. */
+/**
+ * Pinned client/timeoutSettings.ts: every call that takes a timeout, except an
+ * assertion, has this default. `page.evaluate()` takes none and has no limit.
+ */
 const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
 /** The most lines a browser inserts without a pause a user would notice. */
