@@ -85,7 +85,8 @@ export function pressesSelection(
 /**
  * The rest of a single press on `target` that landed in the selection. The
  * browser keeps the selection, because a drag of the text may follow, and
- * places the caret once the button is up. A link leaves the selection alone.
+ * places the caret once the button is up. In text that is not editable only
+ * Firefox places one; the others then have nothing selected.
  */
 export function keepSelection(
   window: BrowserWindow,
@@ -110,10 +111,15 @@ export function keepSelection(
       if (
         released.x === point.x &&
         released.y === point.y &&
-        kept.every((part, index) => part === now[index]) &&
-        (editingHost(target) || !target.closest(":any-link"))
-      )
-        selectForPress(window, target, point, { clickCount: 1, extend: false });
+        kept.every((part, index) => part === now[index])
+      ) {
+        if (isFirefox(window) || isTextField(target) || editingHost(target))
+          selectForPress(window, target, point, {
+            clickCount: 1,
+            extend: false,
+          });
+        else window.getSelection()?.removeAllRanges();
+      }
     },
   };
 }
@@ -349,6 +355,11 @@ export function isFirefox(window: BrowserWindow): boolean {
   return window.CSS.supports("-moz-appearance", "none");
 }
 
+/** Only WebKit still needs this prefix. */
+export function isWebKit(window: BrowserWindow): boolean {
+  return window.CSS.supports("-webkit-hyphens", "none");
+}
+
 function isTextField(element: Element): element is TextField {
   return (
     element.localName === "textarea" ||
@@ -365,6 +376,10 @@ function selectable(window: BrowserWindow, element: Element): boolean {
   if (isTextField(element)) return true;
   if (element.closest("button, select, input")) return false;
   if (editingHost(element)) return true;
+  // A press on a link can start a drag of the link, so it selects nothing. Only
+  // Firefox selects in one that cannot be dragged.
+  const link = element.closest<HTMLElement>(":any-link");
+  if (link && (link.draggable || !isFirefox(window))) return false;
   for (
     let current: Element | null = element;
     current;
