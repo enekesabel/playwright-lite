@@ -187,17 +187,23 @@ describe("Locator.dragTo", () => {
     ["maximum", 100, 199, 190],
     ["minimum", 0, 1, 10],
   ])(
-    "drags a thin slider at its %s to where its thumb stands",
+    "drags a thin slider at its %s to 10 pixels from its end",
     async (_, value, from, to) => {
       document.body.innerHTML = `<input type=range value=${value} style="width: 200px; height: 10px; margin: 0">`;
       const input = createPage().locator("input");
 
-      await input.dragTo(input, {
+      const drag = input.dragTo(input, {
         sourcePosition: { x: from, y: 5 },
         targetPosition: { x: to, y: 5 },
       });
 
-      expect(await input.inputValue()).toBe(String(value));
+      // Chromium's narrower thumb stands closer to the end.
+      if (server.browser === "chromium")
+        await expect(drag).rejects.toThrow("did not move the slider");
+      else {
+        await drag;
+        expect(await input.inputValue()).toBe(String(value));
+      }
     }
   );
 
