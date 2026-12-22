@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
+import { withLocked } from "./lockedProperty";
 
 describe("Locator.click", () => {
   // Upstream CL-030 also requires a trusted event, which a document cannot dispatch.
@@ -39,6 +40,23 @@ describe("Locator.click", () => {
       expect(clicked).toBe(true);
     }
   );
+
+  it("clicks while the page locks a pointer capture function", async () => {
+    document.body.innerHTML = "<button>go</button>";
+    const events: string[] = [];
+    for (const type of ["pointerdown", "click"])
+      document
+        .querySelector("button")!
+        .addEventListener(type, () => events.push(type));
+    const page = createPage();
+
+    await withLocked(Element.prototype, "setPointerCapture", async () => {
+      await page.locator("button").click();
+      await page.locator("button").click();
+    });
+
+    expect(events).toEqual(["pointerdown", "click", "pointerdown", "click"]);
+  });
 
   it("times out hidden or disabled actions without dispatching events", async () => {
     document.body.innerHTML = `
