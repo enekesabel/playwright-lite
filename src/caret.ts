@@ -355,6 +355,11 @@ export function isFirefox(window: BrowserWindow): boolean {
   return window.CSS.supports("-moz-appearance", "none");
 }
 
+/** Only WebKit still needs this prefix. */
+export function isWebKit(window: BrowserWindow): boolean {
+  return window.CSS.supports("-webkit-hyphens", "none");
+}
+
 function isTextField(element: Element): element is TextField {
   return (
     element.localName === "textarea" ||

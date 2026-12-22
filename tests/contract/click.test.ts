@@ -994,6 +994,29 @@ describe("Locator.click", () => {
     } else await expect(click).rejects.toThrow("did not move the slider");
   });
 
+  // The thumb does not grow with the slider. Chromium's is 16 pixels wide.
+  it.each([
+    ["thin", "width:200px;height:12px", { x: 109, y: 6 }],
+    ["thick", "width:200px;height:40px", { x: 109, y: 20 }],
+    [
+      "thick upright",
+      "writing-mode:vertical-lr;width:40px;height:200px",
+      { x: 20, y: 109 },
+    ],
+  ])(
+    "never leaves a %s slider beside its thumb",
+    async (_, style, position) => {
+      document.body.innerHTML = `<input type=range style="${style}">`;
+        const click = createPage().locator("input").click({ position });
+
+      // WebKit moves a slider for a dispatched press.
+      if (server.browser === "webkit") {
+        await click;
+        expect(slider.value).not.toBe("50");
+      } else await expect(click).rejects.toThrow("did not move the slider");
+    }
+  );
+
   // Chromium takes hold of the thumb there, and Firefox moves it to the click.
   it("clicks the thumb of a slider", async () => {
     document.body.innerHTML = `<input type=range value=53 style="width:200px">`;
