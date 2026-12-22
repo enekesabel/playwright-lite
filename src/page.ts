@@ -6157,8 +6157,8 @@ class BrowserKeyboard {
     this.keydownState.set(description.code, keyDown);
     if (description.key === "Escape") {
       if (keyDown.allowed) await this.event(() => this.page.topLayer.escape());
-      // Escape never counts as the user acting, and a modifier only in WebKit.
-    } else if (!isModifier(description.key) || isWebKit(this.page.window))
+      // Escape never counts as the user acting, and these only in WebKit.
+    } else if (!isModifierOrLock(description.key) || isWebKit(this.page.window))
       this.page.topLayer.userActive();
     // Enter has text too, unless Control, Alt or Meta is held: Chromium then
     // sends no keypress and the key does nothing but follow a link.
@@ -7450,6 +7450,16 @@ function unknownKey(value: string): never {
 function isModifier(key: string): boolean {
   return (
     key === "Alt" || key === "Control" || key === "Meta" || key === "Shift"
+  );
+}
+
+function isModifierOrLock(key: string): boolean {
+  return (
+    isModifier(key) ||
+    key === "AltGraph" ||
+    key === "CapsLock" ||
+    key === "NumLock" ||
+    key === "ScrollLock"
   );
 }
 
