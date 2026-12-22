@@ -5210,33 +5210,44 @@ export class PageImpl {
 
   /**
    * What pinned Firefox does, whose document has no `scrollIntoViewIfNeeded`:
-   * each scrollport centers the element on an axis, unless the element is
-   * fully inside it or covers it there.
+   * from the inside out, each scrollport centers the element on an axis,
+   * unless the element is fully inside it or covers it there.
    */
   private centerIfNeeded(element: Element) {
-    const scrollports: { port: Element; left: number; top: number }[] = [];
+    const ports: Element[] = [];
     for (let port = flatTreeParent(element); port; port = flatTreeParent(port))
-      scrollports.push({ port, left: port.scrollLeft, top: port.scrollTop });
+      ports.push(port);
     const scrollTo = (align: "nearest" | "center") =>
       element.scrollIntoView({
         block: align,
         inline: align,
         behavior: "instant",
       });
-    // "nearest" scrolls in the same cases, but only to the edge.
-    scrollTo("nearest");
-    const settled = scrollports.map(({ port, left, top }) => ({
-      port,
-      left: port.scrollLeft === left ? left : undefined,
-      top: port.scrollTop === top ? top : undefined,
-    }));
-    if (
-      settled.every(({ left, top }) => left !== undefined && top !== undefined)
-    )
-      return;
-    scrollTo("center");
-    for (const { port, left, top } of settled)
-      port.scrollTo({ left, top, behavior: "instant" });
+    // One scrollport per pass, since where it puts the element decides
+    // whether the next one out shows it.
+    for (let pass = 0; pass < ports.length; pass++) {
+      const start = ports.map((port) => ({
+        port,
+        left: port.scrollLeft,
+        top: port.scrollTop,
+      }));
+      // "nearest" scrolls in the same cases, but only to the edge.
+      scrollTo("nearest");
+      const inner = start.find(
+        ({ port, left, top }) =>
+          port.scrollLeft !== left || port.scrollTop !== top
+      );
+      if (!inner) return;
+      const keepLeft = inner.port.scrollLeft === inner.left;
+      const keepTop = inner.port.scrollTop === inner.top;
+      scrollTo("center");
+      for (const { port, left, top } of start)
+        port.scrollTo({
+          left: port !== inner.port || keepLeft ? left : undefined,
+          top: port !== inner.port || keepTop ? top : undefined,
+          behavior: "instant",
+        });
+    }
   }
 
   private ensureReceivesEvents(
