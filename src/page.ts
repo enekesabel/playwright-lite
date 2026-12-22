@@ -148,6 +148,8 @@ type LocatorExpectationAttempt = {
   /** What the call log names as `locator resolved to …`. */
   resolvedTo?: string;
   missing: boolean;
+  /** Takes the ARIA snapshot a failure reports for this check. */
+  ariaSnapshot?: () => string | undefined;
 };
 
 const DEFAULT_EXPECT_TIMEOUT = 5_000;
@@ -350,6 +352,11 @@ type ExpectCapableInjectedScript = {
     element: Element,
     options: { mode: "default" }
   ): string;
+  _ariaSnapshotForExpect(
+    element: Element,
+    options: { expression: string } & Record<string, unknown>,
+    frameVisible: boolean
+  ): string | undefined;
 };
 
 type ActionState = "visible" | "enabled" | "editable" | "stable" | "non-inert";
@@ -1002,7 +1009,7 @@ export class PageImpl {
         signal,
         log,
         lastAttempt && {
-          received: lastAttempt.received,
+          received: withAriaSnapshot(lastAttempt),
           errorMessage: lastAttempt.missing
             ? "Error: element(s) not found"
             : undefined,
@@ -1310,9 +1317,7 @@ export class PageImpl {
       // Pinned `_expectInternal` attaches a page-wide ARIA snapshot to a
       // failing check that found no element, unless the value is a list.
       if (attempt.matches === !!options.isNot && !isArray) {
-        const ariaSnapshot = this.bodyAriaSnapshot();
-        if (ariaSnapshot)
-          attempt.received = { ...attempt.received, ariaSnapshot };
+        attempt.ariaSnapshot = () => this.bodyAriaSnapshot();
       }
       return attempt;
     }
@@ -1329,15 +1334,24 @@ export class PageImpl {
         selector
       );
 
-    const injected = this.injected as typeof this.injected &
+    // The pinned script takes an ARIA snapshot for every failing check. On a
+    // large page that freezes the app under automation at each retry, so the
+    // checks run without it and the assertion's failure takes the last one.
+    const pinned = this.injected as typeof this.injected &
       ExpectCapableInjectedScript;
+    const injected: typeof pinned = Object.create(pinned, {
+      _ariaSnapshotForExpect: { value: () => undefined },
+    });
+    const expectation = { expression, ...options };
     const result = await injected.expect(
       elements[0],
-      { expression, ...options },
+      expectation,
       elements,
       frameVisible
     );
     return {
+      ariaSnapshot: () =>
+        pinned._ariaSnapshotForExpect(elements[0], expectation, frameVisible),
       matches: result.matches,
       received: result.received,
       resolvedTo: isArray
@@ -6126,6 +6140,15 @@ function injectedExpectationOptions(
       injectedOptions.expectedValue
     );
   return injectedOptions;
+}
+
+function withAriaSnapshot(
+  attempt: LocatorExpectationAttempt
+): LocatorExpectationAttempt["received"] {
+  const ariaSnapshot = attempt.ariaSnapshot?.();
+  return ariaSnapshot
+    ? { ...attempt.received, ariaSnapshot }
+    : attempt.received;
 }
 
 function missingExpectationAttempt(
