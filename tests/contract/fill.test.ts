@@ -136,15 +136,15 @@ describe("Locator.fill", () => {
     `;
     const page = createPage();
 
-    await expect(page.locator("#checkbox").fill("x")).rejects.toThrow(
-      /cannot be filled/
-    );
-    await expect(page.locator("#disabled").fill("x")).rejects.toThrow(
-      /not enabled/
-    );
-    await expect(page.locator("#readonly").fill("x")).rejects.toThrow(
-      /not editable/
-    );
+    await expect(
+      page.locator("#checkbox").fill("x", { timeout: 200 })
+    ).rejects.toThrow(/cannot be filled/);
+    await expect(
+      page.locator("#disabled").fill("x", { timeout: 200 })
+    ).rejects.toThrow(/not enabled/);
+    await expect(
+      page.locator("#readonly").fill("x", { timeout: 200 })
+    ).rejects.toThrow(/not editable/);
     expect(
       (document.querySelector("#readonly") as HTMLInputElement).value
     ).toBe("before");

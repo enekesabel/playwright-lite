@@ -152,14 +152,11 @@ type LocatorExpectationAttempt = {
 
 const DEFAULT_EXPECT_TIMEOUT = 5_000;
 const EXPECT_RETRY_BACKOFF = [20, 50, 100, 100, 500];
-const DEFAULT_ACTION_TIMEOUT = 1_000;
-const DEFAULT_NAVIGATION_TIMEOUT = 30_000;
-/** Pinned client/timeoutSettings.ts `DEFAULT_PLAYWRIGHT_TIMEOUT`. */
+/** Pinned client/timeoutSettings.ts: every call but an assertion has this default. */
 const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
 /** The most lines a browser inserts without a pause a user would notice. */
 const LONG_TEXT_LINES = 100;
-const DEFAULT_QUERY_TIMEOUT = 0;
 const QUERY_RETRY_DELAY = 50;
 const CURRENT_DOCUMENT_WAIT_POLL_DELAY = 20;
 
@@ -612,7 +609,7 @@ export class PageImpl {
     this.localStorage = new PageWebStorage(this, "local");
     this.sessionStorage = new PageWebStorage(this, "session");
     this.webmcp = new PageWebMCP(this, (timeout) =>
-      this.resolveTimeout(timeout, DEFAULT_PLAYWRIGHT_TIMEOUT)
+      this.resolveTimeout(timeout)
     );
     this.network = networkObservationFor(browserWindow);
     this.dialogs = dialogObservationFor(browserWindow);
@@ -2432,7 +2429,7 @@ export class PageImpl {
   ): Promise<unknown> {
     // Pinned `Waiter` arms this deadline in the client, so the timeout never
     // meets the protocol validator.
-    const timeout = this.clientTimeout(options.timeout, DEFAULT_ACTION_TIMEOUT);
+    const timeout = this.clientTimeout(options.timeout);
     const delay = deadlineDelay(timeout);
     const { predicate } = options;
     // The pinned wait rejects on `close` unless `close` is the event awaited;
@@ -3113,11 +3110,7 @@ export class PageImpl {
       options.waitUntil === undefined ? "load" : options.waitUntil
     );
     if (typeof url !== "string") throw new Error("goto URL must be a string");
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const timeout = this.resolveTimeout(options.timeout, true);
     const delay = deadlineDelay(timeout);
     // Native relative URLs use this document's base, not a Node test config.
     const target = URL.canParse(url, this.document.baseURI)
@@ -3330,10 +3323,7 @@ export class PageImpl {
     return withAbortPrefix(apiName, async () => {
       options = validatedAriaSnapshotOptions(options);
       if (options.signal?.aborted) throw actionAborted(options.signal, false);
-      const timeout = this.resolveTimeout(
-        options.timeout,
-        DEFAULT_QUERY_TIMEOUT
-      );
+      const timeout = this.resolveTimeout(options.timeout);
       if (expiresAtOnce(timeout))
         throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       // A direct call can precede parser-blocking resources that a protocol round trip would wait for.
@@ -3541,7 +3531,7 @@ export class PageImpl {
         window: browserWindow,
         encoding,
         preparation: encoding,
-        timeout: this.resolveTimeout(options.timeout, DEFAULT_ACTION_TIMEOUT),
+        timeout: this.resolveTimeout(options.timeout),
         signal,
         title: "taking page screenshot",
         describe: (element) => this.previewNode(element),
@@ -3574,10 +3564,7 @@ export class PageImpl {
     const encoding = pageScreenshotEncoding(apiName, options, maskTarget);
     const signal = this.lifetime.bind(options.signal);
     if (signal?.aborted) throw actionAborted(signal, false);
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_ACTION_TIMEOUT
-    );
+    const timeout = this.resolveTimeout(options.timeout);
     const expiresAt = deadlineExpiry(timeout);
     let element: Element;
     if (typeof target === "string") {
@@ -3833,10 +3820,7 @@ export class PageImpl {
       // Pinned checks an aborted signal before the server checks the
       // timeout, and the server checks the interval once its task runs.
       if (signal.aborted) throw actionAborted(signal, false);
-      const timeout = this.resolveTimeout(
-        options?.timeout,
-        DEFAULT_PLAYWRIGHT_TIMEOUT
-      );
+      const timeout = this.resolveTimeout(options?.timeout);
       if (typeof polling === "number" && polling <= 0)
         throw new Error("Cannot poll with non-positive interval: " + polling);
       const timeoutError = () =>
@@ -4035,11 +4019,7 @@ export class PageImpl {
    * number option wins, and anything else falls back to the page's defaults,
    * then its context's. A default set to a non-number comes back as given.
    */
-  private clientTimeout(
-    explicit: unknown,
-    fallback: number,
-    navigation = false
-  ): unknown {
+  private clientTimeout(explicit: unknown, navigation = false): unknown {
     if (typeof explicit === "number") return explicit;
     if (navigation && this.defaultNavigationTimeout !== undefined)
       return this.defaultNavigationTimeout;
@@ -4048,7 +4028,7 @@ export class PageImpl {
     if (navigation && context.navigationTimeout !== undefined)
       return context.navigationTimeout;
     if (context.timeout !== undefined) return context.timeout;
-    return fallback;
+    return DEFAULT_PLAYWRIGHT_TIMEOUT;
   }
 
   /**
@@ -4058,11 +4038,7 @@ export class PageImpl {
    * reads it.
    */
   private urlPredicateTimeout(timeout: unknown): number {
-    const resolved = this.clientTimeout(
-      timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const resolved = this.clientTimeout(timeout, true);
     return typeof resolved === "number" ? resolved : deadlineDelay(resolved);
   }
 
@@ -4070,13 +4046,9 @@ export class PageImpl {
    * The timeout of a call the pinned client sends to the server, which
    * checks it as the call metadata's `timeout: tFloat`.
    */
-  private resolveTimeout(
-    explicit: unknown,
-    fallback: number,
-    navigation = false
-  ): number {
+  private resolveTimeout(explicit: unknown, navigation = false): number {
     return validateCallFloat(
-      this.clientTimeout(explicit, fallback, navigation),
+      this.clientTimeout(explicit, navigation),
       "timeout"
     );
   }
@@ -4103,11 +4075,7 @@ export class PageImpl {
       );
     // The pinned client sends these navigations to the server, which checks
     // their timeout; the wait that follows reads the same value.
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const timeout = this.resolveTimeout(options.timeout, true);
     if (expiresAtOnce(timeout))
       throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
     return waitUntil;
@@ -4169,11 +4137,7 @@ export class PageImpl {
   ): Promise<void> {
     // Pinned `Waiter` arms this deadline in the client, so the timeout never
     // meets the protocol validator.
-    const timeout = this.clientTimeout(
-      options.timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const timeout = this.clientTimeout(options.timeout, true);
     const signal = this.lifetime.bind(options.signal);
 
     await withAbortPrefix(apiName, async () => {
@@ -4327,7 +4291,7 @@ export class PageImpl {
     let effectiveTimeout = 0;
     let refused: { error: unknown } | undefined;
     try {
-      effectiveTimeout = this.resolveTimeout(timeout, DEFAULT_ACTION_TIMEOUT);
+      effectiveTimeout = this.resolveTimeout(timeout);
     } catch (error) {
       refused = { error };
     }
@@ -4548,10 +4512,7 @@ export class PageImpl {
     // AI-mode snapshots retain their immediate single-document behavior, yet
     // the server still checks and runs the call under its timeout.
     if (options.mode === "ai") {
-      const timeout = this.resolveTimeout(
-        options.timeout,
-        DEFAULT_QUERY_TIMEOUT
-      );
+      const timeout = this.resolveTimeout(options.timeout);
       if (expiresAtOnce(timeout))
         throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       return this.injectedAriaSnapshot(
@@ -4728,10 +4689,7 @@ export class PageImpl {
     const state = options.state ?? "visible";
     const signal = this.lifetime.bind(options.signal);
     if (signal?.aborted) throw actionAborted(signal, false);
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_ACTION_TIMEOUT
-    );
+    const timeout = this.resolveTimeout(options.timeout);
     const deadline = deadlineExpiry(timeout);
     const handlerLog: string[] = [];
     const timeoutError = () =>
@@ -4818,8 +4776,7 @@ export class PageImpl {
     const signal = this.lifetime.bind(options?.signal);
     if (signal?.aborted) throw actionAborted(signal, false);
     const timeout =
-      actionDeadline?.timeout ??
-      this.resolveTimeout(options?.timeout, DEFAULT_QUERY_TIMEOUT);
+      actionDeadline?.timeout ?? this.resolveTimeout(options?.timeout);
     const deadline = actionDeadline?.expiresAt ?? deadlineExpiry(timeout);
     const handlerLog: string[] = [];
     if (expiresAtOnce(timeout))
