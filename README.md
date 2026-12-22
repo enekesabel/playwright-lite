@@ -36,7 +36,7 @@ playwright-lite is pre-1.0; APIs may change.
 npm add @enekesabel/playwright-lite
 ```
 
-playwright-lite supports Chromium, Firefox and WebKit, the engine of Safari and of most browsers on iOS. The whole test suite runs in Chromium, and the typing and form input tests also run in Firefox and WebKit, in Playwright's builds of each.
+playwright-lite supports Chromium, Firefox and WebKit, the engine of Safari and of most browsers on iOS. The whole test suite runs in Chromium, and most of the package's own tests also run in Firefox and WebKit, in Playwright's builds of each.
 
 ## Usage
 
