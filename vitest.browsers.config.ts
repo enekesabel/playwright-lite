@@ -29,8 +29,6 @@ const notYet = files([
   "mouse",
   // Allows 20 ms for a message that takes longer on a busy machine.
   "selectOption",
-  // Uses up the 100 history changes WebKit allows a page every 10 seconds.
-  "rules/cancellation",
 ]);
 
 export default defineConfig({
@@ -50,6 +48,9 @@ export default defineConfig({
               // Going back from a nested frame leaves the test page itself
               // here, which ends the whole run.
               "goBack",
+              // Uses up the 100 history changes WebKit allows a page every 10
+              // seconds.
+              "rules/cancellation",
               // Give a highlight one second to change, and WebKit can go longer
               // without drawing a frame.
               "close",

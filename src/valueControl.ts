@@ -1,5 +1,7 @@
 import { Array, Error, Math } from "virtual:playwright-lite-globals";
 
+import { isFirefox } from "./caret";
+
 type Point = { x: number; y: number };
 
 /**
@@ -7,7 +9,9 @@ type Point = { x: number; y: number };
  * not for a dispatched one: a slider, or a list box with its options.
  *
  * Emulating it would mean guessing at the browser's own layout of the control,
- * so a press that should have changed the value and did not is an error.
+ * so a press that should have changed the value and did not is an error. For a
+ * slider that takes a guess at the layout too, but one that only has to tell
+ * whether the press would change anything.
  */
 export type ValueControl = {
   /** Throws when the control still has the value it had before the press. */
@@ -53,28 +57,20 @@ export function valueControl(
   if (target.matches(":disabled")) return undefined;
   if (isSlider(target)) {
     const slider = target;
-    // Pressing the middle of a slider that stands in the middle changes nothing.
-    if (isAtMiddle(slider) && isMiddle(slider, point)) return undefined;
+    if (standsAt(slider, point)) return undefined;
     return watch(
       () => slider.value,
       "The press did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
     );
   }
-  const select = target.closest("select");
+  // WebKit selects the option for a dispatched press too.
+  const option = target.closest("option");
+  const select = option?.closest("select");
   // Firefox does not count the options of a disabled <select> as disabled.
   if (!select || select.disabled) return undefined;
-  const option = target.closest("option");
   const selected = () => Array.from(select.selectedOptions);
-  if (option) {
-    const [only, second] = selected();
-    if (option === only && !second && !modifiers.length) return undefined;
-  } else {
-    // WebKit reports the list box for a press on one of its options, which
-    // have no boxes there. Elsewhere such a press is beside the options.
-    const listBox = select.multiple || select.size > 1;
-    if (!listBox || select.options[0]?.getClientRects().length !== 0)
-      return undefined;
-  }
+  const [only, second] = selected();
+  if (option === only && !second && !modifiers.length) return undefined;
   return watch(
     () =>
       selected()
@@ -85,52 +81,60 @@ export function valueControl(
 }
 
 /**
- * Whether the slider has the value of a press on its middle. That is the value
- * the browser gives a slider that has none, rounded to the step.
+ * Whether a real press at `point` would leave the slider where it is: its value
+ * is the one that belongs there or, in Chromium and WebKit, its thumb is there,
+ * which such a press only takes hold of.
  */
-function isAtMiddle(slider: HTMLInputElement): boolean {
-  return slider.value === untouched(slider).value;
+function standsAt(slider: HTMLInputElement, point: Point): boolean {
+  const { along, length, thumb } = positionAlong(slider, point);
+  const travel = Math.max(length - thumb, 1);
+  const window = slider.ownerDocument.defaultView!;
+  let place = (along - thumb / 2) / travel;
+  if (window.getComputedStyle(slider).direction === "rtl") place = 1 - place;
+
+  // The browser rounds and limits the value of a copy as it does the slider's.
+  const copy = slider.cloneNode() as HTMLInputElement;
+  const rounded = (value: number, step: string) => {
+    copy.step = step;
+    copy.valueAsNumber = value;
+    return copy.valueAsNumber;
+  };
+  const min = rounded(-1e300, "any");
+  const range = rounded(1e300, "any") - min;
+  const pressed = min + Math.min(Math.max(place, 0), 1) * range;
+  const value = slider.valueAsNumber;
+  if (rounded(pressed, slider.step) === value) return true;
+  // Firefox moves the thumb's middle to the point; a pixel is as near as it gets.
+  const reach = isFirefox(window) ? 1 : thumb / 2;
+  return Math.abs((value - min) / range - place) * travel <= reach;
+}
+
+/** Where along the slider `point` is, whichever way the slider lies. */
+function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
+  const { left, top, width, height } = slider.getBoundingClientRect();
+  const [along, length, thickness] =
+    width >= height ? [x - left, width, height] : [y - top, height, width];
+  // Browsers draw a thumb of 16 to 20 pixels, also on a thicker slider. The
+  // size a page's own style gives it cannot be read.
+  return { along, length, thumb: Math.min(Math.max(thickness, 16), 20) };
 }
 
 /** Whether the slider's `min`, `max` and `step` leave it only one value. */
 function isFixed(slider: HTMLInputElement): boolean {
-  const probe = untouched(slider);
+  const probe = slider.cloneNode() as HTMLInputElement;
   probe.value = "-1e300";
   const lowest = probe.value;
   probe.value = "1e300";
   return probe.value === lowest;
 }
 
-/** A slider with the same possible values that nothing has moved yet. */
-function untouched(slider: HTMLInputElement): HTMLInputElement {
-  const copy = slider.ownerDocument.createElement("input");
-  for (const name of ["min", "max", "step"])
-    copy.setAttribute(name, slider.getAttribute(name) ?? "");
-  copy.type = "range";
-  return copy;
-}
-
-/** Whether `point` is halfway along the slider, whichever way it lies. */
-function isMiddle(slider: HTMLInputElement, point: Point): boolean {
-  const { along, length } = positionAlong(slider, point);
-  const offset = along - length / 2;
-  return offset >= -1 && offset <= 1;
-}
-
 /**
- * How far along the slider `point` puts the middle of the thumb, which is as
- * wide as the slider is thick and stops at the slider's ends.
+ * How far along the slider `point` puts the middle of the thumb, which stops
+ * at the slider's ends.
  */
 function thumbOffset(slider: HTMLInputElement, point: Point): number {
-  const { along, length, thickness } = positionAlong(slider, point);
-  return Math.min(Math.max(along, thickness / 2), length - thickness / 2);
-}
-
-function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
-  const { left, top, width, height } = slider.getBoundingClientRect();
-  return width >= height
-    ? { along: x - left, length: width, thickness: height }
-    : { along: y - top, length: height, thickness: width };
+  const { along, length, thumb } = positionAlong(slider, point);
+  return Math.min(Math.max(along, thumb / 2), length - thumb / 2);
 }
 
 function isSlider(element: Element): element is HTMLInputElement {

@@ -11,8 +11,8 @@ export const STACK_HEADER_LINES = new Error().stack?.startsWith("Error")
 
 /** An error's name, message and stack, as V8's `stack` alone gives them. */
 export function errorText(error: Error): string {
-  if (!error.stack) return String(error);
-  if (STACK_HEADER_LINES) return error.stack;
+  if (error.stack && STACK_HEADER_LINES) return error.stack;
   // Not the error's own `toString()`, which a page can override with one that throws.
-  return `${Error.prototype.toString.call(error)}\n${error.stack}`;
+  const message = Error.prototype.toString.call(error);
+  return error.stack ? `${message}\n${error.stack}` : message;
 }
