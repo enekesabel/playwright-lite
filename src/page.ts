@@ -2663,6 +2663,8 @@ export class PageImpl {
       // Pinned close discards the page's document and its highlights with it.
       this.dropHighlights();
       this.emit("close", this);
+      // Its responses hold their bodies, and a script can keep a closed page.
+      this.requestLog.length = 0;
     });
   }
 
