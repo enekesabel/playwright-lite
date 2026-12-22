@@ -2,9 +2,10 @@ import { defineConfig } from "vitest/config";
 
 import base from "./vitest.config.ts";
 
-// The contract tests of typing, form input, evaluation and page events in the
-// other browsers the package supports, which answer the same synthetic events
-// differently and write an error's stack differently.
+// The contract tests of typing, form input, scrolling, evaluation and page
+// events in the other browsers the package supports, which answer the same
+// synthetic events differently, scroll differently and write an error's stack
+// differently.
 export default defineConfig({
   ...base,
   test: {
@@ -24,6 +25,7 @@ export default defineConfig({
       "on",
       "press",
       "pressSequentially",
+      "scrollIntoViewIfNeeded",
       "type",
     ].map((member) => `tests/contract/${member}.test.ts`),
   },
