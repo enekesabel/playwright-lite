@@ -5205,7 +5205,38 @@ export class PageImpl {
       nativeScrollIntoViewIfNeeded.call(element);
       return;
     }
-    this.scrollIntoView(element);
+    this.centerIfNeeded(element);
+  }
+
+  /**
+   * What pinned Firefox does, whose document has no `scrollIntoViewIfNeeded`:
+   * each scrollport centers the element on an axis, unless the element is
+   * fully inside it or covers it there.
+   */
+  private centerIfNeeded(element: Element) {
+    const scrollports: { port: Element; left: number; top: number }[] = [];
+    for (let port = flatTreeParent(element); port; port = flatTreeParent(port))
+      scrollports.push({ port, left: port.scrollLeft, top: port.scrollTop });
+    const scrollTo = (align: "nearest" | "center") =>
+      element.scrollIntoView({
+        block: align,
+        inline: align,
+        behavior: "instant",
+      });
+    // "nearest" scrolls in the same cases, but only to the edge.
+    scrollTo("nearest");
+    const settled = scrollports.map(({ port, left, top }) => ({
+      port,
+      left: port.scrollLeft === left ? left : undefined,
+      top: port.scrollTop === top ? top : undefined,
+    }));
+    if (
+      settled.every(({ left, top }) => left !== undefined && top !== undefined)
+    )
+      return;
+    scrollTo("center");
+    for (const { port, left, top } of settled)
+      port.scrollTo({ left, top, behavior: "instant" });
   }
 
   private ensureReceivesEvents(
