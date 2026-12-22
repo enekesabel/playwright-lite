@@ -4,6 +4,7 @@ import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
+import { withLocked } from "./lockedProperty";
 
 describe("Locator.click", () => {
   // Upstream CL-030 also requires a trusted event, which a document cannot dispatch.
@@ -40,6 +41,23 @@ describe("Locator.click", () => {
       expect(clicked).toBe(true);
     }
   );
+
+  it("clicks while the page locks a pointer capture function", async () => {
+    document.body.innerHTML = "<button>go</button>";
+    const events: string[] = [];
+    for (const type of ["pointerdown", "click"])
+      document
+        .querySelector("button")!
+        .addEventListener(type, () => events.push(type));
+    const page = createPage();
+
+    await withLocked(Element.prototype, "setPointerCapture", async () => {
+      await page.locator("button").click();
+      await page.locator("button").click();
+    });
+
+    expect(events).toEqual(["pointerdown", "click", "pointerdown", "click"]);
+  });
 
   it("times out hidden or disabled actions without dispatching events", async () => {
     document.body.innerHTML = `
@@ -916,9 +934,27 @@ describe("Locator.click", () => {
       expect(clicks).toEqual(Array(n).fill("x"));
     });
 
+    // The move enters every ancestor, which takes more events than one input
+    // task dispatches; at these depths it ends around the press.
+    it.each([119, 120, 121])(
+      "delivers both of two clicks %i levels deep",
+      async (depth) => {
+        document.body.innerHTML = `${"<div>".repeat(depth)}<button>go</button>${"</div>".repeat(depth)}`;
+        let clicks = 0;
+        document.querySelector("button")!.onclick = () => clicks++;
+        const page = createPage();
+
+        await Promise.all([page.click("button"), page.click("button")]);
+
+        expect(clicks).toBe(2);
+      }
+    );
+
     // Pinned injectedScript.ts keeps one hit-target interceptor, which the
     // later click replaces, so Playwright 1.66 usually delivers only the last
-    // click; both calls still resolve.
+    // click; both calls still resolve. In Firefox the checks before the clicks
+    // can end in different frames, and both arrive, as they do at times in
+    // Playwright.
     it("delivers only the last of clicks on two elements", async () => {
       const { page, clicks } = setup();
 
@@ -931,7 +967,9 @@ describe("Locator.click", () => {
         "fulfilled",
         "fulfilled",
       ]);
-      expect(clicks).toEqual(["y"]);
+      expect(
+        server.browser === "firefox" ? [["y"], ["x", "y"]] : [["y"]]
+      ).toContainEqual(clicks);
     });
   });
 });

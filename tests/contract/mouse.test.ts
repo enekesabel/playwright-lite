@@ -262,6 +262,59 @@ describe("Mouse", () => {
     expect(log).toEqual(["click", "mousemove"]);
   });
 
+  // Contract coverage: no pinned test presses a button twice. The expected
+  // events are those Playwright's Chromium dispatches for the same input.
+  it("sends pointerdown again for a button pressed while it is already down", async () => {
+    document.body.innerHTML = box("a", 10, 10);
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    const log = record([
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "mousedown",
+      "mouseup",
+      "click",
+    ]);
+
+    await page.mouse.down();
+    await page.mouse.down();
+    await page.mouse.down({ button: "right" });
+    await page.mouse.down();
+    await page.mouse.up({ button: "right" });
+    await page.mouse.up();
+
+    expect(log).toEqual([
+      "pointerdown@a",
+      "mousedown@a",
+      "pointerdown@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mouseup@a",
+      "pointerup@a",
+      "mouseup@a",
+    ]);
+  });
+
+  // Contract coverage: as above.
+  it("keeps mouse events withheld when the pressed button is pressed again", async () => {
+    document.body.innerHTML = box("a", 10, 10);
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    on("pointerdown", (event) => event.preventDefault(), { once: true });
+    const log = record(["pointerdown", "mousedown", "pointerup", "mouseup"]);
+
+    await page.mouse.down();
+    await page.mouse.down();
+    await page.mouse.up();
+
+    expect(log).toEqual(["pointerdown@a", "pointerdown@a", "pointerup@a"]);
+  });
+
   // Contract coverage: no pinned spec asserts where a press moves focus.
   it("moves focus on press: to the nearest focusable ancestor, else away", async () => {
     document.body.innerHTML = `
@@ -422,6 +475,23 @@ describe("Mouse", () => {
     inner.style.overflow = "hidden";
     await page.mouse.wheel(0, 100);
     expect([inner.scrollTop, outer.scrollTop]).toEqual([100, 100]);
+  });
+
+  // Contract coverage: no pinned spec turns the wheel after a drop.
+  it("enters the element a drop left the mouse on with the next wheel", async () => {
+    document.body.innerHTML = `<div id=a draggable=true style="position: absolute; left: 10px; top: 10px; width: 80px; height: 80px"></div>${box("b", 110, 10)}`;
+    const page = createPage();
+    await page.mouse.move(20, 20);
+    await page.mouse.down();
+    await page.mouse.move(30, 20);
+    await page.mouse.move(120, 20);
+    await page.mouse.up();
+    const log: string[] = [];
+    on("pointerover", (event) => log.push(id(event.target)));
+
+    await page.mouse.wheel(0, 10);
+
+    expect(log).toEqual(["b"]);
   });
 
   // Contract coverage: no pinned spec reads the legacy wheelDelta fields.
@@ -899,7 +969,7 @@ describe("Mouse", () => {
   });
 
   // Contract coverage: as above.
-  it("keeps capture through a chorded press, and loses it with the next event after any release", async () => {
+  it("keeps capture through a chorded press, and loses it with the next move after any release", async () => {
     document.body.innerHTML = box("h", 10, 10) + box("t", 200, 10);
     captureOnPress();
     const page = createPage();
@@ -929,6 +999,39 @@ describe("Mouse", () => {
       "mousemove@t",
       "pointerup@t",
       "mouseup@t",
+    ]);
+  });
+
+  // Contract coverage: as above.
+  it("keeps capture through the release of a second button until the last button is up", async () => {
+    document.body.innerHTML = box("h", 10, 10) + box("t", 200, 10);
+    const handle = captureOnPress();
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    await page.mouse.down();
+    await page.mouse.move(230, 30);
+    const log = record(CAPTURE_EVENTS);
+
+    await page.mouse.down({ button: "right" });
+    await page.mouse.up({ button: "right" });
+    const captured = handle.hasPointerCapture(1);
+    await page.mouse.up();
+
+    expect(captured).toBe(true);
+    expect(log).toEqual([
+      "pointermove@h",
+      "mousedown@h",
+      "contextmenu@h",
+      "pointermove@h",
+      "mouseup@h",
+      "auxclick@h",
+      "pointerup@h",
+      "mouseup@h",
+      "lostpointercapture@h",
+      "pointerout@h<t",
+      "pointerover@t<h",
+      "mouseout@h<t",
+      "mouseover@t<h",
     ]);
   });
 

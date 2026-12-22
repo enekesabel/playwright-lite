@@ -458,6 +458,7 @@ export const objectSections: readonly ObjectSection[] = [
     })),
     differences: [
       "`click()` and `dblclick()` run `move()`, `down()` and `up()` with the differences above.",
+      "All pages of a document share the element under the mouse, also one that a closed `Page` left hovered, where each Playwright page has its own document and mouse. Hovering it from another `Page` sends no `mouseenter`, where a new Playwright page sends one; move the mouse away first.",
     ],
     edgeCases: [
       "When the element under a still pointer changes, its over/out and enter/leave events fire with the next `mouse` call or pointer action; the browser fires them by itself after the next layout.",
