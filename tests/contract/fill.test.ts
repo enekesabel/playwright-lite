@@ -170,6 +170,98 @@ describe("Locator.fill", () => {
     expect(document.querySelector("label")?.textContent).toBe("Caption");
   });
 
+  // Contract coverage: no corpus spec leaves the field after filling it. A
+  // browser fires change only for text it edited itself.
+  it.each([
+    ["text", "<input id=field value=old>", "new"],
+    ["textarea", "<textarea id=field>old</textarea>", "new"],
+    ["email", "<input id=field type=email value=old>", "a@example.test"],
+    ["number", "<input id=field type=number value=7>", "42"],
+    ["emptied text", "<input id=field value=old>", ""],
+    ["emptied number", "<input id=field type=number value=7>", ""],
+  ])(
+    "fires change when a filled %s field loses focus",
+    async (_, html, text) => {
+      document.body.innerHTML = `${html}<button>next</button>`;
+      const page = createPage();
+      const field = document.querySelector("#field") as HTMLInputElement;
+      const events: string[] = [];
+      for (const type of ["input", "change"])
+        field.addEventListener(type, () =>
+          events.push(`${type}:${field.value}`)
+        );
+
+      await page.locator("#field").fill(text);
+      await page.locator("button").click();
+
+      expect(events).toEqual([`input:${text}`, `change:${text}`]);
+    }
+  );
+
+  it.each([
+    ["maxlength", "<input id=field maxlength=3>", "abcdef", "abc"],
+    [
+      "a textarea's maxlength",
+      "<textarea id=field maxlength=3>old</textarea>",
+      "abcdef",
+      "abc",
+    ],
+    ["one line", "<input id=field>", "a\nb", "a b"],
+  ])("fills no more than %s allows", async (_, html, text, expected) => {
+    document.body.innerHTML = html;
+    const page = createPage();
+
+    await page.locator("#field").fill(text);
+
+    expect(document.querySelector<HTMLInputElement>("#field")!.value).toBe(
+      expected
+    );
+  });
+
+  it("fills nothing into an input whose page cancels the beforeinput", async () => {
+    document.body.innerHTML = "<input id=digits value=7>";
+    const page = createPage();
+    const input = document.querySelector("#digits") as HTMLInputElement;
+    input.addEventListener("beforeinput", (event) => {
+      if (/\D/.test(event.data ?? "")) event.preventDefault();
+    });
+
+    await page.locator("#digits").fill("abc");
+    expect(input.value).toBe("7");
+    await page.locator("#digits").fill("12");
+    expect(input.value).toBe("12");
+  });
+
+  // Chromium and WebKit take seconds to insert this many lines, one input
+  // event or two for each, and freeze the page meanwhile.
+  it.each([
+    ["the whole text", "", undefined],
+    ["as much as maxlength allows", "maxlength=40", 40],
+  ])("fills %s of 2,000 lines in one edit", async (_, attribute, length) => {
+    document.body.innerHTML = `<textarea ${attribute}>old</textarea><button>`;
+    const area = document.querySelector("textarea")!;
+    const events: string[] = [];
+    for (const type of ["beforeinput", "input", "change"])
+      area.addEventListener(type, () => events.push(type));
+    const text = Array.from({ length: 2000 }, (_, i) => `line ${i}`).join("\n");
+
+    await createPage().locator("textarea").fill(text);
+    document.querySelector("button")!.focus();
+
+    expect(area.value).toBe(text.slice(0, length));
+    expect(events).toEqual(["beforeinput", "input", "change"]);
+  });
+
+  it("keeps the old value when the page cancels the text input of a long text", async () => {
+    document.body.innerHTML = "<textarea>old</textarea>";
+    const area = document.querySelector("textarea")!;
+    area.addEventListener("textInput", (event) => event.preventDefault());
+
+    await createPage().locator("textarea").fill("line\n".repeat(200));
+
+    expect(area.value).toBe("old");
+  });
+
   // page-fill.spec.ts's "should throw nice error without injected script stack
   // when element is not an <input>" covers the Page form upstream.
   it("reports an injected rejection under its own member name", async () => {

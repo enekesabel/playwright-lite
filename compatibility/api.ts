@@ -88,6 +88,10 @@ export type EventRow = {
 
 const elementHandleNote =
   "Returned `ElementHandle` methods and options differ; see [ElementHandle and JSHandle](#elementhandle-and-jshandle).";
+const emptyingNote =
+  "Emptying a text field sends no `Delete` keydown and keyup; Playwright presses the key.";
+const longTextNote =
+  "A text of more than 100 lines reaches a `<textarea>` in one `input` event, whose `data` is its last character; Chromium and WebKit would freeze the page while they insert it line by line.";
 const byValueNote =
   "Uses the pinned Playwright by-value argument and result serializers, and rejects a result nested deeper than Chromium's DevTools protocol accepts (298 serialized levels) in every browser, as Playwright does on Chromium. A function runs as the function it is, where Playwright evaluates its source in the page, so it needs no `eval`, which a Content Security Policy may forbid, and keeps its closure and its strict mode, where Playwright's copy is sloppy-mode code unless its body says otherwise; a string expression is evaluated as in Playwright. A function whose source does not re-parse, such as a bound or native function, runs, where Playwright rejects it as not well-serializable.";
 const handlePreviewNote =
@@ -557,7 +561,7 @@ export const pageLedger = {
   evaluateHandle: partial(handlePreviewNote),
   exposeBinding: partial(exposeBindingNote),
   exposeFunction: partial(exposeFunctionNote),
-  fill: implemented(),
+  fill: partial(`${emptyingNote} ${longTextNote}`),
   focus: implemented(),
   frame: outOfScope("Iframe realms are outside the single-document boundary."),
   frameLocator: outOfScope(
@@ -704,7 +708,7 @@ export const locatorLedger = {
   blur: implemented(),
   boundingBox: implemented(),
   check: implemented(),
-  clear: implemented(),
+  clear: partial(emptyingNote),
   click: partial("The action does not wait for navigation."),
   contentFrame: outOfScope(
     "Iframe realms are outside the single-document boundary."
@@ -723,7 +727,7 @@ export const locatorLedger = {
   evaluate: implemented(byValueNote),
   evaluateAll: implemented(byValueNote),
   evaluateHandle: partial(handlePreviewNote),
-  fill: implemented(),
+  fill: partial(`${emptyingNote} ${longTextNote}`),
   filter: implemented(),
   first: implemented(),
   focus: implemented(),
