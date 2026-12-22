@@ -267,8 +267,9 @@ describe("Locator.press", () => {
     await page.locator("#radio").press("Enter");
 
     expect(buttonClicks).toBe(1);
-    expect(submitClicks).toBe(1);
-    expect(submissions).toBe(2);
+    // Itself, and once for each other field, which the button submits.
+    expect(submitClicks).toBe(4);
+    expect(submissions).toBe(4);
     expect(checkboxClicks).toBe(0);
     expect(radioClicks).toBe(0);
     expect(
@@ -313,6 +314,76 @@ describe("Locator.press", () => {
       expect(document.querySelector("textarea")!.value).toBe(text);
     }
   );
+
+  // Contract coverage: no corpus spec submits a form with Enter through its
+  // button. The expected submissions are those of Playwright on Chromium.
+  it.each([
+    [
+      "the first submit button",
+      "<button name=b value=1>1</button><button name=b value=2>2</button>",
+      "q=v&b=1",
+    ],
+    ["an image button", "<input type=image name=i>", "q=v&i.x=0&i.y=0"],
+    [
+      "a button hidden from view",
+      "<button name=b value=1 hidden>1</button>",
+      "q=v&b=1",
+    ],
+    [
+      "no disabled button",
+      "<button disabled>1</button><button>2</button>",
+      undefined,
+    ],
+    [
+      "the form itself without a submit button",
+      "<button type=button>1</button><input type=checkbox name=c>",
+      "q=v",
+    ],
+    [
+      "no form with two text fields and no button",
+      "<input name=r type=number>",
+      undefined,
+    ],
+  ])("submits a form on Enter through %s", async (_, controls, expected) => {
+    document.body.innerHTML = `<form><input id=field name=q value=v>${controls}</form>`;
+    const page = createPage();
+    const form = document.querySelector("form")!;
+    const submissions: string[] = [];
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      const data = new FormData(form, event.submitter);
+      submissions.push(
+        Array.from(data, ([name, value]) => `${name}=${value as string}`).join(
+          "&"
+        )
+      );
+    });
+
+    await page.locator("#field").press("Enter");
+
+    expect(submissions).toEqual(expected === undefined ? [] : [expected]);
+  });
+
+  it.each([
+    "<input id=field type=number>",
+    "<input id=field type=date>",
+    "<input id=field type=checkbox>",
+    "<input id=field type=radio>",
+    "<select id=field><option>1</select>",
+  ])("clicks the form's submit button on Enter in %s", async (field) => {
+    document.body.innerHTML = `<form>${field}<button>go</button></form>`;
+    const page = createPage();
+    const events: string[] = [];
+    for (const type of ["click", "submit"])
+      document.querySelector("form")!.addEventListener(type, (event) => {
+        if (type === "submit") event.preventDefault();
+        events.push(`${type}:${(event.target as Element).localName}`);
+      });
+
+    await page.locator("#field").press("Enter");
+
+    expect(events).toEqual(["click:button", "submit:form"]);
+  });
 
   it("does nothing on Enter with a modifier that types no text", async () => {
     document.body.innerHTML =

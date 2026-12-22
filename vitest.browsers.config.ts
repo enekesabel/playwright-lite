@@ -12,8 +12,13 @@ export default defineConfig({
       ...base.test!.browser!,
       instances: [{ browser: "firefox" }, { browser: "webkit" }],
     },
-    include: ["clear", "fill", "keyboard", "pressSequentially", "type"].map(
-      (member) => `tests/contract/${member}.test.ts`
-    ),
+    include: [
+      "clear",
+      "fill",
+      "keyboard",
+      "press",
+      "pressSequentially",
+      "type",
+    ].map((member) => `tests/contract/${member}.test.ts`),
   },
 });

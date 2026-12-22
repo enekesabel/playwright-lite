@@ -5573,16 +5573,22 @@ export class PageImpl {
   }
 
   pressEnter(element: Element, modifiers: Set<string>) {
-    if (isHtmlButton(element, this.window)) {
-      element.click();
+    if (
+      isHtmlButton(element, this.window) ||
+      isKeyboardClickableInput(element, this.window)
+    ) {
+      if (!this.keypressActivates) element.click();
       return;
     }
-    if (isKeyboardClickableInput(element, this.window)) {
-      element.click();
+    if (element instanceof this.window.HTMLInputElement) {
+      if (!this.keypressActivates) this.submitImplicitly(element);
       return;
     }
-    if (isTextControl(element, this.window)) {
-      element.form?.requestSubmit();
+    if (element instanceof this.window.HTMLSelectElement) {
+      // WebKit does so only for a list box, not for a drop-down.
+      const isListBox = element.multiple || element.size > 1;
+      if (!(isListBox && this.keypressActivates))
+        this.submitImplicitly(element);
       return;
     }
     const startsParagraph =
@@ -5598,6 +5604,58 @@ export class PageImpl {
         undefined,
         true
       );
+  }
+
+  private keypressActivatesResult: boolean | undefined;
+
+  /**
+   * Whether the browser itself clicks a button or submits a form when a script
+   * sends the keypress of Enter, as WebKit does. A second click or submission
+   * would repeat it.
+   */
+  private get keypressActivates(): boolean {
+    if (this.keypressActivatesResult === undefined) {
+      // WebKit clicks a <button> only while it has the focus.
+      const button = this.document.createElement("input");
+      button.type = "button";
+      let clicked = false;
+      button.addEventListener("click", () => (clicked = true));
+      this.dispatchKeyboardEvent(
+        button,
+        "keypress",
+        keyboardLayout.get("Enter")!,
+        new Set()
+      );
+      this.keypressActivatesResult = clicked;
+    }
+    return this.keypressActivatesResult;
+  }
+
+  // HTML's implicit submission as Chromium does it: a form's first submit
+  // button decides, and a form without one is sent only from its single text
+  // field.
+  private submitImplicitly(element: HTMLInputElement | HTMLSelectElement) {
+    const { form } = element;
+    if (!form) return;
+    const controls = Array.from(
+      (element.getRootNode() as Document | ShadowRoot).querySelectorAll<
+        HTMLButtonElement | HTMLInputElement
+      >("button, input")
+    ).filter((control) => control.form === form);
+    const submitButton = controls.find(({ type }) =>
+      ["submit", "image"].includes(type)
+    );
+    if (submitButton) {
+      submitButton.click();
+      return;
+    }
+    const textFields = controls.filter(
+      (control) =>
+        isTextInput(control, this.window) &&
+        takesTypedText(control, this.window)
+    );
+    if (textFields.length === 1 && textFields[0] === element)
+      form.requestSubmit();
   }
 
   applyKeydownDefault(
@@ -7498,18 +7556,6 @@ function isKeyboardClickableInput(
   return (
     element instanceof browserWindow.HTMLInputElement &&
     ["button", "color", "file", "image", "reset", "submit"].includes(
-      element.type.toLowerCase()
-    )
-  );
-}
-
-function isTextControl(
-  element: Element,
-  browserWindow: Window & typeof globalThis
-): element is HTMLInputElement {
-  return (
-    element instanceof browserWindow.HTMLInputElement &&
-    ["email", "password", "search", "tel", "text", "url"].includes(
       element.type.toLowerCase()
     )
   );
