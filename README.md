@@ -76,6 +76,7 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 - **Some page functions are replaced while you listen.** See [Page functions playwright-lite replaces](#page-functions-playwright-lite-replaces).
 - **Closing keeps the document.** `close()` disposes the `Page` object, not the document; see [Closing a page](#closing-a-page).
 - **Hidden tabs keep their pace.** Actions and waits run at foreground speed in a background tab, with a few exceptions; see [Hidden tabs](#hidden-tabs).
+- **In WebKit, moving the focus clears the selection.** A click that moves the focus to a link or a button clears a selection elsewhere on the page. Playwright keeps it.
 - **Shared JavaScript globals.** Some changes the page makes to built-in globals reach playwright-lite; see [Page globals](#page-globals).
 - **One copy per document.** Copies loaded separately, such as an app's and an embedded widget's, interfere over dialogs, file choosers, exposed functions and console and network events; the later copy logs a warning when both are releases that include it.
 
