@@ -3100,7 +3100,8 @@ export class PageImpl {
    * navigation and resolves null. Without it, or in a document whose
    * Navigation API has no entries, Location starts the navigation and only a
    * fragment change counts. A navigation the page cancels
-   * never commits, so like a blocked one it waits until the timeout.
+   * never commits, so like a blocked one it waits until the timeout or the
+   * page's close.
    * Full-document navigation ends this execution; it never resolves with a
    * fabricated Response or destination-ready result in the old document.
    * Relative URLs use document.baseURI. Custom referer and AbortSignal are
