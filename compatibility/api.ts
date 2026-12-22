@@ -365,11 +365,12 @@ export const objectSections: readonly ObjectSection[] = [
       },
       {
         member: "`failure().errorText`",
-        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
+        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason, or `AbortError: The page canceled the response body.`; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
         playwright: "The browser's `net::ERR_*` code.",
       },
     ],
     differences: [
+      "Response bodies are kept in the page's own memory, where Playwright leaves them to the browser. Of the finished ones only the newest 20 MB are kept: `body()`, `text()` and `json()` reject for an older one, and for a single one above 20 MB, unless they were already waiting for it, and `Response.finished()` still resolves. The 20 MB do not cover bodies that are still arriving: each of those can hold up to 20 MB more, or its whole size while one of these calls waits for it, so many downloads at once can take much more memory.",
       "A redirect chain is one request and one response: the request reports the URL the document asked for, the response the final URL, and no event fires per hop.",
     ],
     edgeCases: [
@@ -458,6 +459,7 @@ export const objectSections: readonly ObjectSection[] = [
     })),
     differences: [
       "`click()` and `dblclick()` run `move()`, `down()` and `up()` with the differences above.",
+      "All pages of a document share the element under the mouse, also one that a closed `Page` left hovered, where each Playwright page has its own document and mouse. Hovering it from another `Page` sends no `mouseenter`, where a new Playwright page sends one; move the mouse away first.",
     ],
     edgeCases: [
       "When the element under a still pointer changes, its over/out and enter/leave events fire with the next `mouse` call or pointer action; the browser fires them by itself after the next layout.",

@@ -50,6 +50,21 @@ describe("Page.waitForRequest", () => {
     expect(window.fetch).toBe(native);
   });
 
+  it("returns the first matching request when a listener answers it with another", async () => {
+    const page = createPage();
+    const answer = (request: { url(): string }) => {
+      if (request.url().endsWith("/nested-a"))
+        void window.fetch(contractUrl("./nested-b"));
+    };
+    page.on("request", answer);
+    const waiting = page.waitForRequest(/\/nested-/, { timeout: 5_000 });
+
+    void window.fetch(contractUrl("./nested-a"));
+    page.off("request", answer);
+
+    expect((await waiting).url()).toBe(contractUrl("./nested-a"));
+  });
+
   it("matches a glob, a regular expression and a predicate on the Request", async () => {
     const page = createPage();
     const byGlob = page.waitForRequest("**/globbed", { timeout: 5_000 });
