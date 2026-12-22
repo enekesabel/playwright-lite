@@ -432,6 +432,15 @@ Listeners added with `on()`, `once()`, `addListener()` or `prependListener()`, a
 
 Listeners and [`addLocatorHandler()`](https://playwright.dev/docs/api/class-page#page-add-locator-handler) handlers run in the page, in your script's own execution, with no round trip to Node.js. One that throws or rejects is logged with `console.error()`, where Playwright raises it as an unhandled rejection in Node.js.
 
+<details>
+<summary>Edge cases</summary>
+
+- When a listener causes an event of another kind before it returns, such as a `console.log()` call or a dialog in a `request` listener, that event is reported before the remaining listeners hear the current one, where Playwright reports it after them.
+- When a `dialog` listener opens another dialog, the remaining `dialog` listeners and `waitForEvent("dialog")` get the second dialog first, where Playwright reports the dialogs in the order they opened.
+- An error a `pageerror` listener causes before it returns is missing from `pageerror` and `pageErrors()`, because the browser drops it, where Playwright reports both errors.
+
+</details>
+
 ### Expect
 
 A failed assertion throws an error whose `matcherResult` describes the failure: generic matchers throw synchronously, and locator and page assertions reject after retrying until their timeout, 5 s by default. Nothing reports the failure for you, so catch it; otherwise it surfaces as an uncaught error or an unhandled rejection.
