@@ -3,6 +3,8 @@ import { describe, expect, it, vi } from "vitest";
 
 import { locatorLedger, pageLedger } from "../../compatibility/api";
 import { createPage } from "../../src/index";
+import { framePage } from "./history";
+import { assetUrl } from "./network";
 
 const closedMessage = "Target page, context or browser has been closed";
 
@@ -142,6 +144,38 @@ describe("Page.close", () => {
     } finally {
       delete (document as any).modelContext;
     }
+  });
+
+  // The page cancels the navigation, so the document outlives the page.
+  it.each(["load", "networkidle"] as const)(
+    "rejects a pending goto() that waits for %s and puts fetch back",
+    async (waitUntil) => {
+      const { page, frameWindow } = await framePage(assetUrl());
+      const { fetch } = frameWindow();
+      frameWindow().navigation.addEventListener("navigate", (event) =>
+        event.preventDefault()
+      );
+      const pending = page.goto("/app/route2", { waitUntil, timeout: 1_000 });
+
+      await page.close({ reason: "Test is done" });
+
+      expect((await rejection(pending))?.message).toBe(
+        "page.goto: Test is done"
+      );
+      expect(frameWindow().fetch).toBe(fetch);
+    }
+  );
+
+  it("rejects a goto() that navigated and still waits for network idle", async () => {
+    const { page, frameWindow } = await framePage(assetUrl());
+    const pending = page.goto("#idle", { waitUntil: "networkidle" });
+    await vi.waitFor(() => expect(frameWindow().location.hash).toBe("#idle"));
+
+    await page.close();
+
+    expect((await rejection(pending))?.message).toBe(
+      `page.goto: ${closedMessage}`
+    );
   });
 
   it("stops a pending mouse call at its next raw input", async () => {
