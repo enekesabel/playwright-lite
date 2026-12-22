@@ -686,6 +686,7 @@ The package exports `Request` and `Response` types listing exactly the available
 | `wheel()` | Dispatches a `wheel` event and, unless it is canceled, scrolls the nearest ancestor that can scroll in the deltas' direction, or else the viewport, by the deltas at once.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               | The browser scrolls, smoothly where the platform does.                             |
 
 - `click()` and `dblclick()` run `move()`, `down()` and `up()` with the differences above.
+- All pages of a document share the element under the mouse, also one that a closed `Page` left hovered. Hovering it from another `Page` sends no `mouseenter`; move the mouse away first.
 
 **Edge cases:**
 

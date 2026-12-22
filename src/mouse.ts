@@ -12,6 +12,7 @@ import { inputShadowRoot } from "./closedShadowRoots";
 import { DragDataStore, type DragEventType, type DropEffect } from "./drag";
 import { flatTreeParent, flatTreeParentElement } from "./flatTree";
 import { inputTaskFor } from "./inputTask";
+import { perWindow } from "./hostGlobals";
 import {
   guardLifetimeCalls,
   type LifetimeCalls,
@@ -49,6 +50,20 @@ const MOUSE: PointerSource = {
 
 /** The two event kinds whose over/out and enter/leave state Chromium keeps apart. */
 type BoundaryKind = "pointer" | "mouse";
+
+/**
+ * The element under the mouse at the last boundary update, for its pointer
+ * events and its mouse events apart: a tap's compatibility mouse events move
+ * only the second, as in Chromium. A window has one, as in Chromium, so a
+ * `Page` leaves what another `Page` of the same window, open or closed, hovers.
+ * `at` is where the mouse was then, or where a drag has moved it since.
+ */
+const hoveredFor = perWindow(
+  (): Record<BoundaryKind, Element | undefined> & { at?: Point } => ({
+    pointer: undefined,
+    mouse: undefined,
+  })
+);
 
 /**
  * The Page action an input belongs to; the mouse API itself has no deadline.
@@ -205,15 +220,7 @@ export class BrowserMouse implements Mouse {
 export class Pointer {
   /** Pinned input.ts Mouse starts at the document origin and tracks its moves. */
   private position: Point = { x: 0, y: 0 };
-  /**
-   * The element under the mouse at the last boundary update, for its pointer
-   * events and its mouse events apart: a tap's compatibility mouse events
-   * move only the second, as in Chromium.
-   */
-  private readonly hovered: Record<BoundaryKind, Element | undefined> = {
-    pointer: undefined,
-    mouse: undefined,
-  };
+  private readonly hovered: ReturnType<typeof hoveredFor>;
   /** Chromium numbers each new touch point after the mouse's pointer id 1. */
   private nextTouchId = 2;
   /** The held buttons, pinned input.ts Mouse `_buttons`. */
@@ -258,7 +265,9 @@ export class Pointer {
   /** Restores the capture members `observeCapture` wrapped. */
   private unobserveCapture: (() => void) | undefined;
 
-  constructor(private readonly host: PointerHost) {}
+  constructor(private readonly host: PointerHost) {
+    this.hovered = hoveredFor(host.window);
+  }
 
   /** Restores what the pointer installed on the host; `page.close()` calls it. */
   dispose() {
@@ -291,8 +300,9 @@ export class Pointer {
       });
       if (dispatch(target, event)) this.scrollForWheel(target, delta);
     });
-    // After a scroll the browser updates the element under the pointer.
-    await this.updateHover(point);
+    // After a scroll the browser updates the element under the pointer, which
+    // another `Page` may have moved since; the wheel itself moves nothing.
+    await this.updateHover(this.hovered.at ?? point);
   }
 
   /**
@@ -622,6 +632,7 @@ export class Pointer {
    * canceled `dragenter` or `dragover` chooses the drag's operation.
    */
   private async dragOver(drag: ActiveDrag, point: Point) {
+    this.hovered.at = point;
     const target = this.hitTarget(point);
     const previous = drag.target;
     const entering = target !== previous;
@@ -912,6 +923,7 @@ export class Pointer {
     changedButton?: number,
     gained?: GainedCapture
   ) {
+    this.hovered.at = point;
     const target = this.mouseCapture.current ?? this.hitTarget(point);
     const buttons = this.buttonsMask();
     for (const kind of ["pointer", "mouse"] as const) {
