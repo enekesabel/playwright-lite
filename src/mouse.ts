@@ -865,9 +865,14 @@ export class Pointer {
 
   /** Wraps the capture members while the mouse can capture or holds capture. */
   private observeCapture() {
-    this.unobserveCapture ??= pointerCaptureObservationFor(
-      this.host.window
-    ).subscribe(this.recordCapture);
+    try {
+      this.unobserveCapture ??= pointerCaptureObservationFor(
+        this.host.window
+      ).subscribe(this.recordCapture);
+    } catch {
+      // The page has locked one of the capture functions. Input goes on, and
+      // only a capture the page asks for is not kept.
+    }
   }
 
   private readonly recordCapture: CaptureReport = (call) => {
