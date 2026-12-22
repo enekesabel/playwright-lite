@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
@@ -700,8 +701,9 @@ describe("Escape", () => {
     expect(refusable).toEqual([true, true, false]);
   });
 
+  // Only WebKit counts a modifier as the user acting again.
   it.each(["Shift", "Control", "Alt", "Meta"])(
-    "does not take %s for the user acting again",
+    "lets the page cancel Escape again after %s only in WebKit",
     async (modifier) => {
       document.body.innerHTML = "<dialog id=a><input></dialog>";
       const page = createPage();
@@ -713,7 +715,7 @@ describe("Escape", () => {
       expect(open()).toEqual(["a"]);
       await page.keyboard.press("Escape");
 
-      expect(open()).toEqual([]);
+      expect(open()).toEqual(server.browser === "webkit" ? ["a"] : []);
     }
   );
 
