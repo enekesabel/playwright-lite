@@ -222,8 +222,7 @@ describe("Response", () => {
 
   it("drops the oldest bodies past 20 MB in total", async () => {
     const megabytes = (count: number) => new Uint8Array(count * 1024 * 1024);
-    let size = 8;
-    window.fetch = async () => new window.Response(megabytes(size));
+    window.fetch = async () => new window.Response(megabytes(8));
     const page = observe();
     const responses: Response[] = [];
     page.on("response", (response) => {
@@ -242,17 +241,38 @@ describe("Response", () => {
     );
     expect(await responses[0].finished()).toBe(null);
     expect((await responses[1].body()).length).toBe(8 * 1024 * 1024);
+  });
 
-    // One body above the limit is kept only for a caller already waiting.
-    size = 21;
-    page.once("response", (response) => {
-      void response.body().then((body) => (size = body.length));
-    });
-    await load();
-    await expect.poll(() => size).toBe(21 * 1024 * 1024);
-    size = 21;
-    await load();
-    await expect(responses[4].body()).rejects.toThrow("this one was dropped");
+  it("drops a single body past 20 MB and none of the others", async () => {
+    let size = 2;
+    window.fetch = async () =>
+      new window.Response(new Uint8Array(size * 1024 * 1024));
+    const page = observe();
+    const load = async (megabytes: number, awaited = false) => {
+      size = megabytes;
+      const finished = page.waitForEvent("requestfinished", {
+        timeout: 5_000,
+      });
+      let body: Promise<Uint8Array> | undefined;
+      if (awaited)
+        page.once("response", (response) => (body = response.body()));
+      await window.fetch("/large");
+      const response = await (await finished).response();
+      return { response: response!, body };
+    };
+    const older = await load(2);
+    const large = await load(21);
+    const awaited = await load(21, true);
+    const newer = await load(2);
+
+    await expect(large.response.body()).rejects.toThrow("this one was dropped");
+    // Kept only for the caller that was already waiting.
+    expect((await awaited.body!).length).toBe(21 * 1024 * 1024);
+    await expect(awaited.response.body()).rejects.toThrow(
+      "this one was dropped"
+    );
+    for (const { response } of [older, newer])
+      expect((await response.body()).length).toBe(2 * 1024 * 1024);
   });
 
   // Only Chromium's protocol can collect garbage and measure what stays.

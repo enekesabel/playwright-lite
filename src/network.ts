@@ -196,18 +196,20 @@ async function xhrResponseBody(xhr: XMLHttpRequest): Promise<Uint8Array> {
 /** The response bodies kept for `body()`, up to `BODY_LOG_LIMIT` in total. */
 class BodyLog {
   /**
-   * The size of each body, in the order their first bytes came. Held weakly,
-   * because the log outlives every page: a body goes with the last `Response`
-   * that can read it. Its size counts until it is dropped all the same, so
-   * garbage collection never decides which bodies can still be read.
+   * The size of each finished body, in the order they finished. One still
+   * arriving is left out, because it may turn out too large to keep and should
+   * not have pushed out the others by then. Held weakly, because the log
+   * outlives every page: a body goes with the last `Response` that can read it.
+   * Its size counts until it is dropped all the same, so garbage collection
+   * never decides which bodies can still be read.
    */
   private readonly bodies = new Map<WeakRef<RecordedBody>, number>();
   private size = 0;
 
-  /** Counts bytes `body` has just taken, and drops the oldest bodies past the limit. */
-  add(body: RecordedBody, bytes: number) {
+  /** Counts a body that has just finished, and drops the oldest ones past the limit. */
+  add(body: RecordedBody) {
     this.bodies.set(body.ref, body.size);
-    this.size += bytes;
+    this.size += body.size;
     for (const ref of this.bodies.keys()) {
       if (this.size <= BODY_LOG_LIMIT) return;
       if (!ref.deref()?.awaited) this.drop(ref);
@@ -243,16 +245,22 @@ class RecordedBody {
     if (!this.chunks) return;
     this.chunks.push(chunk);
     this.size += chunk.length;
-    this.log.add(this, chunk.length);
+    this.forgetIfTooLarge();
   }
 
   end() {
+    if (this.size <= BODY_LOG_LIMIT) this.log.add(this);
     this.ended.resolve();
   }
 
   fail(error: unknown) {
     this.ended.reject(error);
     this.log.drop(this.ref);
+  }
+
+  /** A body above the limit by itself is kept only for those waiting for it. */
+  private forgetIfTooLarge() {
+    if (this.size > BODY_LOG_LIMIT && !this.awaited) this.forget();
   }
 
   /** Lets go of the bytes; see `BodyLog.drop`. */
@@ -277,6 +285,7 @@ class RecordedBody {
       return body;
     } finally {
       this.readers--;
+      this.forgetIfTooLarge();
     }
   }
 }

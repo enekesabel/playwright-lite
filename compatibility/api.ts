@@ -364,7 +364,7 @@ export const objectSections: readonly ObjectSection[] = [
       },
     ],
     differences: [
-      "Only the newest 20 MB of response bodies are kept, in the page's own memory: `body()`, `text()` and `json()` reject for an older one unless they were already waiting for it, and `Response.finished()` still resolves. Playwright leaves them to the browser, outside the page.",
+      "Only the newest 20 MB of response bodies are kept, in the page's own memory: `body()`, `text()` and `json()` reject for an older one, and for a single one above 20 MB, unless they were already waiting for it, and `Response.finished()` still resolves. Playwright leaves them to the browser, outside the page.",
       "A redirect chain is one request and one response: the request reports the URL the document asked for, the response the final URL, and no event fires per hop.",
     ],
     edgeCases: [
