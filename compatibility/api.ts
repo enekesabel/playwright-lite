@@ -130,9 +130,9 @@ const mouseDifferences = {
     playwright: "The browser starts a native HTML drag.",
   },
   down: {
-    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, and moves focus as a press does, but starts no text selection, context menu or autoscroll.",
+    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. It starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, as in every text field in a browser without `document.caretPositionFromPoint()`, such as Safari before 26.2, where a click in rich text does not place it, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
     playwright:
-      "The browser also selects text, opens its context menu and autoscrolls.",
+      "The browser also selects text by dragging, opens its context menu and autoscrolls.",
   },
   up: {
     lite: "Dispatches `pointerup`, `mouseup` and a `click`, `auxclick` or `dblclick` on the element holding pointer capture, or else on the nearest common ancestor of the press and release targets; during a drag it drops instead, as [Drag and drop](#drag-and-drop) describes.",
@@ -606,7 +606,7 @@ export const pageLedger = {
   locator: implemented(),
   mainFrame: partial("Returns the same `Page` object, not a `Frame`."),
   mouse: partial(
-    "No text selection or context menu starts, and HTML drags are emulated; see [Mouse](#mouse)."
+    "No selection by dragging or context menu starts, and HTML drags are emulated; see [Mouse](#mouse)."
   ),
   off: partial(removalNote),
   on: partial(listenerNote),

@@ -7,6 +7,7 @@ import {
   Set,
 } from "virtual:playwright-lite-globals";
 
+import { selectForPress, selectsOnFocus } from "./caret";
 import { inputShadowRoot } from "./closedShadowRoots";
 import { DragDataStore, type DragEventType, type DropEffect } from "./drag";
 import { inputTaskFor } from "./inputTask";
@@ -459,7 +460,7 @@ export class Pointer {
           detail: 1,
           screen,
         });
-        if (allowed) this.focusForPress(pressTarget);
+        if (allowed) this.defaultPress(pressTarget, "left", 1, point);
       });
       await this.task(() =>
         this.fire(this.hitTarget(point), "mouseup", point, {
@@ -711,7 +712,7 @@ export class Pointer {
           detail: clickCount,
         });
         if (!allowed) return;
-        this.focusForPress(current);
+        this.defaultPress(current, button, clickCount, point);
         if (button === "left" && clickCount <= 1) this.dragPress = point;
       });
     if (button === "right")
@@ -1011,6 +1012,26 @@ export class Pointer {
       target = inner;
     }
     return target;
+  }
+
+  /**
+   * What the browser does for an allowed `mousedown`: it moves focus, then
+   * the caret or the selection. A right press is left out, because what it
+   * selects for the context menu depends on the platform.
+   */
+  private defaultPress(
+    element: Element,
+    button: MouseButton,
+    clickCount: number,
+    point: Point
+  ) {
+    const { window } = this.host;
+    const selected = selectsOnFocus(window, () => this.focusForPress(element));
+    if (selected || button === "right" || !element.isConnected) return;
+    selectForPress(window, element, point, {
+      clickCount,
+      extend: this.host.modifiers().includes("Shift"),
+    });
   }
 
   /**

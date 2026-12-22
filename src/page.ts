@@ -5430,6 +5430,17 @@ export class PageImpl {
       this.dispatchInputEvent(element, eventData, inputType);
       return;
     }
+    // The browser refused because the caret is in a part of the editor that
+    // is not editable, such as a mention someone clicked.
+    const caret = this.window.getSelection()?.anchorNode;
+    const around = caret?.nodeType === 1 ? caret : caret?.parentElement;
+    if (
+      around &&
+      element.contains(around) &&
+      isContentEditable(element) &&
+      !isContentEditable(around as Element)
+    )
+      return;
     this.replaceSelectedText(element, text, inputType, eventData);
   }
 

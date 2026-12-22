@@ -97,4 +97,23 @@ describe("Locator.dblclick", () => {
       [200, 300],
     ]);
   });
+
+  it.each([
+    ["<input value='one two three'>", "one X three"],
+    ["<textarea>zero\none two three</textarea>", "zero\none X three"],
+    ["<div contenteditable>one t<b>w</b>o three</div>", "one X three"],
+    ["<input type=password value='one two three'>", "X"],
+  ])("selects the word clicked in %s", async (html, typed) => {
+    document.body.innerHTML = `<style>* { font: 16px/20px monospace; font-weight: normal !important }</style>${html}`;
+    const field = document.body.lastElementChild as HTMLInputElement;
+    const page = createPage();
+    await page.locator("body > :last-child").dblclick({
+      position: { x: 3 + 5.5 * 9.6, y: html.includes("zero") ? 30 : 10 },
+    });
+    await page.keyboard.type("X");
+    // An editor keeps the space after an inline element as a no-break space.
+    expect((field.value ?? field.textContent).replace(/\u00a0/g, " ")).toBe(
+      typed
+    );
+  });
 });
