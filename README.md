@@ -40,7 +40,7 @@ playwright-lite supports Chromium, Firefox and WebKit, the engine of Safari and 
 
 ## Usage
 
-`createPage()` takes three of Playwright's test options. Leave one out to keep its default.
+`createPage()` takes three of Playwright's test options:
 
 ```ts
 const page = createPage({
@@ -49,6 +49,8 @@ const page = createPage({
   navigationTimeout: 10_000,
 });
 ```
+
+The defaults are those of the Playwright library. An action, a wait or a read such as `textContent()` waits up to 30 s, and so does a navigation. `page.setDefaultTimeout()`, `page.setDefaultNavigationTimeout()` and the `timeout` option of a call change it, and `0` waits without limit. An `expect` assertion has its own default of 5 s.
 
 To handle a failed assertion, catch it:
 
