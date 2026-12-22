@@ -19,17 +19,19 @@ describe("Locator.scrollIntoViewIfNeeded", () => {
   });
 
   it.each([
-    ["top", (height: number) => 1030 - height],
-    ["bottom", () => 970 + window.innerHeight],
+    ["top", () => 730, 0],
+    ["bottom", () => 970 + window.innerHeight, 9999],
   ])(
     "shows an item of a list that shows only a strip at the window's %s",
-    async (_, listTop) => {
+    async (_, listTop, listScroll) => {
       document.body.innerHTML = `
         <div style="height: 5000px"></div>
-        <div id=list style="position: absolute; left: 0; top: ${listTop(300)}px; width: 200px; height: 300px; overflow: auto">
+        <div id=list style="position: absolute; left: 0; top: ${listTop()}px; width: 200px; height: 300px; overflow: auto">
           <button id=item style="display: block; margin: 1500px 0; height: 20px">Item</button>
         </div>`;
       window.scrollTo(0, 1000);
+      // Past the item, or short of it: its nearest edge is then the strip.
+      document.getElementById("list")!.scrollTop = listScroll;
 
       await createPage().locator("#item").scrollIntoViewIfNeeded();
 
