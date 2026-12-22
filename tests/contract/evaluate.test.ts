@@ -230,6 +230,24 @@ describe("Page.evaluate", () => {
     ).rejects.toThrow("123");
   });
 
+  it.each([
+    ["", {}],
+    [" and which has no stack", { stack: "" }],
+  ])(
+    "keeps the message of an error whose toString() throws%s",
+    async (_, own) => {
+      await expect(
+        createPage().evaluate((properties) => {
+          throw Object.assign(new Error("the page's own"), properties, {
+            toString() {
+              throw new Error("from toString()");
+            },
+          });
+        }, own)
+      ).rejects.toThrow("Error: the page's own");
+    }
+  );
+
   it("supports string expressions and method shorthand without invoking returned functions", async () => {
     const page = createPage();
     const callbacks = {
