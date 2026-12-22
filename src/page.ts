@@ -5934,9 +5934,8 @@ const KEYBOARD_LIFETIME_CALLS: Record<
 
 /**
  * Browser-only analogue of pinned `server/input.ts` Keyboard. It deliberately
- * owns only synthetic event/input behavior in the current document; browser
- * cursor movement, deletion, focus traversal, and navigation defaults remain
- * outside this adapter's supported default-action surface.
+ * owns only synthetic event/input behavior in the current document; the
+ * README's Limits name the keys whose browser default it leaves out.
  */
 class BrowserKeyboard {
   static {
