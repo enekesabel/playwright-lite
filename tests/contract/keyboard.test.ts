@@ -683,9 +683,9 @@ describe("Escape", () => {
   it("lets the page keep a dialog open once until the user acts again", async () => {
     document.body.innerHTML = "<dialog id=a><input></dialog>";
     const page = createPage();
-    const events: string[] = [];
+    const refusable: boolean[] = [];
     dialog("a").addEventListener("cancel", (event) => {
-      events.push("cancel");
+      refusable.push(event.cancelable);
       event.preventDefault();
     });
     dialog("a").showModal();
@@ -697,8 +697,25 @@ describe("Escape", () => {
     await page.keyboard.press("Escape");
 
     expect(open()).toEqual([]);
-    expect(events).toEqual(["cancel", "cancel", "cancel"]);
+    expect(refusable).toEqual([true, true, false]);
   });
+
+  it.each(["Shift", "Control", "Alt", "Meta"])(
+    "does not take %s for the user acting again",
+    async (modifier) => {
+      document.body.innerHTML = "<dialog id=a><input></dialog>";
+      const page = createPage();
+      dialog("a").addEventListener("cancel", (event) => event.preventDefault());
+      dialog("a").showModal();
+
+      await page.keyboard.press("Escape");
+      await page.keyboard.press(modifier);
+      expect(open()).toEqual(["a"]);
+      await page.keyboard.press("Escape");
+
+      expect(open()).toEqual([]);
+    }
+  );
 
   it("leaves a dialog that is not modal open", async () => {
     document.body.innerHTML = "<dialog id=a><input></dialog>";
@@ -739,6 +756,21 @@ describe("Escape", () => {
       await page.keyboard.press("Escape");
       expect(open()).toEqual(left);
     }
+  });
+
+  it("closes a hint before the menu below it, whatever their order in the document", async () => {
+    document.body.innerHTML =
+      "<div id=hint popover=hint>hint</div>" +
+      "<div id=menu popover><button autofocus>item</button></div>";
+    const page = createPage();
+    document.querySelector<HTMLElement>("#menu")!.showPopover();
+    document.querySelector<HTMLElement>("#hint")!.showPopover();
+    expect(open()).toEqual(["hint", "menu"]);
+
+    await page.keyboard.press("Escape");
+    expect(open()).toEqual(["menu"]);
+    await page.keyboard.press("Escape");
+    expect(open()).toEqual([]);
   });
 
   it("closes a dialog inside an open shadow root", async () => {

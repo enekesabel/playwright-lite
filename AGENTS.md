@@ -159,10 +159,10 @@ Place a test by the member whose behaviour it asserts:
   of Vitest at run time, because a Vitest browser command runs the same cases
   in Node on a page of the pinned Playwright to read the API name each
   timeout error must start with.
-- `pnpm test` runs in Chromium. `pnpm test:browsers` runs the typing and form
-  input files, listed in `vitest.browsers.config.ts`, in Firefox and WebKit too
-  (`pnpm exec playwright install firefox webkit`), because their editing engines
-  answer the same synthetic events differently.
+- `pnpm test` runs in Chromium. `pnpm test:browsers` runs the typing,
+  form input and click files, listed in `vitest.browsers.config.ts`, in Firefox
+  and WebKit too (`pnpm exec playwright install firefox webkit`), because their
+  editing engines answer the same synthetic events differently.
 - Using other members as setup does not make a test cross-API; it stays with the
   member it asserts. Multi-API scenarios are the corpus's job.
 
