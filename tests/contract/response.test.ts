@@ -243,6 +243,56 @@ describe("Response", () => {
     expect((await responses[1].body()).length).toBe(8 * 1024 * 1024);
   });
 
+  // Compared by length, because Vitest crashes on a failure that reports 8 MB.
+  const length = async (response: Pick<Response, "body">) =>
+    (await response.body()).length;
+
+  it("drops the oldest bodies past 20 MB once nobody waits for them", async () => {
+    const url = URL.createObjectURL(new Blob(["a".repeat(8 * 1024 * 1024)]));
+    const page = observe();
+    const responses: Response[] = [];
+    const awaited: Promise<Uint8Array>[] = [];
+    page.on("response", (response) => {
+      responses.push(response as unknown as Response);
+      awaited.push(response.body());
+    });
+    // Synchronous, so all three have finished before any `body()` gets its bytes.
+    for (let index = 0; index < 3; index++) {
+      const xhr = new XMLHttpRequest();
+      xhr.open("GET", url, false);
+      xhr.send();
+    }
+    URL.revokeObjectURL(url);
+
+    expect((await Promise.all(awaited)).map((body) => body.length)).toEqual(
+      Array(3).fill(8 * 1024 * 1024)
+    );
+    await expect(length(responses[0])).rejects.toThrow("this one was dropped");
+    for (const response of responses.slice(1))
+      expect(await length(response)).toBe(8 * 1024 * 1024);
+  });
+
+  it("never drops an empty body, which takes no room", async () => {
+    let size = 0;
+    window.fetch = async () =>
+      new window.Response(new Uint8Array(size * 1024 * 1024));
+    const page = observe();
+    const load = async () => {
+      const finished = page.waitForEvent("requestfinished", {
+        timeout: 5_000,
+      });
+      await window.fetch("/size");
+      return (await (await finished).response())!;
+    };
+    const empty = await load();
+    size = 8;
+    const oldest = await load();
+    for (let index = 0; index < 2; index++) await load();
+
+    await expect(length(oldest)).rejects.toThrow("this one was dropped");
+    expect(await length(empty)).toBe(0);
+  });
+
   it("drops a single body past 20 MB and none of the others", async () => {
     let size = 2;
     window.fetch = async () =>

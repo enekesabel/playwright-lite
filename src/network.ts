@@ -209,8 +209,16 @@ class BodyLog {
 
   /** Counts a body that has just finished, and drops the oldest ones past the limit. */
   add(body: RecordedBody) {
+    // An empty body has nothing to drop, and the entries of a page that gets only
+    // empty ones would never be removed.
+    if (!body.size) return;
     this.bodies.set(body.ref, body.size);
     this.size += body.size;
+    this.dropOldest();
+  }
+
+  /** Drops the oldest bodies past the limit that no `body()` call waits for. */
+  dropOldest() {
     for (const ref of this.bodies.keys()) {
       if (this.size <= BODY_LOG_LIMIT) return;
       if (!ref.deref()?.awaited) this.drop(ref);
@@ -287,6 +295,8 @@ class RecordedBody {
     } finally {
       this.readers--;
       this.forgetIfTooLarge();
+      // Bodies that finished meanwhile left this one alone.
+      this.log.dropOldest();
     }
   }
 }
