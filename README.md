@@ -574,7 +574,7 @@ The `ElementHandle` and `JSHandle` objects this package returns, for example fro
 - A scroll container's scrollbars are drawn in the capture, where Playwright's headless browser hides them.
 - A capture rejects instead of substituting what it cannot reproduce: a `<canvas>` cross-origin content tainted, an image the renderer cannot load, and in the captured area, until their capture can be verified, `<video>`, `<iframe>`, `<frame>`, `<object>`, `<embed>`, SVG `<image>`, and CSS `background-image`, `mask-image`, `border-image-source`, `list-style-image` or `content` images that load from a URL. Images from `data:` URLs are captured.
 - Text whose web font the renderer cannot embed also rejects the capture: a font added through the `FontFace` API rather than an `@font-face` rule, or one whose family name looks like an icon font's, such as one containing `icon`, `glyph` or `symbols`.
-- A `mask` exempts only what it covers from these checks: the background of an element entirely inside it, and the element's media, text and generated content when its `overflow` clips them to its box. Generated content positioned outside that clip, and an image that failed to load, still reject.
+- A `mask` exempts only what it covers from these checks: the background of an element entirely inside it, and the element's media, text and generated content when its `overflow` clips them to its box. WebKit clips media and frames whatever their `overflow`, so there a mask also exempts a `<video>` or `<iframe>` with `overflow: visible`. Generated content positioned outside that clip, an image that failed to load, an `<object>` or `<embed>` that loads something, and in Chromium a cross-origin `<iframe>` still reject.
 
 **Edge cases:**
 
