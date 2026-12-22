@@ -536,6 +536,9 @@ export class Pointer {
   private async moveStep(point: Point, input: PointerInput) {
     await this.start(input);
     if (this.drag) return this.dragOver(this.drag, point);
+    // A move is sent with the last pressed button, or with none after a
+    // release; with none Chromium ends capture even while a button is held.
+    if (!this.lastButton) this.mouseCapture.pending = undefined;
     const buttons = this.buttonsMask();
     const gained = await this.processCapture(this.mouseCapture, point, {
       button: -1,
@@ -791,10 +794,9 @@ export class Pointer {
    * then `dblclick` for a second left click. During a drag any release drops
    * instead.
    *
-   * Chromium releases pointer capture with every button. The last one loses
-   * it right after `mouseup`, and once the click has fired the pointer enters
-   * the element under it; an earlier one loses it with the next event. Like
-   * `press`, it lands where the mouse was when called.
+   * The last button up loses pointer capture right after `mouseup`, and once
+   * the click has fired the pointer enters the element under it; an earlier
+   * one keeps it. Like `press`, it lands where the mouse was when called.
    */
   async release(
     button: MouseButton,
@@ -897,8 +899,7 @@ export class Pointer {
           })
         );
     }
-    if (!last) this.mouseCapture.pending = undefined;
-    else if (captured) await this.updateHover(point, fields.button);
+    if (last && captured) await this.updateHover(point, fields.button);
   }
 
   /**

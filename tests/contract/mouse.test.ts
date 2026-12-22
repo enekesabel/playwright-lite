@@ -1008,7 +1008,7 @@ describe("Mouse", () => {
   });
 
   // Contract coverage: as above.
-  it("keeps capture through a chorded press, and loses it with the next event after any release", async () => {
+  it("keeps capture through a chorded press, and loses it with the next move after any release", async () => {
     document.body.innerHTML = box("h", 10, 10) + box("t", 200, 10);
     captureOnPress();
     const page = createPage();
@@ -1038,6 +1038,39 @@ describe("Mouse", () => {
       "mousemove@t",
       "pointerup@t",
       "mouseup@t",
+    ]);
+  });
+
+  // Contract coverage: as above.
+  it("keeps capture through the release of a second button until the last button is up", async () => {
+    document.body.innerHTML = box("h", 10, 10) + box("t", 200, 10);
+    const handle = captureOnPress();
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    await page.mouse.down();
+    await page.mouse.move(230, 30);
+    const log = record(CAPTURE_EVENTS);
+
+    await page.mouse.down({ button: "right" });
+    await page.mouse.up({ button: "right" });
+    const captured = handle.hasPointerCapture(1);
+    await page.mouse.up();
+
+    expect(captured).toBe(true);
+    expect(log).toEqual([
+      "pointermove@h",
+      "mousedown@h",
+      "contextmenu@h",
+      "pointermove@h",
+      "mouseup@h",
+      "auxclick@h",
+      "pointerup@h",
+      "mouseup@h",
+      "lostpointercapture@h",
+      "pointerout@h<t",
+      "pointerover@t<h",
+      "mouseout@h<t",
+      "mouseover@t<h",
     ]);
   });
 
