@@ -11,7 +11,7 @@ import {
 import { assetUrl, contractUrl, restoreFetch, sendXhr } from "./network";
 import { restoreConsole } from "./console";
 import { restoreDialogs } from "./dialog";
-import { withLocked } from "./lockedProperty";
+import { withLocked, withRefusingSetter } from "./lockedProperty";
 
 swallowWindowErrors();
 restoreURL();
@@ -657,6 +657,24 @@ describe("Page.on", () => {
       expect(functions()).toEqual(before);
     }
   );
+
+  it("leaves the page its dialogs when a setter of its own also refuses the undo", async () => {
+    const { confirm } = window;
+    const shown: string[] = [];
+    const alert = (message: string) => void shown.push(message);
+
+    await withRefusingSetter(window, "alert", alert, () =>
+      withLocked(window, "prompt", () => {
+        expect(() => dialogPage().on("dialog", () => {})).toThrow(
+          'The page has locked "prompt"'
+        );
+        expect(window.confirm).toBe(confirm);
+        window.alert("mine");
+      })
+    );
+
+    expect(shown).toEqual(["mine"]);
+  });
 
   it("reports closure once per page after all listeners share the decision", async () => {
     const observer = dialogPage();

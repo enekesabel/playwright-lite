@@ -74,15 +74,17 @@ class WrappedHostFunction {
 
   restore() {
     const { holder, name } = this.member;
+    const { original, proxy } = this;
+    // Cleared first, so a proxy the page keeps in place only forwards, also
+    // when the page's own setter throws below.
+    this.proxy = undefined;
+    this.original = undefined;
     // A wrapper the host installed after ours closes over ours; assigning the
     // original back would strip it. Leave the property alone unless it still
     // holds the proxy this object installed. `Reflect.set` does not throw when
     // the page has locked the property since, so the other functions are still
-    // put back; the proxy left there only forwards.
-    if (this.proxy && holder[name] === this.proxy)
-      Reflect.set(holder, name, this.original);
-    this.proxy = undefined;
-    this.original = undefined;
+    // put back.
+    if (proxy && holder[name] === proxy) Reflect.set(holder, name, original);
   }
 }
 
@@ -132,15 +134,26 @@ export class HostObservation<Report extends (...args: never[]) => void> {
       }
       this.reporters.delete(report);
       if (this.reporters.size > 0) return;
-      for (const wrapper of this.wrappers) wrapper.restore();
+      const errors: unknown[] = [];
+      for (const wrapper of this.wrappers)
+        try {
+          wrapper.restore();
+        } catch (error) {
+          errors.push(error);
+        }
       this.options.onLastRelease?.();
+      if (errors.length) throw errors[0];
     };
     if (first)
       try {
         for (const wrapper of this.wrappers) wrapper.install();
         this.options.onFirstSubscribe?.();
       } catch (error) {
-        release();
+        try {
+          release();
+        } catch {
+          // The caller needs the error that came first, which explains this one.
+        }
         throw error;
       }
     return release;
