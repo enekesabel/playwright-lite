@@ -218,6 +218,34 @@ describe("Page.on", () => {
     expect(events).toEqual(["request", "response", "requestfinished"]);
   });
 
+  it("reports a request a listener makes after the one it answers, on every page", () => {
+    const first = networkPage();
+    const second = networkPage();
+    const a = contractUrl("./answered-a");
+    const b = contractUrl("./answered-b");
+    const seen: string[] = [];
+    const record = (name: string) => (request: { url(): string }) => {
+      if ([a, b].includes(request.url()))
+        seen.push(`${name} ${request.url().slice(-1)}`);
+    };
+    first.on("request", (request) => {
+      if (request.url() === a) void window.fetch(b);
+    });
+    first.on("request", record("first"));
+    first.once("request", record("once"));
+    second.on("request", record("second"));
+
+    void window.fetch(a);
+
+    expect(seen).toEqual([
+      "first a",
+      "once a",
+      "second a",
+      "first b",
+      "second b",
+    ]);
+  });
+
   it("reports a fetch with the fields the document can fill", async () => {
     const page = networkPage();
     const waiting = page.waitForEvent("request", { timeout: 5_000 });
