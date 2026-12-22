@@ -1,6 +1,6 @@
 import { Array, Error, Math } from "virtual:playwright-lite-globals";
 
-import { isFirefox } from "./caret";
+import { isFirefox, isWebKit } from "./caret";
 
 type Point = { x: number; y: number };
 
@@ -32,8 +32,6 @@ export function sliderDrag(
     return undefined;
   const { value } = target;
   const from = thumbMiddle(target);
-  // The thumb keeps its distance to the mouse, and stops at the slider's ends.
-  const held = from - positionAlong(target, start).along;
   return (end) => {
     // The page can shift the slider under a mouse that stays where it is, and
     // removing or disabling the slider ends a real drag too.
@@ -44,7 +42,9 @@ export function sliderDrag(
     )
       return;
     const { along, length, thumb } = positionAlong(target, end);
-    const to = Math.min(Math.max(along + held, thumb / 2), length - thumb / 2);
+    // The thumb's middle goes to the mouse, wherever the press took hold of it,
+    // and stops at the slider's ends.
+    const to = Math.min(Math.max(along, thumb / 2), length - thumb / 2);
     if (
       Math.abs(to - from) > 1 &&
       target.value === value &&
@@ -147,9 +147,11 @@ function positionAlong(
   const { left, top, width, height } = slider.getBoundingClientRect();
   const [along, length, thickness] =
     width >= height ? [x - left, width, height] : [y - top, height, width];
-  // Browsers draw a thumb of 16 to 20 pixels, also on a thicker slider. The
-  // size a page's own style gives it cannot be read.
-  return { along, length, thumb: Math.min(Math.max(thickness, 16), 20) };
+  // Chromium draws a thumb of 16 pixels, the others one of up to 20, also on a
+  // thicker slider. The size a page's own style gives it cannot be read.
+  const window = slider.ownerDocument.defaultView!;
+  const largest = isFirefox(window) || isWebKit(window) ? 20 : 16;
+  return { along, length, thumb: Math.min(Math.max(thickness, 16), largest) };
 }
 
 /** Whether the slider's `min`, `max` and `step` leave it only one value. */
