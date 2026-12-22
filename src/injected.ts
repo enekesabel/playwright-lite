@@ -5,6 +5,7 @@ import {
 import {
   Error,
   Map,
+  Object,
   Promise,
   Symbol,
   WeakMap,
@@ -105,6 +106,13 @@ const injectedScripts = new WeakMap<
 >();
 
 /**
+ * The last ARIA snapshot of each window's document, where `aria-ref` selectors
+ * look their refs up. Pinned Playwright has one InjectedScript per document and
+ * keeps the snapshot on it; here a document can have several, which share it.
+ */
+const lastSnapshots = new WeakMap<Window, unknown>();
+
+/**
  * The InjectedScript for the window and test ID attribute, created again once
  * an engine was registered after it, so it always carries the current
  * `customEngines`.
@@ -150,6 +158,10 @@ export function injectedScriptFor(
     });
     for (const [name, engine] of engines)
       injectedScript._engines.set(name, engine);
+    Object.defineProperty(injectedScript, "_lastAriaSnapshotForQuery", {
+      get: () => lastSnapshots.get(browserWindow),
+      set: (snapshot) => lastSnapshots.set(browserWindow, snapshot),
+    });
     keepPaceWhileHidden(injectedScript, browserWindow);
     // The replaced InjectedScript owns the highlight overlay it drew, which
     // the new one cannot remove, so it takes the overlay down first.

@@ -132,6 +132,7 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 - A function the page replaced itself is never put back.
 - When the page wrapped a function before playwright-lite replaced it, including a wrapper the page put over an earlier replacement once you subscribe again, a `console` or network event reports the call as the calling code made it, where Playwright reports what the page's wrapper passed on: changed arguments, or nothing for a call the wrapper drops.
 - Closing a page removes its listeners and waits, so the functions are put back once no open page still uses them.
+- When the page has locked one of the functions in a row, for example with `Object.freeze()`, the calls in that row throw and none of its functions is replaced. Presses and taps are the exception: they work, but without pointer capture.
 - The dialog replacements are described in [Dialog](#dialog).
 - The `click()` replacement forwards every call, reporting a file input it activates outside the document, and the `showPicker()` replacement reports a file input; see [FileChooser](#filechooser).
 - The pointer capture replacements keep capture for playwright-lite's own pointers, which the browser does not know, including through a `moveBefore()` move; see [Mouse](#mouse).
@@ -179,6 +180,7 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 - `waitForEvent()` called after `close()` rejects at once, where Playwright waits until its timeout.
 - An assertion started after `close()` fails with the closed error in its call log, where Playwright rejects with the closed error.
 - A call with an invalid argument after `close()` rejects with the closed error, where Playwright reports the invalid argument.
+- A `goto()` still waiting for the server when the page closes rejects with the closed error or the `reason`, where Playwright reports the browser's own error, such as `net::ERR_ABORTED; maybe frame was detached?` in Chromium.
 - A pending `request.response()` or `response.finished()` is not interrupted by `close()`, where Playwright rejects it.
 - The closed error has no call log, where Playwright appends the log of the interrupted call.
 
@@ -469,6 +471,15 @@ Listeners added with `on()`, `once()`, `addListener()` or `prependListener()`, a
 
 Listeners and [`addLocatorHandler()`](https://playwright.dev/docs/api/class-page#page-add-locator-handler) handlers run in the page, in your script's own execution, with no round trip to Node.js. One that throws or rejects is logged with `console.error()`, where Playwright raises it as an unhandled rejection in Node.js.
 
+<details>
+<summary>Edge cases</summary>
+
+- When a listener causes an event of another kind before it returns, such as a `console.log()` call or a dialog in a `request` listener, that event is reported before the remaining listeners hear the current one, where Playwright reports it after them.
+- When a `dialog` listener opens another dialog, the remaining `dialog` listeners and `waitForEvent("dialog")` get the second dialog first, where Playwright reports the dialogs in the order they opened.
+- An error a `pageerror` listener causes before it returns is missing from `pageerror` and `pageErrors()`, because the browser drops it, where Playwright reports both errors.
+
+</details>
+
 ### Expect
 
 A failed assertion throws an error whose `matcherResult` describes the failure: generic matchers throw synchronously, and locator and page assertions reject after retrying until their timeout, 5 s by default. Nothing reports the failure for you, so catch it; otherwise it surfaces as an uncaught error or an unhandled rejection.
@@ -713,6 +724,7 @@ The package exports `Request` and `Response` types listing exactly the available
 | `wheel()` | Dispatches a `wheel` event and, unless it is canceled, scrolls the nearest ancestor that can scroll in the deltas' direction, or else the viewport, by the deltas at once.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           | The browser scrolls, smoothly where the platform does.                             |
 
 - `click()` and `dblclick()` run `move()`, `down()` and `up()` with the differences above.
+- All pages of a document share the element under the mouse, also one that a closed `Page` left hovered, where each Playwright page has its own document and mouse. Hovering it from another `Page` sends no `mouseenter`, where a new Playwright page sends one; move the mouse away first.
 
 **Edge cases:**
 

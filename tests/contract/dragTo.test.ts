@@ -513,6 +513,26 @@ describe("Locator.dragTo", () => {
     );
   });
 
+  // Contract coverage: no pinned test uses the mouse after a failed drag. As
+  // in Playwright, the button stays down.
+  it("leaves the button down when it fails, and the next click still sends pointerdown", async () => {
+    document.body.innerHTML = box("src", 10) + box("menu", 150);
+    const log: string[] = [];
+    const menu = document.getElementById("menu")!;
+    for (const type of ["pointerdown", "pointerup", "click"] as const)
+      menu.addEventListener(type, (event) =>
+        log.push(`${type} ${event.buttons}`)
+      );
+    const page = createPage();
+
+    await expect(
+      page.locator("#src").dragTo(page.locator("#missing"), { timeout: 200 })
+    ).rejects.toThrow();
+    await page.locator("#menu").click();
+
+    expect(log).toEqual(["pointerdown 1", "pointerup 0", "click 0"]);
+  });
+
   // Contract coverage: this package's error for a target that is no locator.
   it("rejects a target that is not a locator", async () => {
     document.body.innerHTML = box("src", 10, "draggable=true");
