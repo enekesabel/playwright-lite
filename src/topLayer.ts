@@ -35,7 +35,7 @@ export class TopLayer {
 
   constructor(private readonly host: TopLayerHost) {}
 
-  /** A press or a key other than Escape: the user is active again. */
+  /** A press or a key other than Escape and the modifiers: the user is active again. */
   userActive() {
     this.cancelRefused = false;
   }
@@ -78,12 +78,13 @@ export class TopLayer {
   }
 
   private close(dialog: HTMLDialogElement) {
-    if (dialog.requestClose) dialog.requestClose();
-    else if (dialog.dispatchEvent(new Event("cancel", { cancelable: true })))
+    const refusable = !this.cancelRefused;
+    if (refusable && dialog.requestClose) dialog.requestClose();
+    else if (
+      dialog.dispatchEvent(new Event("cancel", { cancelable: refusable }))
+    )
       dialog.close();
-    if (!dialog.open) this.cancelRefused = false;
-    else if (this.cancelRefused) dialog.close();
-    else this.cancelRefused = true;
+    if (refusable) this.cancelRefused = dialog.open;
   }
 
   /** The open popovers that Escape and a click elsewhere close. */
@@ -116,6 +117,9 @@ export class TopLayer {
       (element) => !open.some((other) => this.isAbove(other, element))
     );
     if (top.length < 2) return top[0];
+    // Opening an `auto` popover closes the hints, so an open hint came last.
+    const hint = top.find(({ popover }) => popover === "hint");
+    if (hint) return hint;
     const { document } = this.host.window;
     // The backdrop of a modal dialog covers the viewport and is hit as the
     // dialog itself.

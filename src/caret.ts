@@ -12,6 +12,17 @@ type Press = {
   extend: boolean;
 };
 
+/** The selection that a press landed in, kept while the button is held. */
+export type KeptSelection = {
+  /** The event of the release after which the browser places the caret. */
+  until: "mouseup" | "click";
+  /**
+   * Places the caret, unless the mouse has moved to `released` or the page has
+   * selected something else.
+   */
+  placeCaret(released: Point): void;
+};
+
 /**
  * The selection change of a left or middle button press on `target`: the
  * caret goes to the text position nearest `point`, a double click selects the
@@ -24,9 +35,7 @@ export function selectForPress(
   press: Press
 ) {
   if (!selectable(window, target)) return;
-  const position = window.document.caretPositionFromPoint?.(point.x, point.y, {
-    shadowRoots: rootsToSearch(window, target),
-  });
+  const position = positionAt(window, target, point);
   if (!position) {
     // Safari before 26.2 cannot say which text is under a point. The end of
     // the field is where a press beside short text lands.
@@ -39,15 +48,101 @@ export function selectForPress(
       selectInField(window, target, target.value.length, press);
     return;
   }
+  const { node, offset } = position;
+  if (isTextField(target)) selectInField(window, target, offset, press);
+  else selectInContent(window, node, offset, press);
+}
+
+/**
+ * Whether a press on `target` at `point` lands in what is selected. Ask before
+ * the press moves focus, which can select a whole field.
+ */
+export function pressesSelection(
+  window: BrowserWindow,
+  target: Element,
+  point: Point
+): boolean {
+  const selection = window.getSelection();
+  const selected = selection?.toString();
+  if (!selection || !selected || !selectable(window, target)) return false;
+  const position = positionAt(window, target, point);
+  if (!position) return false;
+  const { node, offset } = position;
+  if (!isTextField(target))
+    return selection.getRangeAt(0).isPointInRange(node, offset);
+  // An email or number field does not say which part of it is selected.
+  const { value, selectionStart, selectionEnd } = target;
+  const start = selectionStart ?? 0;
+  const end = selectionEnd ?? value.length;
+  // Firefox takes a press past the text as one beside the selection.
+  const past = isFirefox(window) && offset === value.length;
+  return (
+    // Else the selection is somewhere else.
+    selected.length === end - start && offset >= start && offset <= end && !past
+  );
+}
+
+/**
+ * The rest of a single press on `target` that landed in the selection. The
+ * browser keeps the selection, because a drag of the text may follow, and
+ * places the caret once the button is up. A link leaves the selection alone.
+ */
+export function keepSelection(
+  window: BrowserWindow,
+  target: Element,
+  point: Point
+): KeptSelection {
+  const read = () => {
+    const selection = window.getSelection();
+    return [
+      selection?.anchorNode,
+      selection?.anchorOffset,
+      selection?.focusNode,
+      selection?.focusOffset,
+      selection?.toString(),
+    ];
+  };
+  const kept = read();
+  return {
+    until: isFirefox(window) ? "mouseup" : "click",
+    placeCaret(released) {
+      const now = read();
+      if (
+        released.x === point.x &&
+        released.y === point.y &&
+        kept.every((part, index) => part === now[index]) &&
+        (editingHost(target) || !target.closest(":any-link"))
+      )
+        selectForPress(window, target, point, { clickCount: 1, extend: false });
+    },
+  };
+}
+
+/**
+ * The text position nearest `point` that a press on `target` can select from:
+ * in a field an offset in its value, elsewhere one in the page or, for a
+ * target in an editor, in that editor.
+ */
+function positionAt(
+  window: BrowserWindow,
+  target: Element,
+  point: Point
+): { node: Node; offset: number } | undefined {
+  const position = window.document.caretPositionFromPoint?.(point.x, point.y, {
+    shadowRoots: rootsToSearch(window, target),
+  });
+  if (!position) return undefined;
   const { offsetNode: node, offset } = position;
   if (isTextField(target)) {
-    if (node === target) selectInField(window, target, offset, press);
-    else if (target.localName === "textarea" && !target.contains(node))
-      selectInField(window, target, innerOffset(node, offset), press);
-  } else if (editingHost(node) === editingHost(target)) {
-    // Never from the page into an editor: selecting there would focus it.
-    selectInContent(window, node, offset, press);
+    if (node === target) return { node, offset };
+    if (target.localName === "textarea" && !target.contains(node))
+      return { node, offset: innerOffset(node, offset) };
+    return undefined;
   }
+  // Never from the page into an editor: selecting there would focus it.
+  return editingHost(node) === editingHost(target)
+    ? { node, offset }
+    : undefined;
 }
 
 /**
@@ -250,7 +345,7 @@ function lineAt(text: string, offset: number): [number, number] {
 }
 
 /** Firefox selects a paragraph without its break, where others take it too. */
-function isFirefox(window: BrowserWindow): boolean {
+export function isFirefox(window: BrowserWindow): boolean {
   return window.CSS.supports("-moz-appearance", "none");
 }
 
