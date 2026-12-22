@@ -397,6 +397,11 @@ describe("Page.on", () => {
       "function inner() {\n  console.log('from the site');\n}\nfunction outer() {\n  inner();\n}\nouter();\n",
       1,
     ],
+    [
+      "in a method whose name holds an @",
+      "const site = {\n  'a@b'() {\n    console.log('from the site');\n  },\n};\nsite['a@b']();\n",
+      2,
+    ],
   ])(
     "reports the script and line of the document's own console call %s",
     async (_, source, expectedLine) => {

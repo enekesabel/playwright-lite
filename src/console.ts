@@ -150,10 +150,14 @@ function internalFrameCount(frames: readonly string[]): number {
   return frames[2]?.endsWith("[native code]") ? 3 : 4;
 }
 
-/** V8 writes `at name (url:1:2)`; Firefox and WebKit write `name@url:1:2`. */
+/**
+ * V8 writes `at name (url:1:2)`; Firefox and WebKit write `name@url:1:2`. Both
+ * the name and the URL can hold an `@`, so the URL starts after the first one
+ * that a scheme follows, where there is one.
+ */
 const STACK_FRAME = STACK_HEADER_LINES
   ? /\(?([^()\s]+):(\d+):(\d+)\)?$/
-  : /^[^@]*@(.*):(\d+):(\d+)$/;
+  : /^(?:.*?@(?=[a-z][\w+.-]*:)|[^@]*@)(.*):(\d+):(\d+)$/;
 
 /**
  * Pinned server/chromium/crProtocolHelper.ts `stackTraceToLocation`: the
