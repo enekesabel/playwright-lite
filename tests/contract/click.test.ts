@@ -662,9 +662,9 @@ describe("Locator.click", () => {
     );
 
     // Pinned injectedScript.ts keeps one hit-target interceptor, which the
-    // later click replaces, so Playwright 1.66 delivers only the last click;
-    // both calls still resolve. In Firefox the checks before the clicks can
-    // end in different frames, and both arrive, as they do at times there in
+    // later click replaces, so Playwright 1.66 usually delivers only the last
+    // click; both calls still resolve. In Firefox the checks before the clicks
+    // can end in different frames, and both arrive, as they do at times in
     // Playwright.
     it("delivers only the last of clicks on two elements", async () => {
       const { page, clicks } = setup();
