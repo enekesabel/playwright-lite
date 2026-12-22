@@ -390,31 +390,39 @@ describe("Page.on", () => {
     expect(messages).toEqual([{ type: "log", text: "label-only" }]);
   });
 
-  it("reports the script and line of the document's own console call", async () => {
-    // Pinned page-event-console.spec.ts "should have location for console API
-    // calls" reads url, line and lineNumber; columns differ across engines.
-    const page = consolePage();
-    const message = page.waitForEvent("console");
-    const url = URL.createObjectURL(
-      new Blob(["\n\nconsole.log('from the site');\n"], {
-        type: "text/javascript",
-      })
-    );
-    const script = document.createElement("script");
-    script.src = url;
-    const loaded = new Promise((resolve) => (script.onload = resolve));
-    document.head.append(script);
-    await loaded;
-    script.remove();
-    URL.revokeObjectURL(url);
+  it.each([
+    ["at the top level", "\n\nconsole.log('from the site');\n", 2],
+    [
+      "in a function",
+      "function inner() {\n  console.log('from the site');\n}\nfunction outer() {\n  inner();\n}\nouter();\n",
+      1,
+    ],
+  ])(
+    "reports the script and line of the document's own console call %s",
+    async (_, source, expectedLine) => {
+      // Pinned page-event-console.spec.ts "should have location for console API
+      // calls" reads url, line and lineNumber; columns differ across engines.
+      const page = consolePage();
+      const message = page.waitForEvent("console");
+      const url = URL.createObjectURL(
+        new Blob([source], { type: "text/javascript" })
+      );
+      const script = document.createElement("script");
+      script.src = url;
+      const loaded = new Promise((resolve) => (script.onload = resolve));
+      document.head.append(script);
+      await loaded;
+      script.remove();
+      URL.revokeObjectURL(url);
 
-    const { url: reported, line, lineNumber } = (await message).location();
-    expect({ url: reported, line, lineNumber }).toEqual({
-      url,
-      line: 2,
-      lineNumber: 2,
-    });
-  });
+      const { url: reported, line, lineNumber } = (await message).location();
+      expect({ url: reported, line, lineNumber }).toEqual({
+        url,
+        line: expectedLine,
+        lineNumber: expectedLine,
+      });
+    }
+  );
 
   it("does not recurse when a listener throws or itself calls a wrapped console method", () => {
     const logged = vi
