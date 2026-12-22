@@ -701,8 +701,17 @@ describe("Escape", () => {
     expect(refusable).toEqual([true, true, false]);
   });
 
-  // Only WebKit counts a modifier as the user acting again.
-  it.each(["Shift", "Control", "Alt", "Meta"])(
+  // Only WebKit counts these as the user acting again.
+  it.each([
+    "Shift",
+    "Control",
+    "Alt",
+    "Meta",
+    "AltGraph",
+    "CapsLock",
+    "NumLock",
+    "ScrollLock",
+  ])(
     "lets the page cancel Escape again after %s only in WebKit",
     async (modifier) => {
       document.body.innerHTML = "<dialog id=a><input></dialog>";
