@@ -772,6 +772,49 @@ describe("Locator.click", () => {
     });
   });
 
+  it.each([
+    ["a slider", "<input type=range value=0>", "fill()"],
+    [
+      "an open list box",
+      "<select size=3><option>a<option>b<option>c</select>",
+      "selectOption()",
+    ],
+  ])("never succeeds without changing %s", async (_, html, instead) => {
+    document.body.innerHTML = html;
+    const control = document.body.firstElementChild as
+      HTMLInputElement | HTMLSelectElement;
+    const before = control.value;
+    const events: string[] = [];
+    control.addEventListener("click", () => events.push("click"));
+    const error = await createPage()
+      .locator("body > *")
+      .click()
+      .then(
+        () => undefined,
+        (reason: Error) => reason.message
+      );
+    // WebKit moves a slider for a dispatched press; the others need the error.
+    if (control.value === before)
+      expect(error).toMatch(/^locator\.click: The press did not /);
+    if (control.value === before) expect(error).toContain(instead);
+    else expect(error).toBe(undefined);
+    expect(events).toEqual(["click"]);
+  });
+
+  // The middle of the slider is where the value already stands.
+  it.each([
+    ["with its default value", "", "50"],
+    ["of any step", "min=0 max=1 step=any", "0.5"],
+    ["with one possible value", "min=5 max=5", "5"],
+    ["that stands upright", "style='writing-mode:vertical-lr'", "50"],
+  ])("clicks a slider %s", async (_, attributes, value) => {
+    document.body.innerHTML = `<input type=range ${attributes}>`;
+
+    await createPage().locator("input").click();
+
+    expect(document.querySelector("input")!.value).toBe(value);
+  });
+
   describe("concurrent clicks", () => {
     const setup = () => {
       document.body.innerHTML = `

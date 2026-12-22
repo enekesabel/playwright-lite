@@ -130,7 +130,7 @@ const mouseDifferences = {
     playwright: "The browser starts a native HTML drag.",
   },
   down: {
-    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. It starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, as in every text field in a browser without `document.caretPositionFromPoint()`, such as Safari before 26.2, where a click in rich text does not place it, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
+    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. Throws when it leaves a slider or an option of an open list box as it was; see [Limits](#limits). Starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, as in every text field in a browser without `document.caretPositionFromPoint()`, such as Safari before 26.2, where a click in rich text does not place it, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
     playwright:
       "The browser also selects text by dragging, opens its context menu and autoscrolls.",
   },

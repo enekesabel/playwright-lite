@@ -1594,6 +1594,7 @@ export class PageImpl {
             throw new Error(
               `Element does not receive pointer events: ${interception.hitTargetDescription}`
             );
+          if (action === "move and up") this.pointer.assertControlChanged();
           if (
             !options.trial &&
             checked !== undefined &&
