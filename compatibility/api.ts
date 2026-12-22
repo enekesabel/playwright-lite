@@ -97,7 +97,7 @@ const enterNote =
 const keysNote =
   "Some keys only send their events, such as Backspace, Delete, Tab and the arrow keys; see [Limits](#limits).";
 const typingNote =
-  "Typing into a date or time field or a `<select>` only sends the events; use `fill()` or `selectOption()`.";
+  "Typing into a date or time field, or outside WebKit into a `<select>`, only sends the events; see [Limits](#limits).";
 const byValueNote =
   "Uses the pinned Playwright by-value argument and result serializers, and rejects a result nested deeper than Chromium's DevTools protocol accepts (298 serialized levels) in every browser, as Playwright does on Chromium. A function runs as the function it is, where Playwright evaluates its source in the page, so it needs no `eval`, which a Content Security Policy may forbid, and keeps its closure and its strict mode, where Playwright's copy is sloppy-mode code unless its body says otherwise; a string expression is evaluated as in Playwright. A function whose source does not re-parse, such as a bound or native function, runs, where Playwright rejects it as not well-serializable.";
 const handlePreviewNote =

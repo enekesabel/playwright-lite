@@ -5958,7 +5958,7 @@ const KEYBOARD_LIFETIME_CALLS: Record<
 /**
  * Browser-only analogue of pinned `server/input.ts` Keyboard. It deliberately
  * owns only synthetic event/input behavior in the current document; the
- * README's Limits name the keys whose browser default it leaves out.
+ * README's Limits name the common keys whose browser default it leaves out.
  */
 class BrowserKeyboard {
   static {
