@@ -645,10 +645,10 @@ describe("Page.on", () => {
       await withLocked(holder(), name, async () => {
         for (const subscriber of [page, dialogPage()])
           expect(() => subscriber.on(event as "dialog", () => {})).toThrow(
-            "read only"
+            `The page has locked "${name}"`
           );
         await expect(page.waitForEvent(event as "dialog")).rejects.toThrow(
-          "read only"
+          `The page has locked "${name}"`
         );
         // The listener that could not start is gone, so it is not tried again.
         expect(() => page.on("pageerror", () => {})).not.toThrow();

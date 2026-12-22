@@ -1,4 +1,4 @@
-import { Map, WeakMap } from "virtual:playwright-lite-globals";
+import { Map, TypeError, WeakMap } from "virtual:playwright-lite-globals";
 
 /**
  * Replacing a function the host document owns is the last resort: it is only
@@ -65,7 +65,11 @@ class WrappedHostFunction {
     });
     this.original = original;
     this.proxy = proxy;
-    holder[name] = proxy;
+    // An assignment would throw too, but each browser words that differently.
+    if (!Reflect.set(holder, name, proxy))
+      throw new TypeError(
+        `The page has locked "${name}", which playwright-lite needs to replace for this call`
+      );
   }
 
   restore() {
