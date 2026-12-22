@@ -444,6 +444,46 @@ describe("expect(locator)", () => {
     await browserExpect(page.locator("#host")).toBeFocused();
     await browserExpect(page.locator("closed=field")).toBeFocused();
   });
+
+  // Playwright snapshots the page at every failing check. Here that runs in the
+  // page's own thread, so only the check that ends the assertion takes one.
+  it.each([
+    ["a missing element", "#missing", "body"],
+    ["a hidden element", "#hidden", "body"],
+    ["a visible element", "#shown", "#shown"],
+  ])("snapshots the page once for %s", async (_, selector, snapshotted) => {
+    document.body.innerHTML =
+      "<p id=hidden hidden>hidden</p><p id=shown><button>inside</button></p><p>other</p>";
+    const page = createPage();
+    // Only a snapshot reads the style of the button; a check reads its target's.
+    const button = document.querySelector("button")!;
+    const getComputedStyle = window.getComputedStyle;
+    let reads = 0;
+    window.getComputedStyle = (element, pseudo) => {
+      if (element === button) reads++;
+      return getComputedStyle.call(window, element, pseudo);
+    };
+    const fail = async (timeout: number) => {
+      reads = 0;
+      const error = await browserExpect(page.locator(selector))
+        .toHaveAttribute("data-ready", "", { timeout })
+        .then(
+          () => undefined,
+          (error) => error
+        );
+      return { reads, snapshot: error.matcherResult.ariaSnapshot };
+    };
+
+    try {
+      const snapshot = await page.locator(snapshotted).ariaSnapshot();
+      const once = { reads, snapshot };
+      expect(once.reads).toBeGreaterThan(0);
+      expect(await fail(1)).toEqual(once);
+      expect(await fail(400)).toEqual(once);
+    } finally {
+      window.getComputedStyle = getComputedStyle;
+    }
+  });
 });
 
 describe("Page._evaluateExpression", () => {
