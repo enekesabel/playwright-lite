@@ -78,9 +78,8 @@ jobs:
           path: ${{ runner.temp }}/package/*.tgz
           if-no-files-found: error
 
-  # The typing and form input contract tests in Firefox and WebKit, which the
-  # package also supports: their editing engines handle the same synthetic
-  # events differently. "check" runs the whole suite in Chromium.
+  # The contract tests vitest.browsers.config.ts lists in Firefox and WebKit,
+  # which the package also supports. "check" runs the whole suite in Chromium.
   browsers:
     name: Firefox and WebKit
     needs: release-please

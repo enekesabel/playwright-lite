@@ -34,6 +34,11 @@ describe("JSHandle", () => {
     await expect(handle.jsonValue()).rejects.toThrow("JSHandle is disposed!");
   });
 
+  it("previews an error with its name and message", async () => {
+    const handle = await createPage().evaluateHandle(() => new TypeError("no"));
+    expect(handle.toString()).toMatch(/^TypeError: no\b/);
+  });
+
   it("refuses a handle created by another page", async () => {
     document.body.innerHTML = "<p>shared document</p>";
     const page = createPage();
