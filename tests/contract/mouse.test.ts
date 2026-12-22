@@ -351,9 +351,12 @@ describe("Mouse", () => {
     await page.mouse.move(x + 5, y + 5);
     await expect(page.mouse.down()).rejects.toThrow(`mouse.down: ${slide}`);
     await page.mouse.up();
+    // WebKit moves the slider for the press, but not for the drag.
     await expect(
       page.locator("input").dragTo(page.locator("select"))
-    ).rejects.toThrow(`locator.dragTo: ${slide}`);
+    ).rejects.toThrow(
+      /^locator\.dragTo: The (?:press|drag) did not move the slider, /
+    );
     await expect(options.nth(1).click()).rejects.toThrow(
       `locator.click: ${select}`
     );
