@@ -3112,7 +3112,8 @@ export class PageImpl {
    * navigation and resolves null. Without it, or in a document whose
    * Navigation API has no entries, Location starts the navigation and only a
    * fragment change counts. A navigation the page cancels
-   * never commits, so like a blocked one it waits until the timeout.
+   * never commits, so like a blocked one it waits until the timeout or the
+   * page's close.
    * Full-document navigation ends this execution; it never resolves with a
    * fabricated Response or destination-ready result in the old document.
    * Relative URLs use document.baseURI. Custom referer and AbortSignal are
@@ -3173,9 +3174,12 @@ export class PageImpl {
         loadState.release();
         this.window.removeEventListener("load", check);
         this.document.removeEventListener("readystatechange", check);
+        signal.removeEventListener("abort", onClose);
         if (error) reject(error);
         else resolve(null);
       };
+      const { signal } = this.lifetime;
+      const onClose = () => settle(this.lifetime.interruption());
       const check = () => {
         if (!navigation)
           committed = fragmentOnly && this.window.location.href === target.href;
@@ -3183,6 +3187,7 @@ export class PageImpl {
       };
       this.window.addEventListener("load", check);
       this.document.addEventListener("readystatechange", check);
+      signal.addEventListener("abort", onClose);
       // If navigation is blocked or does not replace the document (e.g. 204),
       // time out rather than claiming destination readiness. Zero disables it.
       if (delay)
