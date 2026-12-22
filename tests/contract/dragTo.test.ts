@@ -149,6 +149,39 @@ describe("Locator.dragTo", () => {
     expect(await input.inputValue()).toBe("3");
   });
 
+  // A real drag puts the thumb's middle where the mouse is, not where it would
+  // be if the thumb kept its distance to the mouse.
+  it.each([
+    ["thin", "", { x: 107, y: 8 }, { x: 124, y: 8 }],
+    ["thick", "height: 40px", { x: 107, y: 20 }, { x: 124, y: 20 }],
+    ["thick", "height: 40px", { x: 109, y: 20 }, { x: 126, y: 20 }],
+  ])(
+    "throws for a %s slider dragged from beside its middle to the next step",
+    async (_, style, sourcePosition, targetPosition) => {
+      document.body.innerHTML = `<input type=range step=25 style="width: 200px; margin: 0; ${style}">`;
+      const input = createPage().locator("input");
+
+      await expect(
+        input.dragTo(input, { sourcePosition, targetPosition })
+      ).rejects.toThrow("did not move the slider");
+    }
+  );
+
+  // WebKit moves the slider for the press already.
+  it("drags a slider by the edge of its thumb to where its middle stands", async () => {
+    document.body.innerHTML = slider();
+    const input = createPage().locator("input");
+    const drag = input.dragTo(input, {
+      sourcePosition: { x: 107, y: 8 },
+      targetPosition: { x: 100, y: 8 },
+    });
+
+    if (server.browser === "chromium") {
+      await drag;
+      expect(await input.inputValue()).toBe("50");
+    } else await expect(drag).rejects.toThrow("did not move the slider");
+  });
+
   // The inner half of the thumb. Chromium takes hold of it for a real press and
   // leaves it alone for this one; the others move it to the press.
   it("drags a slider at its maximum past that end by any part of its thumb", async () => {

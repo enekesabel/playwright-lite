@@ -32,8 +32,6 @@ export function sliderDrag(
     return undefined;
   const { value } = target;
   const from = thumbMiddle(target);
-  // The thumb keeps its distance to the mouse, and stops at the slider's ends.
-  const held = from - positionAlong(target, start).along;
   return (end) => {
     // The page can shift the slider under a mouse that stays where it is, and
     // removing or disabling the slider ends a real drag too.
@@ -44,7 +42,9 @@ export function sliderDrag(
     )
       return;
     const { along, length, thumb } = positionAlong(target, end);
-    const to = Math.min(Math.max(along + held, thumb / 2), length - thumb / 2);
+    // The thumb's middle goes to the mouse, wherever the press took hold of it,
+    // and stops at the slider's ends.
+    const to = Math.min(Math.max(along, thumb / 2), length - thumb / 2);
     if (
       Math.abs(to - from) > 1 &&
       target.value === value &&
