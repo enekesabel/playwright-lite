@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- intentional casts to test runtime validation */
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
@@ -727,6 +728,84 @@ describe("Locator.click", () => {
       expect([input.selectionStart, input.selectionEnd]).toEqual([1, 2]);
     });
 
+    describe("in what is selected", () => {
+      /** Selects all of the last element, and logs what a click leaves selected. */
+      const setup = (html: string) => {
+        document.body.innerHTML = style + html;
+        const element = document.body.lastElementChild as HTMLInputElement;
+        element.focus();
+        if (element.select) element.select();
+        else getSelection()!.selectAllChildren(element);
+        const log: string[] = [];
+        const note = (when: string) =>
+          log.push(`${when}: ${getSelection()!.toString()}`);
+        for (const type of ["mousedown", "mouseup", "click"])
+          window.addEventListener(type, () => note(type), { once: true });
+        const click = async () => {
+          await createPage()
+            .locator("body > :last-child")
+            .click({ position: fifth });
+          note("after");
+          return log;
+        };
+        return { element, click };
+      };
+      const kept = [
+        "mousedown: hello world",
+        "mouseup: hello world",
+        "click: hello world",
+        "after: hello world",
+      ];
+
+      it.each([
+        ["the page's text", "<p style='margin:0 3px'>hello world</p>"],
+        ["a field", '<input value="hello world">'],
+        ["a textarea", "<textarea>hello world</textarea>"],
+        ["an editor", "<div contenteditable>hello world</div>"],
+      ])("waits for the release in %s", async (_, html) => {
+        const { element, click } = setup(html);
+        expect(await click()).toEqual([
+          "mousedown: hello world",
+          "mouseup: hello world",
+          server.browser === "firefox" ? "click: " : "click: hello world",
+          "after: ",
+        ]);
+        const at = element.selectionStart ?? getSelection()!.anchorOffset;
+        expect(at).toBeGreaterThan(3);
+        expect(at).toBeLessThan(8);
+      });
+
+      it("stays away when the page cancels the mouseup", async () => {
+        const { element, click } = setup('<input value="hello world">');
+        element.onmouseup = (event) => event.preventDefault();
+        expect(await click()).toEqual(kept);
+      });
+
+      it("stays away on a link", async () => {
+        const { click } = setup("<a href='#here'>hello world</a>");
+        expect(await click()).toEqual(kept);
+      });
+
+      it("stays away when the mouse moves before the release", async () => {
+        const { element } = setup("<p style='margin:0'>hello world</p>");
+        const page = createPage();
+        const { left, top } = element.getBoundingClientRect();
+        await page.mouse.move(left + fifth.x, top + fifth.y);
+        await page.mouse.down();
+        await page.mouse.move(left + 80, top + fifth.y);
+        await page.mouse.up();
+        expect(getSelection()!.toString()).toBe("hello world");
+      });
+
+      it("leaves what the page selects during the click", async () => {
+        const { element, click } = setup("<p>hello world</p>");
+        const text = element.firstChild!;
+        element.onclick = () =>
+          getSelection()!.setBaseAndExtent(text, 0, text, 5);
+        expect((await click()).at(-1)).toBe("after: hello");
+      });
+    });
+
     it.each(["text", "number"])(
       "leaves the content of a %s field that selects it on focus",
       async (type) => {
@@ -801,18 +880,75 @@ describe("Locator.click", () => {
     expect(events).toEqual(["click"]);
   });
 
-  // The middle of the slider is where the value already stands.
+  // A real click there leaves the slider as it is, too.
   it.each([
-    ["with its default value", "", "50"],
-    ["of any step", "min=0 max=1 step=any", "0.5"],
-    ["with one possible value", "min=5 max=5", "5"],
-    ["that stands upright", "style='writing-mode:vertical-lr'", "50"],
-  ])("clicks a slider %s", async (_, attributes, value) => {
+    ["with its default value, in the middle", "", 0.5, "50"],
+    ["of any step, in the middle", "min=0 max=1 step=any", 0.5, "0.5"],
+    ["with one possible value", "min=5 max=5", 0.5, "5"],
+    ["that stands upright", "style='writing-mode:vertical-lr'", 0.5, "50"],
+    ["at its right end, there", "value=100", 0.99, "100"],
+    ["at its left end, there", "value=0", 0.01, "0"],
+    ["that runs from right to left, at its end", "dir=rtl value=100", 0, "100"],
+    [
+      "at its lower end, there",
+      "value=100 style='writing-mode:vertical-lr'",
+      0.99,
+      "100",
+    ],
+    ["at the step nearest to the click", "step=25 value=75", 0.68, "75"],
+    ["with a step that misses its end", "max=10 step=4 value=8", 0.99, "8"],
+  ])("clicks a slider %s", async (_, attributes, place, value) => {
     document.body.innerHTML = `<input type=range ${attributes}>`;
+    const slider = document.querySelector("input")!;
+    const { width, height } = slider.getBoundingClientRect();
 
-    await createPage().locator("input").click();
+    await createPage()
+      .locator("input")
+      .click({
+        position:
+          width > height
+            ? { x: place * width, y: height / 2 }
+            : { x: width / 2, y: place * height },
+      });
 
-    expect(document.querySelector("input")!.value).toBe(value);
+    expect(slider.value).toBe(value);
+  });
+
+  // A real click moves the slider there, so a click that does not must throw.
+  it.each([
+    ["at its right end, on the left", "value=100", 0.01],
+    ["at its left end, on the right", "value=0", 0.99],
+    ["from right to left at its end, on the right", "dir=rtl value=100", 0.99],
+    [
+      "with two values at the lower one, in the middle",
+      "max=1 value=0 style='width:200px'",
+      0.5,
+    ],
+    ["at another step than the clicked one", "step=25 value=75", 0.5],
+  ])("never leaves a slider %s", async (_, attributes, place) => {
+    document.body.innerHTML = `<input type=range ${attributes}>`;
+    const slider = document.querySelector("input")!;
+    const before = slider.value;
+    const { width, height } = slider.getBoundingClientRect();
+    const click = createPage()
+      .locator("input")
+      .click({ position: { x: place * width, y: height / 2 } });
+
+    // WebKit moves a slider for a dispatched press.
+    if (server.browser === "webkit") {
+      await click;
+      expect(slider.value).not.toBe(before);
+    } else await expect(click).rejects.toThrow("did not move the slider");
+  });
+
+  // Chromium takes hold of the thumb there, and Firefox moves it to the click.
+  it("clicks the thumb of a slider", async () => {
+    document.body.innerHTML = `<input type=range value=53 style="width:200px">`;
+    const click = createPage().locator("input").click();
+
+    if (server.browser === "firefox")
+      await expect(click).rejects.toThrow("did not move the slider");
+    else await click;
   });
 
   describe("concurrent clicks", () => {
