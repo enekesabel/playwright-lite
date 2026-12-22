@@ -1,6 +1,11 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createPage } from "../../src/index";
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  window.scrollTo(0, 0);
+});
 
 describe("Locator.scrollIntoViewIfNeeded", () => {
   it("scrolls a target below the fold into its scrollable ancestor", async () => {
@@ -12,6 +17,32 @@ describe("Locator.scrollIntoViewIfNeeded", () => {
 
     expect(scrollport.scrollTop).toBeGreaterThan(0);
   });
+
+  it.each([
+    ["top", () => 730, 0],
+    ["bottom", () => 970 + window.innerHeight, 9999],
+  ])(
+    "shows an item of a list that shows only a strip at the window's %s",
+    async (_, listTop, listScroll) => {
+      document.body.innerHTML = `
+        <div style="height: 5000px"></div>
+        <div id=list style="position: absolute; left: 0; top: ${listTop()}px; width: 200px; height: 300px; overflow: auto">
+          <button id=item style="display: block; margin: 1500px 0; height: 20px">Item</button>
+        </div>`;
+      window.scrollTo(0, 1000);
+      // Past the item, or short of it: its nearest edge is then the strip.
+      document.getElementById("list")!.scrollTop = listScroll;
+
+      await createPage().locator("#item").scrollIntoViewIfNeeded();
+
+      const item = document.getElementById("item")!.getBoundingClientRect();
+      const list = document.getElementById("list")!.getBoundingClientRect();
+      expect(item.top).toBeGreaterThanOrEqual(Math.max(0, list.top));
+      expect(item.bottom).toBeLessThanOrEqual(
+        Math.min(window.innerHeight, list.bottom)
+      );
+    }
+  );
 
   // The pinned scroll fails with `error:notvisible` only for an element the
   // document does not lay out. A rendered box that cannot be seen is scrolled.

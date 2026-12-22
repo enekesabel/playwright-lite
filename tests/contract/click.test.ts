@@ -424,6 +424,24 @@ describe("Locator.click", () => {
     expect([buttonClicks, coverClicks]).toEqual([0, 1]);
   });
 
+  it("scrolls only the containers that do not show the target", async () => {
+    document.body.innerHTML = `
+      <div style="height: 3000px"></div>
+      <button id=seen style="position: absolute; left: 0; top: 1100px">Seen</button>
+      <div id=list style="position: absolute; left: 0; top: 1200px; height: 100px; overflow: auto">
+        <button id=hidden style="display: block; margin: 500px 0">Hidden</button>
+      </div>`;
+    window.scrollTo(0, 1000);
+    const page = createPage();
+
+    await page.locator("#seen").click();
+    expect(window.scrollY).toBe(1000);
+
+    await page.locator("#hidden").click();
+    expect(document.getElementById("list")!.scrollTop).toBeGreaterThan(0);
+    expect(window.scrollY).toBe(1000);
+  });
+
   it("honors scroll: none and rejects a target outside the viewport", async () => {
     document.body.innerHTML =
       '<div style="height:120px;overflow:auto"><button style="margin-top:3000px">go</button></div>';
