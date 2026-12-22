@@ -40,7 +40,7 @@ playwright-lite is pre-1.0; APIs may change.
 npm add @enekesabel/playwright-lite
 ```
 
-playwright-lite supports Chromium, Firefox and WebKit, the engine of Safari and of most browsers on iOS. The whole test suite runs in Chromium, and the typing and form input tests also run in Firefox and WebKit, in Playwright's builds of each.
+playwright-lite supports Chromium, Firefox and WebKit, the engine of Safari and of most browsers on iOS. The whole test suite runs in Chromium, and the typing, form input and click tests also run in Firefox and WebKit, in Playwright's builds of each.
 
 {{!--
 How to use the package, in a few lines each. Behaviour and differences are
@@ -86,7 +86,7 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 - **Current document only.** No iframe traversal, `Frame`, or `FrameLocator` support.
 - **Navigation ends execution.** `goto()`, `reload()`, `goBack()` and `goForward()` can start a navigation, but the new document destroys the script that called them, so automation cannot continue across a full-page navigation or reload.
 - **Synthetic input.** Input events are not browser-trusted, so they grant no user activation and never apply CSS `:hover` or `:active`; native keyboard behavior such as cursor movement, deletion and focus traversal is not simulated.
-- **Sliders and open list boxes need their own calls.** Browsers change them only for real mouse input, so a click that leaves one as it was throws an error that names the call to use: `fill()` for `<input type="range">`, `selectOption()` for the options of a `<select>` that shows a list. A click on the arrows of a number field does nothing.
+- **Sliders and open list boxes need their own calls.** Chromium and Firefox change them only for real mouse input, so a click that would have changed one throws an error that names the call to use: `fill()` for `<input type="range">`, `selectOption()` for the options of a `<select>` that shows a list. A click on the arrows of a number field does nothing.
 - **No browser control.** No browser launch, browser contexts, or browser-level control over network traffic, downloads, or other tabs.
 - **Content Security Policy applies.** A string expression is evaluated with `eval`, which the page's policy must allow; a function needs no `eval`.
 - **Functions run as themselves.** A function you pass to `evaluate()` and similar members keeps its closure and its strict mode, where Playwright evaluates its source in the page as sloppy-mode code unless its body says otherwise; a function whose source does not re-parse, such as a bound or native function, runs too.
