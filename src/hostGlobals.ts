@@ -1,4 +1,4 @@
-import { Map, WeakMap } from "virtual:playwright-lite-globals";
+import { Map, TypeError, WeakMap } from "virtual:playwright-lite-globals";
 
 /**
  * Replacing a function the host document owns is the last resort: it is only
@@ -65,15 +65,22 @@ class WrappedHostFunction {
     });
     this.original = original;
     this.proxy = proxy;
-    holder[name] = proxy;
+    // An assignment would throw too, but each browser words that differently.
+    if (!Reflect.set(holder, name, proxy))
+      throw new TypeError(
+        `The page has locked "${name}", which playwright-lite needs to replace for this call`
+      );
   }
 
   restore() {
     const { holder, name } = this.member;
     // A wrapper the host installed after ours closes over ours; assigning the
     // original back would strip it. Leave the property alone unless it still
-    // holds the proxy this object installed.
-    if (holder[name] === this.proxy) holder[name] = this.original;
+    // holds the proxy this object installed. `Reflect.set` does not throw when
+    // the page has locked the property since, so the other functions are still
+    // put back; the proxy left there only forwards.
+    if (this.proxy && holder[name] === this.proxy)
+      Reflect.set(holder, name, this.original);
     this.proxy = undefined;
     this.original = undefined;
   }
@@ -103,19 +110,19 @@ export class HostObservation<Report extends (...args: never[]) => void> {
     this.wrappers = members.map((member) => new WrappedHostFunction(member));
   }
 
-  /** Reports to `report` until the returned release is called. The release is idempotent. */
+  /**
+   * Reports to `report` until the returned release is called. The release is
+   * idempotent. Throws, leaving nothing replaced, when the page has locked one
+   * of the functions.
+   */
   subscribe(report: Report): () => void {
     const first = this.reporters.size === 0;
     // Registered before installing: assigning a wrapper can run a Site
     // accessor synchronously, which must already see an active subscription
     // and must not start a second installation by subscribing again.
     this.reporters.set(report, (this.reporters.get(report) ?? 0) + 1);
-    if (first) {
-      for (const wrapper of this.wrappers) wrapper.install();
-      this.options.onFirstSubscribe?.();
-    }
     let released = false;
-    return () => {
+    const release = () => {
       if (released) return;
       released = true;
       const held = this.reporters.get(report)! - 1;
@@ -128,6 +135,15 @@ export class HostObservation<Report extends (...args: never[]) => void> {
       for (const wrapper of this.wrappers) wrapper.restore();
       this.options.onLastRelease?.();
     };
+    if (first)
+      try {
+        for (const wrapper of this.wrappers) wrapper.install();
+        this.options.onFirstSubscribe?.();
+      } catch (error) {
+        release();
+        throw error;
+      }
+    return release;
   }
 
   /**

@@ -11,6 +11,7 @@ import {
 } from "./network";
 import { restoreConsole } from "./console";
 import { restoreDialogs } from "./dialog";
+import { withLocked } from "./lockedProperty";
 
 swallowWindowErrors();
 
@@ -237,6 +238,20 @@ describe("Page.off", () => {
     expect(window.alert).toBe(nativeAlert);
     expect(window.confirm).toBe(nativeConfirm);
     expect(window.prompt).toBe(nativePrompt);
+  });
+
+  it("restores the other functions when the page has locked one since", async () => {
+    const { alert, prompt } = window;
+    const page = dialogPage();
+    const listener = () => {};
+    page.on("dialog", listener);
+
+    await withLocked(window, "confirm", () => {
+      page.off("dialog", listener);
+    });
+
+    expect(window.alert).toBe(alert);
+    expect(window.prompt).toBe(prompt);
   });
 
   it("restores window.alert/confirm/prompt only after every page has unsubscribed", () => {

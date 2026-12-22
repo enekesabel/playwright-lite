@@ -2506,7 +2506,12 @@ export class PageImpl {
     if (!entries) this.listeners.set(event, (entries = []));
     if (prepend) entries.unshift(entry);
     else entries.push(entry);
-    this.observeHost();
+    try {
+      this.observeHost();
+    } catch (error) {
+      this.unsubscribe(event, entry);
+      throw error;
+    }
     return this;
   }
 
