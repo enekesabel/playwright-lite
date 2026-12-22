@@ -369,11 +369,12 @@ export const objectSections: readonly ObjectSection[] = [
       },
       {
         member: "`failure().errorText`",
-        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
+        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason, or `AbortError: The page canceled the response body.`; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
         playwright: "The browser's `net::ERR_*` code.",
       },
     ],
     differences: [
+      "Only the newest 20 MB of response bodies are kept, in the page's own memory: `body()`, `text()` and `json()` reject for an older one unless they were already waiting for it, and `Response.finished()` still resolves. Playwright leaves them to the browser, outside the page.",
       "A redirect chain is one request and one response: the request reports the URL the document asked for, the response the final URL, and no event fires per hop.",
     ],
     edgeCases: [
