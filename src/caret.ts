@@ -374,7 +374,7 @@ function selectable(window: BrowserWindow, element: Element): boolean {
   // A press on a link can start a drag of the link, so it selects nothing. Only
   // Firefox selects in one that cannot be dragged.
   const link = element.closest<HTMLElement>(":any-link");
-  if (link && !(isFirefox(window) && !link.draggable)) return false;
+  if (link && (link.draggable || !isFirefox(window))) return false;
   for (
     let current: Element | null = element;
     current;
