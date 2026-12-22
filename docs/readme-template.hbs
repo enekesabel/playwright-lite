@@ -156,6 +156,7 @@ Some listeners and waits replace page functions, such as `window.fetch` or `wind
 - `waitForEvent()` called after `close()` rejects at once, where Playwright waits until its timeout.
 - An assertion started after `close()` fails with the closed error in its call log, where Playwright rejects with the closed error.
 - A call with an invalid argument after `close()` rejects with the closed error, where Playwright reports the invalid argument.
+- A `goto()` still waiting for the server when the page closes rejects with the closed error or the `reason`, where Playwright reports the browser's own error, such as `net::ERR_ABORTED; maybe frame was detached?` in Chromium.
 - A pending `request.response()` or `response.finished()` is not interrupted by `close()`, where Playwright rejects it.
 - The closed error has no call log, where Playwright appends the log of the interrupted call.
 
