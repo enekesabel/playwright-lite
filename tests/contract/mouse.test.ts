@@ -447,6 +447,23 @@ describe("Mouse", () => {
     expect([inner.scrollTop, outer.scrollTop]).toEqual([100, 100]);
   });
 
+  // Contract coverage: no pinned spec turns the wheel after a drop.
+  it("enters the element a drop left the mouse on with the next wheel", async () => {
+    document.body.innerHTML = `<div id=a draggable=true style="position: absolute; left: 10px; top: 10px; width: 80px; height: 80px"></div>${box("b", 110, 10)}`;
+    const page = createPage();
+    await page.mouse.move(20, 20);
+    await page.mouse.down();
+    await page.mouse.move(30, 20);
+    await page.mouse.move(120, 20);
+    await page.mouse.up();
+    const log: string[] = [];
+    on("pointerover", (event) => log.push(id(event.target)));
+
+    await page.mouse.wheel(0, 10);
+
+    expect(log).toEqual(["b"]);
+  });
+
   // Contract coverage: no pinned spec reads the legacy wheelDelta fields.
   it("reports wheelDelta against the delta's direction", async () => {
     document.body.innerHTML = box("a", 10, 10);
