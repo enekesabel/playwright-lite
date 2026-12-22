@@ -262,6 +262,59 @@ describe("Mouse", () => {
     expect(log).toEqual(["click", "mousemove"]);
   });
 
+  // Contract coverage: no pinned test presses a button twice. The expected
+  // events are those Playwright's Chromium dispatches for the same input.
+  it("sends pointerdown again for a button pressed while it is already down", async () => {
+    document.body.innerHTML = box("a", 10, 10);
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    const log = record([
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "mousedown",
+      "mouseup",
+      "click",
+    ]);
+
+    await page.mouse.down();
+    await page.mouse.down();
+    await page.mouse.down({ button: "right" });
+    await page.mouse.down();
+    await page.mouse.up({ button: "right" });
+    await page.mouse.up();
+
+    expect(log).toEqual([
+      "pointerdown@a",
+      "mousedown@a",
+      "pointerdown@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mouseup@a",
+      "pointerup@a",
+      "mouseup@a",
+    ]);
+  });
+
+  // Contract coverage: as above.
+  it("keeps mouse events withheld when the pressed button is pressed again", async () => {
+    document.body.innerHTML = box("a", 10, 10);
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    on("pointerdown", (event) => event.preventDefault(), { once: true });
+    const log = record(["pointerdown", "mousedown", "pointerup", "mouseup"]);
+
+    await page.mouse.down();
+    await page.mouse.down();
+    await page.mouse.up();
+
+    expect(log).toEqual(["pointerdown@a", "pointerdown@a", "pointerup@a"]);
+  });
+
   // Contract coverage: no pinned spec asserts where a press moves focus.
   it("moves focus on press: to the nearest focusable ancestor, else away", async () => {
     document.body.innerHTML = `
