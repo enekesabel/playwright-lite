@@ -3165,9 +3165,12 @@ export class PageImpl {
         loadState.release();
         this.window.removeEventListener("load", check);
         this.document.removeEventListener("readystatechange", check);
+        signal.removeEventListener("abort", onClose);
         if (error) reject(error);
         else resolve(null);
       };
+      const { signal } = this.lifetime;
+      const onClose = () => settle(this.lifetime.interruption());
       const check = () => {
         if (!navigation)
           committed = fragmentOnly && this.window.location.href === target.href;
@@ -3175,6 +3178,7 @@ export class PageImpl {
       };
       this.window.addEventListener("load", check);
       this.document.addEventListener("readystatechange", check);
+      signal.addEventListener("abort", onClose);
       // If navigation is blocked or does not replace the document (e.g. 204),
       // time out rather than claiming destination readiness. Zero disables it.
       if (delay)
