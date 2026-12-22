@@ -2,8 +2,8 @@ import { defineConfig } from "vitest/config";
 
 import base from "./vitest.config.ts";
 
-// The typing and form input contract tests in the other browsers the package
-// supports, whose editing engines handle the same synthetic events differently.
+// The typing, form input and click contract tests in the other browsers the
+// package supports, whose editing engines handle the same synthetic events differently.
 export default defineConfig({
   ...base,
   test: {
@@ -14,6 +14,8 @@ export default defineConfig({
     },
     include: [
       "clear",
+      "click",
+      "dblclick",
       "fill",
       "keyboard",
       "press",

@@ -7,6 +7,13 @@ import {
   Set,
 } from "virtual:playwright-lite-globals";
 
+import {
+  keepSelection,
+  pressesSelection,
+  selectForPress,
+  selectsOnFocus,
+  type KeptSelection,
+} from "./caret";
 import { inputShadowRoot } from "./closedShadowRoots";
 import { DragDataStore, type DragEventType, type DropEffect } from "./drag";
 import { inputTaskFor } from "./inputTask";
@@ -237,6 +244,8 @@ export class Pointer {
    * held tries a drag from there; any other press or a release forgets it.
    */
   private dragPress: Point | undefined;
+  /** The selection the last press landed in, until its release places the caret. */
+  private keptSelection: KeptSelection | undefined;
   /** The HTML drag in progress, from the move that starts it to its drop or cancel. */
   private drag: ActiveDrag | undefined;
   /** A canceled `pointerdown` withholds `mousedown`, `mousemove` and `mouseup` until every button is up. */
@@ -450,6 +459,7 @@ export class Pointer {
     if (previous !== target)
       await this.boundary("mouse", previous, target, point, idle);
     let pressTarget: Element | undefined;
+    let kept: KeptSelection | undefined;
     if (pointerAllowed) {
       await this.task(() =>
         this.fire(this.hitTarget(point), "mousemove", point, {
@@ -465,16 +475,18 @@ export class Pointer {
           detail: 1,
           screen,
         });
-        if (allowed) this.focusForPress(pressTarget);
+        if (allowed) kept = this.defaultPress(pressTarget, "left", 1, point);
       });
-      await this.task(() =>
-        this.fire(this.hitTarget(point), "mouseup", point, {
+      await this.task(() => {
+        const allowed = this.fire(this.hitTarget(point), "mouseup", point, {
           button: 0,
           buttons: 0,
           detail: 1,
           screen,
-        })
-      );
+        });
+        if (!allowed) kept = undefined;
+        else if (kept?.until === "mouseup") kept.placeCaret(point);
+      });
     }
     await this.task(() => {
       const release = this.hitTarget(point);
@@ -487,6 +499,7 @@ export class Pointer {
           { button: 0, buttons: 0, detail: 1, screen },
           touch
         );
+      if (kept?.until === "click") kept.placeCaret(point);
     });
   }
 
@@ -695,6 +708,7 @@ export class Pointer {
     this.lastButton = button;
     if (this.drag) return;
     this.dragPress = undefined;
+    this.keptSelection = undefined;
     if (first) this.observeCapture();
     const fields = {
       button: BUTTONS[button].code,
@@ -726,7 +740,12 @@ export class Pointer {
           detail: clickCount,
         });
         if (!allowed) return;
-        this.focusForPress(current);
+        this.keptSelection = this.defaultPress(
+          current,
+          button,
+          clickCount,
+          point
+        );
         if (button === "left" && clickCount <= 1) this.dragPress = point;
       });
     if (button === "right")
@@ -774,6 +793,8 @@ export class Pointer {
     this.pressed.delete(button);
     this.lastButton = undefined;
     this.dragPress = undefined;
+    let kept = this.keptSelection;
+    this.keptSelection = undefined;
     if (this.drag) return this.drop(this.drag, point);
     const fields = {
       button: BUTTONS[button].code,
@@ -803,12 +824,14 @@ export class Pointer {
     const clickTargetSet = this.clickTargetSet;
     this.clickTargetSet = false;
     if (!withheld)
-      await this.task(() =>
-        this.fire(targets.mouse(), "mouseup", point, {
+      await this.task(() => {
+        const allowed = this.fire(targets.mouse(), "mouseup", point, {
           ...fields,
           detail: clickTargetSet ? clickCount : 0,
-        })
-      );
+        });
+        if (!allowed) kept = undefined;
+        else if (kept?.until === "mouseup") kept.placeCaret(point);
+      });
     if (last) {
       this.mouseCapture.pending = undefined;
       await this.processCapture(this.mouseCapture, point, released);
@@ -838,6 +861,7 @@ export class Pointer {
           })
         );
     }
+    if (kept?.until === "click") await this.task(() => kept!.placeCaret(point));
     if (last && captured) await this.updateHover(point, fields.button);
   }
 
@@ -1030,6 +1054,30 @@ export class Pointer {
       target = inner;
     }
     return target;
+  }
+
+  /**
+   * What the browser does for an allowed `mousedown`: it moves focus, then
+   * the caret or the selection. A right press is left out, because what it
+   * selects for the context menu depends on the platform. A single press inside
+   * the selection leaves that to the release, and returns it.
+   */
+  private defaultPress(
+    element: Element,
+    button: MouseButton,
+    clickCount: number,
+    point: Point
+  ): KeptSelection | undefined {
+    const { window } = this.host;
+    const extend = this.host.modifiers().includes("Shift");
+    const inside =
+      clickCount <= 1 && !extend && pressesSelection(window, element, point);
+    const selected = selectsOnFocus(window, () => this.focusForPress(element));
+    if (selected || button === "right" || !element.isConnected)
+      return undefined;
+    if (inside) return keepSelection(window, element, point);
+    selectForPress(window, element, point, { clickCount, extend });
+    return undefined;
   }
 
   /**

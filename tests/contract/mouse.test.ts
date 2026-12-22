@@ -359,6 +359,36 @@ describe("Mouse", () => {
     ]);
   });
 
+  // Contract coverage: no pinned spec presses outside the text it has selected.
+  it("keeps the selection for a press on a button or on text that cannot be selected", async () => {
+    document.body.innerHTML = `
+      <button>Bold</button>
+      <div role=button style="user-select:none"><b>Bold</b></div>
+      <section contenteditable>abc</section>`;
+    const page = createPage();
+    for (const selector of ["button", "b"]) {
+      await page.locator("section").click({ clickCount: 3 });
+      await page.locator(selector).click();
+      expect(window.getSelection()!.toString()).toBe("abc");
+    }
+  });
+
+  // Contract coverage: the pinned specs select with the mouse only in a field.
+  it("selects text of the page as a press does", async () => {
+    document.body.innerHTML = "<p>one</p><p>two</p>";
+    const page = createPage();
+    const selected = () => window.getSelection()!.toString();
+    await page.locator("p").nth(1).click({ clickCount: 2 });
+    expect(selected()).toBe("two");
+    await page.locator("p").nth(0).click();
+    expect(selected()).toBe("");
+    await page
+      .locator("p")
+      .nth(1)
+      .click({ modifiers: ["Shift"] });
+    expect(selected().trim()).toBe("two");
+  });
+
   // Contract coverage: no pinned spec presses inside a scroll container.
   it("does not focus a scroll container a press lands in", async () => {
     document.body.innerHTML = `

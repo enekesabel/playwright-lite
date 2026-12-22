@@ -40,7 +40,7 @@ playwright-lite is pre-1.0; APIs may change.
 npm add @enekesabel/playwright-lite
 ```
 
-playwright-lite supports Chromium, Firefox and WebKit, the engine of Safari and of most browsers on iOS. The whole test suite runs in Chromium, and the typing and form input tests also run in Firefox and WebKit, in Playwright's builds of each. Safari itself is not tested, only Playwright's WebKit build on Linux.
+playwright-lite supports Chromium, Firefox and WebKit, the engine of Safari and of most browsers on iOS. The whole test suite runs in Chromium, and the typing, form input and click tests also run in Firefox and WebKit, in Playwright's builds of each. Safari itself is not tested, only Playwright's WebKit build on Linux.
 
 {{!--
 How to use the package, in a few lines each. Behaviour and differences are
@@ -90,6 +90,7 @@ playwright-lite runs inside the document it automates, alongside the page's own 
 - **Some page functions are replaced while you listen.** See [Page functions playwright-lite replaces](#page-functions-playwright-lite-replaces).
 - **Closing keeps the document.** `close()` disposes the `Page` object, not the document; see [Closing a page](#closing-a-page).
 - **Hidden tabs keep their pace.** Actions and waits run at foreground speed in a background tab, with a few exceptions; see [Hidden tabs](#hidden-tabs).
+- **In WebKit, moving the focus clears the selection.** A click that moves the focus to a link or a button clears a selection elsewhere on the page. Playwright keeps it.
 - **Shared JavaScript globals.** Some changes the page makes to built-in globals reach playwright-lite; see [Page globals](#page-globals).
 - **One copy per document.** Copies loaded separately, such as an app's and an embedded widget's, interfere over dialogs, file choosers, exposed functions and console and network events; the later copy logs a warning when both are releases that include it.
 
