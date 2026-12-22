@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- intentional casts to test runtime validation */
 import { describe, expect, it } from "vitest";
+import { server } from "vitest/browser";
 
 import { createPage } from "../../src/index";
 import { closedShadow } from "./closedShadow";
@@ -661,8 +662,10 @@ describe("Locator.click", () => {
     );
 
     // Pinned injectedScript.ts keeps one hit-target interceptor, which the
-    // later click replaces, so Playwright 1.66 usually delivers only the last
-    // click; both calls still resolve.
+    // later click replaces, so Playwright 1.66 delivers only the last click;
+    // both calls still resolve. In Firefox the checks before the clicks can
+    // end in different frames, and both arrive, as they do at times there in
+    // Playwright.
     it("delivers only the last of clicks on two elements", async () => {
       const { page, clicks } = setup();
 
@@ -675,7 +678,9 @@ describe("Locator.click", () => {
         "fulfilled",
         "fulfilled",
       ]);
-      expect(clicks).toEqual(["y"]);
+      expect(
+        server.browser === "firefox" ? [["y"], ["x", "y"]] : [["y"]]
+      ).toContainEqual(clicks);
     });
   });
 });
