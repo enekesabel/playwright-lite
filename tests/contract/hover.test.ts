@@ -56,3 +56,41 @@ describe("Page.hover", () => {
     expect(hovers).toBe(1);
   });
 });
+
+describe("Several pages of one document", () => {
+  // Contract coverage: pinned tests drive a document with one Page. Two
+  // Playwright clients connected to one Chromium page get the same events.
+  it.each(["open", "closed"])(
+    "leaves the element another page hovers, with that page %s",
+    async (state) => {
+      const box = (id: string, left: number) =>
+        `<div id=${id} style="position:absolute;left:${left}px;top:10px;width:80px;height:80px"></div>`;
+      document.body.innerHTML = box("menu", 10) + box("other", 150);
+      const menu = document.querySelector("#menu")!;
+      const log: string[] = [];
+      for (const type of [
+        "pointerenter",
+        "pointerleave",
+        "mouseenter",
+        "mouseleave",
+      ])
+        menu.addEventListener(type, (event) => {
+          if (!event.isTrusted) log.push(type);
+        });
+      const first = createPage();
+      const second = createPage();
+
+      await first.locator("#menu").hover();
+      if (state === "closed") await first.close();
+      await second.locator("#menu").hover();
+      await second.locator("#other").click();
+
+      expect(log).toEqual([
+        "pointerenter",
+        "mouseenter",
+        "pointerleave",
+        "mouseleave",
+      ]);
+    }
+  );
+});
