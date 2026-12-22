@@ -153,7 +153,10 @@ type LocatorExpectationAttempt = {
 
 const DEFAULT_EXPECT_TIMEOUT = 5_000;
 const EXPECT_RETRY_BACKOFF = [20, 50, 100, 100, 500];
-/** Pinned client/timeoutSettings.ts: every call but an assertion has this default. */
+/**
+ * Pinned client/timeoutSettings.ts: every call that takes a timeout, except an
+ * assertion, has this default. `page.evaluate()` takes none and has no limit.
+ */
 const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
 /** The most lines a browser inserts without a pause a user would notice. */
@@ -5472,11 +5475,12 @@ export class PageImpl {
     // The editing commands carry the names of the input types. Hosts the
     // editing engine refuses leave the command's result false, as does
     // Firefox for insertLineBreak, which it does not have.
-    return (
-      this.document.execCommand(inputType, false, text) ||
-      (inputType === "insertLineBreak" &&
-        this.document.execCommand("insertText", false, text))
-    );
+    return this.withoutNativeBeforeInput(
+      () =>
+        this.document.execCommand(inputType, false, text) ||
+        (inputType === "insertLineBreak" &&
+          this.document.execCommand("insertText", false, text))
+    ).result;
   }
 
   /** Deletes the focused element's selected text, or returns false. */
@@ -5529,7 +5533,10 @@ export class PageImpl {
       return;
     // Chromium dispatches the legacy TextEvent between beforeinput and input,
     // for a key's text and for inserted text alike.
-    if ((typedByKey || insertedText) && !this.dispatchTextInput(element, text))
+    if (
+      (typedByKey || insertedText) &&
+      !this.dispatchTextInput(element, text, inputType)
+    )
       return;
     if (!takesText) return;
     this.assertActionDeadline(deadline);
@@ -5790,28 +5797,40 @@ export class PageImpl {
   // initTextEvent is the only way to produce the event Chromium dispatches.
   // Canceling it cancels the insertion, as it does for a real key press.
   // Returns whether the text is still to be inserted.
-  private dispatchTextInput(element: Element, text: string): boolean {
+  private dispatchTextInput(
+    element: Element,
+    text: string,
+    inputType = "insertText"
+  ): boolean {
     const event = this.document.createEvent("TextEvent");
     event.initTextEvent("textInput", true, true, this.window, text);
     // WebKit inserts the text as this event's default action, so nothing is
     // left to insert.
-    const { result, native } = this.withoutNativeBeforeInput(() =>
-      element.dispatchEvent(event)
+    const { result, native } = this.withoutNativeBeforeInput(
+      () => element.dispatchEvent(event),
+      inputType === "insertLineBreak"
     );
     return result && !native;
   }
 
   // WebKit sends a beforeinput of its own for an edit a script makes. The page
   // has already answered the one this package sent, so it does not see a second.
-  private withoutNativeBeforeInput(edit: () => boolean): {
+  // `native` says that WebKit made the edit. For a line break it does not get to:
+  // it starts a paragraph for every "\n" sent to rich text, Shift or not.
+  private withoutNativeBeforeInput(
+    edit: () => boolean,
+    breaksLine = false
+  ): {
     result: boolean;
     native: boolean;
   } {
     let native = false;
-    const hide = (beforeInput: Event) => {
+    const hide = (beforeInput: InputEvent) => {
       if (!beforeInput.isTrusted) return;
-      native = true;
       beforeInput.stopImmediatePropagation();
+      if (breaksLine && beforeInput.inputType === "insertParagraph")
+        beforeInput.preventDefault();
+      else native = true;
     };
     this.window.addEventListener("beforeinput", hide, true);
     try {
@@ -5981,7 +6000,7 @@ const KEYBOARD_LIFETIME_CALLS: Record<
 /**
  * Browser-only analogue of pinned `server/input.ts` Keyboard. It deliberately
  * owns only synthetic event/input behavior in the current document; the
- * README's Limits name the keys whose browser default it leaves out.
+ * README's Limits name the common keys whose browser default it leaves out.
  */
 class BrowserKeyboard {
   static {
@@ -6135,9 +6154,9 @@ class BrowserKeyboard {
       return { target, allowed };
     });
     this.keydownState.set(description.code, keyDown);
-    if (description.key !== "Escape") this.page.topLayer.userActive();
-    else if (keyDown.allowed)
-      await this.event(() => this.page.topLayer.escape());
+    if (description.key === "Escape") {
+      if (keyDown.allowed) await this.event(() => this.page.topLayer.escape());
+    } else if (!isModifier(description.key)) this.page.topLayer.userActive();
     // Enter has text too, unless Control, Alt or Meta is held: Chromium then
     // sends no keypress and the key does nothing but follow a link.
     const dispatchKeyPress = keyDown.allowed && description.text.length > 0;
