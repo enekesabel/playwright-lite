@@ -833,6 +833,19 @@ describe("Locator.click", () => {
     expect(document.querySelector("input")!.value).toBe(value);
   });
 
+  it.each(["focus", "pointerup"])(
+    "clicks a slider the page shifts on %s, which is no drag",
+    async (type) => {
+      document.body.innerHTML = `<input type=range style="position: relative">`;
+      const slider = document.querySelector("input")!;
+      slider.addEventListener(type, () => (slider.style.left = "12px"));
+
+      await createPage().locator("input").click();
+
+      expect(slider.value).toBe("50");
+    }
+  );
+
   describe("concurrent clicks", () => {
     const setup = () => {
       document.body.innerHTML = `
@@ -873,6 +886,33 @@ describe("Locator.click", () => {
         "fulfilled",
       ]);
       expect(clicks).toEqual(["y"]);
+    });
+
+    const setupSlider = async () => {
+      document.body.innerHTML = "<input type=range><button>Save</button>";
+      const page = createPage();
+      const middle = async (selector: string) => {
+        const box = (await page.locator(selector).boundingBox())!;
+        return [box.x + box.width / 2, box.y + box.height / 2] as const;
+      };
+      return [page, await middle("input"), await middle("button")] as const;
+    };
+
+    it("clicks a slider and another element at once, which is no drag", async () => {
+      const [page, slider, button] = await setupSlider();
+
+      await Promise.all([
+        page.mouse.click(...slider),
+        page.mouse.click(...button),
+      ]);
+    });
+
+    it("releases a slider as the mouse moves on, which is no drag", async () => {
+      const [page, slider, button] = await setupSlider();
+      await page.mouse.move(...slider);
+      await page.mouse.down();
+
+      await Promise.all([page.mouse.up(), page.mouse.move(...button)]);
     });
   });
 });

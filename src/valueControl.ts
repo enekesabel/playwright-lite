@@ -24,10 +24,19 @@ export function sliderDrag(
   target: Element,
   start: Point
 ): ((end: Point) => void) | undefined {
-  if (!isSlider(target) || target.matches(":disabled")) return undefined;
+  if (!isSlider(target) || target.matches(":disabled") || isFixed(target))
+    return undefined;
   const { value } = target;
   const from = thumbOffset(target, start);
   return (end) => {
+    // The page can shift the slider under a mouse that stays where it is, and
+    // removing or disabling the slider ends a real drag too.
+    if (
+      (end.x === start.x && end.y === start.y) ||
+      !target.isConnected ||
+      target.matches(":disabled")
+    )
+      return;
     if (Math.abs(thumbOffset(target, end) - from) > 1 && target.value === value)
       throw new Error(
         "The drag did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
@@ -80,11 +89,25 @@ export function valueControl(
  * the browser gives a slider that has none, rounded to the step.
  */
 function isAtMiddle(slider: HTMLInputElement): boolean {
-  const untouched = slider.ownerDocument.createElement("input");
+  return slider.value === untouched(slider).value;
+}
+
+/** Whether the slider's `min`, `max` and `step` leave it only one value. */
+function isFixed(slider: HTMLInputElement): boolean {
+  const probe = untouched(slider);
+  probe.value = "-1e300";
+  const lowest = probe.value;
+  probe.value = "1e300";
+  return probe.value === lowest;
+}
+
+/** A slider with the same possible values that nothing has moved yet. */
+function untouched(slider: HTMLInputElement): HTMLInputElement {
+  const copy = slider.ownerDocument.createElement("input");
   for (const name of ["min", "max", "step"])
-    untouched.setAttribute(name, slider.getAttribute(name) ?? "");
-  untouched.type = "range";
-  return slider.value === untouched.value;
+    copy.setAttribute(name, slider.getAttribute(name) ?? "");
+  copy.type = "range";
+  return copy;
 }
 
 /** Whether `point` is halfway along the slider, whichever way it lies. */

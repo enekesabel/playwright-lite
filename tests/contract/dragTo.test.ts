@@ -61,13 +61,17 @@ function accept(id: string, onDragOver: (event: DragEvent) => void = () => {}) {
 const effects = (event: DragEvent) =>
   `${event.dataTransfer!.effectAllowed}/${event.dataTransfer!.dropEffect}`;
 
+/** A slider with room to its right to drag to. */
+const slider = (attributes = "") =>
+  `<input type=range ${attributes} style="position: absolute; left: 10px; top: 10px; width: 200px; margin: 0">${box("end", 300)}`;
+
 describe("Locator.dragTo", () => {
   it("throws for a slider the drag leaves where it was pressed, unless the page moves it", async () => {
-    document.body.innerHTML = `<input type=range style="position: absolute; left: 10px; top: 10px; width: 200px; margin: 0">${box("end", 300)}`;
+    document.body.innerHTML = slider();
     const page = createPage();
-    const slider = page.locator("input");
+    const input = page.locator("input");
     const end = page.locator("#end");
-    await expect(slider.dragTo(end)).rejects.toThrow(
+    await expect(input.dragTo(end)).rejects.toThrow(
       "locator.dragTo: The drag did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
     );
 
@@ -78,8 +82,63 @@ describe("Locator.dragTo", () => {
       },
       { signal: listeners.signal }
     );
-    await slider.dragTo(end);
-    expect(await slider.inputValue()).toBe("80");
+    await input.dragTo(end);
+    expect(await input.inputValue()).toBe("80");
+  });
+
+  it("throws for a slider that at most the press moved", async () => {
+    document.body.innerHTML = slider("value=0");
+    const page = createPage();
+
+    // WebKit moves the slider for the press, the others not even for that.
+    await expect(
+      page.locator("input").dragTo(page.locator("#end"))
+    ).rejects.toThrow(
+      /^locator\.dragTo: The (?:press|drag) did not move the slider, /
+    );
+  });
+
+  it.each<[string, string, (input: HTMLInputElement) => void]>([
+    ["with one possible value", "min=5 max=5", () => {}],
+    ["with a step larger than its range", "max=5 step=10", () => {}],
+    [
+      "the page replaces on the way",
+      "",
+      (input) => input.replaceWith(input.cloneNode()),
+    ],
+    ["the page disables on the way", "", (input) => (input.disabled = true)],
+  ])("drags a slider %s", async (_, attributes, onMove) => {
+    document.body.innerHTML = slider(attributes);
+    const input = document.querySelector("input")!;
+    document.addEventListener(
+      "pointermove",
+      (event) => {
+        if (event.buttons && input.isConnected) onMove(input);
+      },
+      { signal: listeners.signal }
+    );
+    const page = createPage();
+
+    await page.locator("input").dragTo(page.locator("#end"));
+  });
+
+  it("leaves no slider error behind for a later call when it times out", async () => {
+    document.body.innerHTML = slider();
+    const page = createPage();
+    const end = page.locator("#end");
+    document.addEventListener(
+      "pointerup",
+      () => {
+        const until = performance.now() + 600;
+        while (performance.now() < until);
+      },
+      { once: true, signal: listeners.signal }
+    );
+    await expect(
+      page.locator("input").dragTo(end, { timeout: 500 })
+    ).rejects.toThrow("Timeout 500ms exceeded");
+
+    await end.click({ button: "right" });
   });
 
   // Contract coverage: the pinned drop-effect test sets dropEffect in every

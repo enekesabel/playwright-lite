@@ -243,6 +243,8 @@ export class Pointer {
   private pressedControl: ValueControl | undefined;
   /** Checks what the held left button dragged, unless the page canceled its press. */
   private draggedSlider: ReturnType<typeof sliderDrag>;
+  /** Where the left button last came up, which a concurrent action's move cannot shift. */
+  private leftReleasedAt: Point = { x: 0, y: 0 };
   /** The HTML drag in progress, from the move that starts it to its drop or cancel. */
   private drag: ActiveDrag | undefined;
   /** A canceled `pointerdown` withholds `mousedown`, `mousemove` and `mouseup` until every button is up. */
@@ -353,15 +355,15 @@ export class Pointer {
 
   /**
    * Throws when the last press landed on a slider or an option that kept its
-   * value, or dragged a slider that did. Called once the input is complete, so the page has seen all of it
-   * and may have changed the value itself.
+   * value, or dragged a slider that did. Called once the input is complete, so
+   * the page has seen all of it and may have changed the value itself.
    */
   assertControlChanged() {
     const { pressedControl, draggedSlider } = this;
     this.pressedControl = this.draggedSlider = undefined;
     pressedControl?.assertChanged();
     if (this.pressed.has("left")) this.draggedSlider = draggedSlider;
-    else draggedSlider?.(this.position);
+    else draggedSlider?.(this.leftReleasedAt);
   }
 
   /**
@@ -388,6 +390,8 @@ export class Pointer {
     const capture = new PointerCapture(touch.pointerId, () => down);
     this.touchCaptures.add(capture);
     this.observeCapture();
+    // A mouse drag that timed out as it ended was never checked.
+    if (!this.pressed.has("left")) this.draggedSlider = undefined;
     try {
       await this.tapDown(point, touch, capture, () => (down = false));
       this.assertControlChanged();
@@ -728,7 +732,8 @@ export class Pointer {
     if (this.drag) return;
     this.dragPress = undefined;
     this.pressedControl = undefined;
-    if (button === "left") this.draggedSlider = undefined;
+    // The first press too, since a drag that timed out as it ended was never checked.
+    if (first || button === "left") this.draggedSlider = undefined;
     if (first) this.observeCapture();
     const fields = {
       button: BUTTONS[button].code,
@@ -816,6 +821,7 @@ export class Pointer {
     point: Point
   ) {
     this.pressed.delete(button);
+    if (button === "left") this.leftReleasedAt = point;
     this.lastButton = undefined;
     this.dragPress = undefined;
     if (this.drag) return this.drop(this.drag, point);
