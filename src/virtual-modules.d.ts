@@ -111,8 +111,9 @@ declare module "virtual:playwright-lite-evaluation" {
     value: unknown,
     handles?: unknown[]
   ): unknown;
-  /** Pinned isomorphic/utilityScriptSerializers.ts `kBindingsControllerProperty`/`kFunctionBindingPrefix`. */
-  export const kBindingsControllerProperty: string;
+  /** Pinned isomorphic/utilityScriptSerializers.ts `kBindingsControllerProperty`, moved off
+   * Playwright's own name by the injected plugin, and `kFunctionBindingPrefix`. */
+  export const kBindingsControllerProperty: symbol;
   export const kFunctionBindingPrefix: string;
   export function isThenable(value: unknown): boolean;
   export class UtilityScript {

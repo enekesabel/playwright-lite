@@ -89,7 +89,7 @@ export class PageBindings {
     }
     if (this.bindings.size > 0 || !this.controllerInstalled) return;
     this.controllerInstalled = false;
-    delete holder[kBindingsControllerProperty];
+    delete (holder as Record<symbol, unknown>)[kBindingsControllerProperty];
   }
 
   /** Installs the controller the first time anything is registered. */
@@ -97,7 +97,7 @@ export class PageBindings {
     if (!this.controllerInstalled) {
       this.controllerInstalled = true;
       // Mirrors pinned server/page.ts PageBinding.createInitScript.
-      (this.window as unknown as Record<string, unknown>)[
+      (this.window as unknown as Record<symbol, unknown>)[
         kBindingsControllerProperty
       ] = {
         callBinding: (name: string, ...args: unknown[]) =>

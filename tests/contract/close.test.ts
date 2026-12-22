@@ -270,7 +270,9 @@ describe("Page.close", () => {
     await other.close();
 
     expect("otherFunction" in window).toBe(false);
-    expect((window as any).__playwright__binding__controller__).toBeUndefined();
+    expect(Symbol.for("playwright-lite:bindingsController") in window).toBe(
+      false
+    );
   });
 
   it("leaves the document open for another page", async () => {
