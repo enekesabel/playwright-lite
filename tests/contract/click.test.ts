@@ -1007,7 +1007,7 @@ describe("Locator.click", () => {
     "never leaves a %s slider beside its thumb",
     async (_, style, position) => {
       document.body.innerHTML = `<input type=range style="${style}">`;
-        const click = createPage().locator("input").click({ position });
+      const click = createPage().locator("input").click({ position });
 
       // WebKit moves a slider for a dispatched press.
       if (server.browser === "webkit") {
