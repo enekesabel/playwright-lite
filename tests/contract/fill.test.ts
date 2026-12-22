@@ -232,8 +232,6 @@ describe("Locator.fill", () => {
     expect(input.value).toBe("12");
   });
 
-  // page-fill.spec.ts's "should throw nice error without injected script stack
-  // when element is not an <input>" covers the Page form upstream.
   // Chromium and WebKit take seconds to insert this many lines, one input
   // event or two for each, and freeze the page meanwhile.
   it.each([
@@ -264,6 +262,8 @@ describe("Locator.fill", () => {
     expect(area.value).toBe("old");
   });
 
+  // page-fill.spec.ts's "should throw nice error without injected script stack
+  // when element is not an <input>" covers the Page form upstream.
   it("reports an injected rejection under its own member name", async () => {
     document.body.innerHTML = `<select><option>value1</option></select>`;
     const page = createPage();

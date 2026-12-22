@@ -5453,11 +5453,12 @@ export class PageImpl {
     // The editing commands carry the names of the input types. Hosts the
     // editing engine refuses leave the command's result false, as does
     // Firefox for insertLineBreak, which it does not have.
-    return (
-      this.document.execCommand(inputType, false, text) ||
-      (inputType === "insertLineBreak" &&
-        this.document.execCommand("insertText", false, text))
-    );
+    return this.withoutNativeBeforeInput(
+      () =>
+        this.document.execCommand(inputType, false, text) ||
+        (inputType === "insertLineBreak" &&
+          this.document.execCommand("insertText", false, text))
+    ).result;
   }
 
   /** Deletes the focused element's selected text, or returns false. */
@@ -5510,7 +5511,10 @@ export class PageImpl {
       return;
     // Chromium dispatches the legacy TextEvent between beforeinput and input,
     // for a key's text and for inserted text alike.
-    if ((typedByKey || insertedText) && !this.dispatchTextInput(element, text))
+    if (
+      (typedByKey || insertedText) &&
+      !this.dispatchTextInput(element, text, inputType)
+    )
       return;
     if (!takesText) return;
     this.assertActionDeadline(deadline);
@@ -5710,28 +5714,40 @@ export class PageImpl {
   // initTextEvent is the only way to produce the event Chromium dispatches.
   // Canceling it cancels the insertion, as it does for a real key press.
   // Returns whether the text is still to be inserted.
-  private dispatchTextInput(element: Element, text: string): boolean {
+  private dispatchTextInput(
+    element: Element,
+    text: string,
+    inputType = "insertText"
+  ): boolean {
     const event = this.document.createEvent("TextEvent");
     event.initTextEvent("textInput", true, true, this.window, text);
     // WebKit inserts the text as this event's default action, so nothing is
     // left to insert.
-    const { result, native } = this.withoutNativeBeforeInput(() =>
-      element.dispatchEvent(event)
+    const { result, native } = this.withoutNativeBeforeInput(
+      () => element.dispatchEvent(event),
+      inputType === "insertLineBreak"
     );
     return result && !native;
   }
 
   // WebKit sends a beforeinput of its own for an edit a script makes. The page
   // has already answered the one this package sent, so it does not see a second.
-  private withoutNativeBeforeInput(edit: () => boolean): {
+  // `native` says that WebKit made the edit. For a line break it does not get to:
+  // it starts a paragraph for every "\n" sent to rich text, Shift or not.
+  private withoutNativeBeforeInput(
+    edit: () => boolean,
+    breaksLine = false
+  ): {
     result: boolean;
     native: boolean;
   } {
     let native = false;
-    const hide = (beforeInput: Event) => {
+    const hide = (beforeInput: InputEvent) => {
       if (!beforeInput.isTrusted) return;
-      native = true;
       beforeInput.stopImmediatePropagation();
+      if (breaksLine && beforeInput.inputType === "insertParagraph")
+        beforeInput.preventDefault();
+      else native = true;
     };
     this.window.addEventListener("beforeinput", hide, true);
     try {
