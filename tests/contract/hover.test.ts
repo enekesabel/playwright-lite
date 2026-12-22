@@ -93,4 +93,27 @@ describe("Several pages of one document", () => {
       ]);
     }
   );
+
+  // Contract coverage: as above. Two clients keep the menu hovered too, and
+  // leave it once a wheel scrolls it from under the mouse.
+  it("keeps the element another page hovers until a wheel scrolls it away", async () => {
+    document.body.innerHTML = `
+      <div style="height:3000px"></div>
+      <div id=menu style="position:absolute;left:10px;top:10px;width:80px;height:200px"></div>`;
+    const log: string[] = [];
+    for (const type of ["mouseenter", "mouseleave"])
+      document.querySelector("#menu")!.addEventListener(type, (event) => {
+        if (!event.isTrusted) log.push(type);
+      });
+    await createPage().locator("#menu").hover();
+    const second = createPage();
+
+    await second.mouse.wheel(0, 20);
+    const small = [...log];
+    await second.mouse.wheel(0, 400);
+    window.scrollTo(0, 0);
+
+    expect(small).toEqual(["mouseenter"]);
+    expect(log).toEqual(["mouseenter", "mouseleave"]);
+  });
 });

@@ -52,11 +52,14 @@ type BoundaryKind = "pointer" | "mouse";
  * events and its mouse events apart: a tap's compatibility mouse events move
  * only the second, as in Chromium. A window has one, as in Chromium, so a
  * `Page` leaves what another `Page` of the same window, open or closed, hovers.
+ * `at` is where the mouse was then, or where a drag has moved it since.
  */
-const hoveredFor = perWindow((): Record<BoundaryKind, Element | undefined> => ({
-  pointer: undefined,
-  mouse: undefined,
-}));
+const hoveredFor = perWindow(
+  (): Record<BoundaryKind, Element | undefined> & { at?: Point } => ({
+    pointer: undefined,
+    mouse: undefined,
+  })
+);
 
 /**
  * The Page action an input belongs to; the mouse API itself has no deadline.
@@ -287,8 +290,9 @@ export class Pointer {
       });
       if (dispatch(target, event)) this.scrollForWheel(target, delta);
     });
-    // After a scroll the browser updates the element under the pointer.
-    await this.updateHover(point);
+    // After a scroll the browser updates the element under the pointer, which
+    // another `Page` may have moved since; the wheel itself moves nothing.
+    await this.updateHover(this.hovered.at ?? point);
   }
 
   /**
@@ -593,6 +597,7 @@ export class Pointer {
    * canceled `dragenter` or `dragover` chooses the drag's operation.
    */
   private async dragOver(drag: ActiveDrag, point: Point) {
+    this.hovered.at = point;
     const target = this.hitTarget(point);
     const previous = drag.target;
     const entering = target !== previous;
@@ -856,6 +861,7 @@ export class Pointer {
     changedButton?: number,
     gained?: GainedCapture
   ) {
+    this.hovered.at = point;
     const target = this.mouseCapture.current ?? this.hitTarget(point);
     const buttons = this.buttonsMask();
     for (const kind of ["pointer", "mouse"] as const) {
