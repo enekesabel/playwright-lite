@@ -663,8 +663,9 @@ export class Pointer {
   }
 
   /**
-   * crInput.ts mousePressed. The first button down is a `pointerdown`; a
-   * further one is a chorded `pointermove`, while `mousedown` fires for each.
+   * crInput.ts mousePressed. The first button down is a `pointerdown`, and so
+   * is the same button again with no other held; a further button is a chorded
+   * `pointermove`, while `mousedown` fires for each.
    * An allowed `mousedown` moves focus as the browser does, and for a single
    * left press it may start a drag. During a drag the press is only held.
    * While a button is held, the page can capture the mouse. It lands where
@@ -678,6 +679,7 @@ export class Pointer {
     point = this.position
   ) {
     await this.start(input);
+    const repeated = this.pressed.delete(button);
     const first = this.pressed.size === 0;
     this.pressed.add(button);
     this.lastButton = button;
@@ -702,7 +704,10 @@ export class Pointer {
         fields
       )
     );
-    if (first) this.mouseEventsWithheld = !pointerAllowed;
+    // A repeated `pointerdown` does not undo an earlier one's cancellation.
+    if (first)
+      this.mouseEventsWithheld =
+        !pointerAllowed || (repeated && this.mouseEventsWithheld);
     if (!this.mouseEventsWithheld)
       await this.task(() => {
         const current = targets.mouse();
