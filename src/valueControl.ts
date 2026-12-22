@@ -82,13 +82,16 @@ function standsAt(slider: HTMLInputElement, point: Point): boolean {
 /** Where along the slider `point` is, whichever way the slider lies. */
 function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
   const { left, top, width, height } = slider.getBoundingClientRect();
-  const [along, length, thickness] =
-    width >= height ? [x - left, width, height] : [y - top, height, width];
-  // Chromium draws a thumb of 16 pixels, the others one of up to 20, also on a
-  // thicker slider. The size a page's own style gives it cannot be read.
+  const [along, length] =
+    width >= height ? [x - left, width] : [y - top, height];
+  // Chromium draws a thumb of 16 pixels and the others one of 20, however thick
+  // the slider is. The size a page's own style gives it cannot be read.
   const window = slider.ownerDocument.defaultView!;
-  const largest = isFirefox(window) || isWebKit(window) ? 20 : 16;
-  return { along, length, thumb: Math.min(Math.max(thickness, 16), largest) };
+  return {
+    along,
+    length,
+    thumb: isFirefox(window) || isWebKit(window) ? 20 : 16,
+  };
 }
 
 function isSlider(element: Element): element is HTMLInputElement {
