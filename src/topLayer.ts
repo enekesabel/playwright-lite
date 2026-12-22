@@ -35,7 +35,7 @@ export class TopLayer {
 
   constructor(private readonly host: TopLayerHost) {}
 
-  /** A press or a key other than Escape and the modifiers: the user is active again. */
+  /** A press, or a key the browser counts: the user is active again. */
   userActive() {
     this.cancelRefused = false;
   }
