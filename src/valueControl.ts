@@ -33,21 +33,14 @@ export function valueControl(
       "The press did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
     );
   }
-  const select = target.closest("select");
+  // WebKit selects the option for a dispatched press too.
+  const option = target.closest("option");
+  const select = option?.closest("select");
   // Firefox does not count the options of a disabled <select> as disabled.
   if (!select || select.disabled) return undefined;
-  const option = target.closest("option");
   const selected = () => Array.from(select.selectedOptions);
-  if (option) {
-    const [only, second] = selected();
-    if (option === only && !second && !modifiers.length) return undefined;
-  } else {
-    // WebKit reports the list box for a press on one of its options, which
-    // have no boxes there. Elsewhere such a press is beside the options.
-    const listBox = select.multiple || select.size > 1;
-    if (!listBox || select.options[0]?.getClientRects().length !== 0)
-      return undefined;
-  }
+  const [only, second] = selected();
+  if (option === only && !second && !modifiers.length) return undefined;
   return watch(
     () =>
       selected()
