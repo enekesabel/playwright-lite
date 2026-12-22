@@ -1,6 +1,7 @@
 import { HostObservation, perWindow } from "./hostGlobals";
 import { timersFor } from "./timers";
 import {
+  Map,
   Set,
   WeakMap,
   Promise,
@@ -68,6 +69,14 @@ const NETWORK_IDLE_TIMEOUT = 500;
 
 /** Pinned server/page.ts `addNetworkRequest`: the recent-request bound. */
 const REQUEST_LOG_LIMIT = 100;
+
+/**
+ * How many bytes of finished response bodies the document keeps for `body()`,
+ * and how many of each one still arriving. They live in the page's own memory,
+ * where Playwright leaves them to the browser, which also drops the oldest ones
+ * past a limit of its own.
+ */
+const BODY_LOG_LIMIT = 20 * 1024 * 1024;
 
 export interface Request {
   /** The request URL, with the fragment stripped as the pinned server does. */
@@ -183,6 +192,191 @@ async function xhrResponseBody(xhr: XMLHttpRequest): Promise<Uint8Array> {
   throw new Error(
     `Response body is not available: the request set responseType "${xhr.responseType}".`
   );
+}
+
+/** The response bodies kept for `body()`, up to `BODY_LOG_LIMIT` in total. */
+class BodyLog {
+  /**
+   * The size of each finished body, in the order they finished. One still
+   * arriving is left out, because it may turn out too large to keep and should
+   * not have pushed out the others by then. Held weakly, because the log
+   * outlives every page: a body goes with the last `Response` that can read it.
+   * Its size counts until it is dropped all the same, so garbage collection
+   * never decides which bodies can still be read.
+   */
+  private readonly bodies = new Map<WeakRef<RecordedBody>, number>();
+  private size = 0;
+
+  /** Counts a body that has just finished, and drops the oldest ones past the limit. */
+  add(body: RecordedBody) {
+    // An empty body has nothing to drop, and the entries of a page that gets only
+    // empty ones would never be removed.
+    if (!body.size) return;
+    this.bodies.set(body.ref, body.size);
+    this.size += body.size;
+    this.dropOldest();
+  }
+
+  /** Drops the oldest bodies past the limit that no `body()` call waits for. */
+  dropOldest() {
+    for (const ref of this.bodies.keys()) {
+      if (this.size <= BODY_LOG_LIMIT) return;
+      if (!ref.deref()?.awaited) this.drop(ref);
+    }
+  }
+
+  drop(ref: WeakRef<RecordedBody>) {
+    this.size -= this.bodies.get(ref) ?? 0;
+    this.bodies.delete(ref);
+    ref.deref()?.forget();
+  }
+}
+
+/** One response body as it arrives. */
+class RecordedBody {
+  readonly ref = new WeakRef(this);
+  size = 0;
+  private chunks: Uint8Array[] | undefined = [];
+  private readers = 0;
+  private readonly ended = Promise.withResolvers<void>();
+
+  constructor(private readonly log: BodyLog) {
+    // A failure nobody reads the body of is not an unhandled rejection.
+    this.ended.promise.catch(() => {});
+  }
+
+  /** Whether a `body()` call is waiting for the bytes, which are kept for it. */
+  get awaited(): boolean {
+    return this.readers > 0;
+  }
+
+  add(chunk: Uint8Array) {
+    if (!this.chunks) return;
+    this.chunks.push(chunk);
+    this.size += chunk.length;
+    this.forgetIfTooLarge();
+  }
+
+  end() {
+    if (this.size <= BODY_LOG_LIMIT) this.log.add(this);
+    this.ended.resolve();
+  }
+
+  fail(error: unknown) {
+    this.ended.reject(error);
+    this.log.drop(this.ref);
+  }
+
+  /** A body above the limit by itself is kept only for those waiting for it. */
+  private forgetIfTooLarge() {
+    if (this.size > BODY_LOG_LIMIT && !this.awaited) this.forget();
+  }
+
+  /** Lets go of the bytes; see `BodyLog.drop`. */
+  forget() {
+    this.chunks = undefined;
+  }
+
+  async read(): Promise<Uint8Array> {
+    this.readers++;
+    try {
+      await this.ended.promise;
+      if (!this.chunks)
+        throw new Error(
+          `Response body is not available: only the newest ${BODY_LOG_LIMIT / 1024 / 1024} MB of response bodies are kept, and this one was dropped.`
+        );
+      const body = new Uint8Array(this.size);
+      let offset = 0;
+      for (const chunk of this.chunks) {
+        body.set(chunk, offset);
+        offset += chunk.length;
+      }
+      return body;
+    } finally {
+      this.readers--;
+      this.forgetIfTooLarge();
+      // Bodies that finished meanwhile left this one alone.
+      this.log.dropOldest();
+    }
+  }
+}
+
+/**
+ * Calls `onCancel` once the page has canceled the body of `response`, and of
+ * every clone it made of it.
+ *
+ * `response` shares its download with the observation's clone, and the browser
+ * stops it only when both are canceled, but tells neither about the other. So
+ * the page gets the body through a stream that sees the cancel, whichever way
+ * it comes. The response's own members, such as `text()`, read the browser's
+ * stream, which stays untouched until the page reads from this one.
+ */
+function watchBodyCancel(
+  { ReadableStream }: Window & typeof globalThis,
+  response: NativeResponse,
+  onCancel: () => void
+) {
+  // A byte stream, as the browser's own body is, so the page can bring its own
+  // buffer. Safari 26.0 had none, for its own bodies neither.
+  let type: "bytes" | undefined = "bytes";
+  try {
+    new ReadableStream({ type });
+  } catch {
+    type = undefined;
+  }
+  let open = 0;
+  const watch = (watched: NativeResponse) => {
+    const prototype = Object.getPrototypeOf(watched) as NativeResponse;
+    const nativeBody = () =>
+      Reflect.get(prototype, "body", watched) as NativeResponse["body"];
+    if (!nativeBody()) return;
+    open++;
+    let reader: ReadableStreamDefaultReader<Uint8Array<ArrayBuffer>>;
+    // Read late, because cloning the response replaces its stream.
+    const source = () => (reader ??= nativeBody()!.getReader());
+    let body: ReadableStream | undefined;
+    Object.defineProperty(watched, "body", {
+      configurable: true,
+      get: () =>
+        (body ??= new ReadableStream(
+          {
+            type: type as "bytes",
+            async pull(controller) {
+              let done: boolean, value: Uint8Array<ArrayBuffer> | undefined;
+              // A byte stream refuses an empty chunk.
+              do ({ done, value } = await source().read());
+              while (!done && !value!.length);
+              // A copy, because enqueuing takes the bytes away from the clone,
+              // which can share them.
+              if (!done) return controller.enqueue(value!.slice());
+              controller.close();
+              controller.byobRequest?.respond(0);
+            },
+            async cancel(reason) {
+              // Throws while one of the response's own members reads the body.
+              const canceling = source();
+              if (--open === 0) onCancel();
+              await canceling.cancel(reason);
+            },
+          },
+          { highWaterMark: 0 }
+        )),
+    });
+    Object.defineProperty(watched, "clone", {
+      configurable: true,
+      writable: true,
+      value: () => {
+        const copy = Reflect.apply(
+          prototype.clone,
+          watched,
+          []
+        ) as NativeResponse;
+        watch(copy);
+        return copy;
+      },
+    });
+  };
+  watch(response);
 }
 
 /**
@@ -333,13 +527,11 @@ type ObservedResponseInit = {
   statusText: string;
   /** The response headers the browser exposed to this document, lowercased. */
   headers: Record<string, string>;
-  /** Reads the response body. Called at most once, and only on demand. */
-  readBody: () => Promise<Uint8Array>;
+  body: RecordedBody;
 };
 
 class ObservedResponse implements Response {
   private readonly _finished = deferred<null>();
-  private _body: Promise<Uint8Array> | undefined;
 
   constructor(
     private readonly _request: ObservedRequest,
@@ -388,8 +580,7 @@ class ObservedResponse implements Response {
   }
 
   async body(): Promise<Uint8Array> {
-    this._body ??= this._init.readBody();
-    return await this._body;
+    return await this._init.body.read();
   }
 
   async text() {
@@ -452,6 +643,7 @@ export class NetworkObservation {
    * requests reported to an earlier subscriber; emptied with the last one.
    */
   private readonly inflight = new Set<Request>();
+  private readonly bodies = new BodyLog();
 
   constructor(private readonly window: Window & typeof globalThis) {
     const xhr = window.XMLHttpRequest.prototype as unknown as Record<
@@ -606,22 +798,33 @@ export class NetworkObservation {
     request: ObservedRequest,
     result: Promise<NativeResponse>
   ): Promise<void> {
+    const fail = (error: unknown) => {
+      body.fail(error);
+      request.setFailure(failureText(error));
+      this.emit("requestfailed", request);
+    };
+    const body = new RecordedBody(this.bodies);
     let response: ObservedResponse;
+    let recording: ReadableStreamDefaultReader<Uint8Array> | undefined;
+    let canceled = false;
     try {
       const native = await result;
       // Clone before the document can consume the body: the clone tees the
       // stream, so both branches still carry the whole body.
-      const recording = native.clone();
+      recording = native.clone().body?.getReader();
+      watchBodyCancel(this.window, native, () => {
+        canceled = true;
+        void recording!.cancel();
+      });
       response = new ObservedResponse(request, {
         url: native.url,
         status: native.status,
         statusText: native.statusText,
         headers: headersObject(native.headers),
-        readBody: async () => new Uint8Array(await recording.arrayBuffer()),
+        body,
       });
     } catch (error) {
-      request.setFailure(failureText(error));
-      this.emit("requestfailed", request);
+      fail(error);
       return;
     }
     request.setResponse(response);
@@ -629,13 +832,22 @@ export class NetworkObservation {
     // Read the recording to its end: an unread one would buffer the body
     // indefinitely, and reading it is the only way to learn when it ended.
     try {
-      await response.body();
-      response.markFinished();
+      while (recording) {
+        const { done, value } = await recording.read();
+        if (done) break;
+        body.add(value);
+      }
+      if (canceled)
+        throw new this.window.DOMException(
+          "The page canceled the response body.",
+          "AbortError"
+        );
     } catch (error) {
-      request.setFailure(failureText(error));
-      this.emit("requestfailed", request);
+      fail(error);
       return;
     }
+    body.end();
+    response.markFinished();
     this.emit("requestfinished", request);
   }
 
@@ -719,10 +931,9 @@ export class NetworkObservation {
     let ended = false;
     // `xhr.response` holds a partial body until the request is done, and the
     // next `open` discards it, so the body is taken once when it is done, as
-    // fetch buffers its own. Reading waits for that, and rejects once the
+    // fetch records its own. Reading waits for that, and rejects once the
     // request failed.
-    const body = Promise.withResolvers<Uint8Array>();
-    body.promise.catch(() => {});
+    const body = new RecordedBody(this.bodies);
     const respond = (): ObservedResponse => {
       if (!response) {
         response = new ObservedResponse(request, {
@@ -730,7 +941,7 @@ export class NetworkObservation {
           status: xhr.status,
           statusText: xhr.statusText,
           headers: parseRawHeaders(xhr.getAllResponseHeaders()),
-          readBody: () => body.promise,
+          body,
         });
         request.setResponse(response);
         this.emit("response", response);
@@ -744,7 +955,7 @@ export class NetworkObservation {
       if (ended) return;
       ended = true;
       listeners.abort();
-      body.reject(new Error(errorText));
+      body.fail(new Error(errorText));
       request.setFailure(errorText);
       this.emit("requestfailed", request);
     };
@@ -752,7 +963,12 @@ export class NetworkObservation {
       if (ended) return;
       ended = true;
       listeners.abort();
-      body.resolve(xhrResponseBody(xhr));
+      xhrResponseBody(xhr)
+        .then((bytes) => {
+          body.add(bytes);
+          body.end();
+        })
+        .catch((error: unknown) => body.fail(error));
       // A synchronous XMLHttpRequest reports no HEADERS_RECEIVED state, so its
       // response is reported here, still before the request has finished.
       respond().markFinished();
