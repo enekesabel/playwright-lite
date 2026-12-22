@@ -770,6 +770,9 @@ describe("Locator.click", () => {
           server.browser === "firefox" ? "click: " : "click: hello world",
           "after: ",
         ]);
+        // Only Firefox places a caret in text that is not editable.
+        if (element.localName === "p" && server.browser !== "firefox")
+          return expect(getSelection()!.rangeCount).toBe(0);
         const at = element.selectionStart ?? getSelection()!.anchorOffset;
         expect(at).toBeGreaterThan(3);
         expect(at).toBeLessThan(8);
@@ -804,6 +807,44 @@ describe("Locator.click", () => {
           getSelection()!.setBaseAndExtent(text, 0, text, 5);
         expect((await click()).at(-1)).toBe("after: hello");
       });
+    });
+
+    // A real press on a link can start a drag of it, so it selects nothing.
+    it.each([
+      ["", "hello world", {}],
+      [" on a double click", "hello world", { clickCount: 2 }],
+      [" with Shift", "hello world", { modifiers: ["Shift" as const] }],
+      [" with a picture", "<img style='width:60px;height:20px'>", {}],
+    ])("stays away from a link%s", async (_, content, options) => {
+      document.body.innerHTML = `${style}<p>one two</p><a href="#here">${content}</a>`;
+      document.querySelector("a")!.onclick = (event) => event.preventDefault();
+      getSelection()!.removeAllRanges();
+      const link = createPage().locator("a");
+      await link.click({ position: { x: 20, y: 10 }, ...options });
+      expect(getSelection()!.rangeCount).toBe(0);
+
+      const text = document.querySelector("p")!.firstChild!;
+      getSelection()!.setBaseAndExtent(text, 4, text, 7);
+      await link.click({ position: { x: 20, y: 10 }, ...options });
+      expect(getSelection()!.toString()).toBe("two");
+    });
+
+    it("goes into a link in an editor", async () => {
+      document.body.innerHTML = `${style}<div contenteditable><a href="#here">one</a></div>`;
+      const page = createPage();
+      await page.locator("a").click({ position: { x: 1, y: 10 } });
+      await page.keyboard.type("X");
+      expect(document.querySelector("div")!.textContent).toBe("Xone");
+    });
+
+    // Only Firefox selects in a link that cannot be dragged.
+    it("goes into a link that cannot be dragged only in Firefox", async () => {
+      document.body.innerHTML = `${style}<a href="#here" draggable=false>hello world</a>`;
+      getSelection()!.removeAllRanges();
+      await createPage().locator("a").click();
+      expect(getSelection()!.rangeCount).toBe(
+        server.browser === "firefox" ? 1 : 0
+      );
     });
 
     it.each(["text", "number"])(
