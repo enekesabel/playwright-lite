@@ -31,6 +31,7 @@ import {
 } from "./pointerCapture";
 import { validateFloat, validateInteger } from "./protocolValidation";
 import { RemovalWatch } from "./removalWatch";
+import { valueControl, type ValueControl } from "./valueControl";
 
 type MouseButton = "left" | "middle" | "right";
 type Point = { x: number; y: number };
@@ -148,6 +149,7 @@ export class BrowserMouse implements Mouse {
     await api("mouse.down", async () => {
       const { button, clickCount } = pressOptions(options);
       await this.#pointer.press(button, clickCount, { action: "mouse.down" });
+      this.#pointer.assertControlChanged();
     });
   }
 
@@ -244,6 +246,8 @@ export class Pointer {
    * held tries a drag from there; any other press or a release forgets it.
    */
   private dragPress: Point | undefined;
+  /** The control the last press should have changed, unless the page canceled it. */
+  private pressedControl: ValueControl | undefined;
   /** The selection the last press landed in, until its release places the caret. */
   private keptSelection: KeptSelection | undefined;
   /** The HTML drag in progress, from the move that starts it to its drop or cancel. */
@@ -347,9 +351,21 @@ export class Pointer {
       await this.press(button, count, input, at);
       await this.host.wait(delay, input.deadline, input.action);
       await this.release(button, count, input, at);
+      this.assertControlChanged();
       if (count < clickCount)
         await this.host.wait(delay, input.deadline, input.action);
     }
+  }
+
+  /**
+   * Throws when the last press landed on a slider or an option that kept its
+   * value. Called once the input is complete, so the page has seen all of it
+   * and may have changed the value itself.
+   */
+  assertControlChanged() {
+    const control = this.pressedControl;
+    this.pressedControl = undefined;
+    control?.assertChanged();
   }
 
   /**
@@ -378,6 +394,7 @@ export class Pointer {
     this.observeCapture();
     try {
       await this.tapDown(point, touch, capture, () => (down = false));
+      this.assertControlChanged();
     } finally {
       // An interrupted tap still ends its capture, which stops observing
       // removals.
@@ -469,13 +486,16 @@ export class Pointer {
       );
       await this.task(() => {
         pressTarget = this.hitTarget(point);
+        const control = valueControl(pressTarget, this.host.modifiers(), point);
         const allowed = this.fire(pressTarget, "mousedown", point, {
           button: 0,
           buttons: 1,
           detail: 1,
           screen,
         });
-        if (allowed) kept = this.defaultPress(pressTarget, "left", 1, point);
+        if (!allowed) return;
+        this.pressedControl = control;
+        kept = this.defaultPress(pressTarget, "left", 1, point);
       });
       await this.task(() => {
         const allowed = this.fire(this.hitTarget(point), "mouseup", point, {
@@ -562,6 +582,7 @@ export class Pointer {
       this.fireDrag(source, "dragstart", pressPoint, store)
     );
     if (!started) return;
+    this.pressedControl = undefined;
     this.clickTargetSet = false;
     this.clickTarget.element = undefined;
     const captured = this.mouseCapture.current;
@@ -708,6 +729,7 @@ export class Pointer {
     this.lastButton = button;
     if (this.drag) return;
     this.dragPress = undefined;
+    this.pressedControl = undefined;
     this.keptSelection = undefined;
     if (first) this.observeCapture();
     const fields = {
@@ -735,11 +757,16 @@ export class Pointer {
     if (!this.mouseEventsWithheld)
       await this.task(() => {
         const current = targets.mouse();
+        const control =
+          button === "left"
+            ? valueControl(current, this.host.modifiers(), point)
+            : undefined;
         const allowed = this.fire(current, "mousedown", point, {
           ...fields,
           detail: clickCount,
         });
         if (!allowed) return;
+        this.pressedControl = control;
         this.keptSelection = this.defaultPress(
           current,
           button,

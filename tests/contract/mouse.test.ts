@@ -389,6 +389,48 @@ describe("Mouse", () => {
     expect(selected().trim()).toBe("two");
   });
 
+  // Contract coverage: no pinned spec presses a slider or an open list box.
+  it("throws for a press that leaves a slider or an option as it was", async () => {
+    document.body.innerHTML = `
+      <input type=range value=0>
+      <select size=3 multiple><option selected>a<option>b<option disabled>c</select>`;
+    const page = createPage();
+    const slider = document.querySelector("input")!;
+    const options = page.locator("option");
+    const slide =
+      "The press did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead.";
+    const select =
+      "The press did not select the option, because the browser selects it only for real mouse input. Use selectOption() on the <select> instead.";
+
+    const { x, y } = (await page.locator("input").boundingBox())!;
+    await page.mouse.move(x + 60, y + 5);
+    await expect(page.mouse.down()).rejects.toThrow(`mouse.down: ${slide}`);
+    await page.mouse.up();
+    await expect(
+      page.locator("input").dragTo(page.locator("select"))
+    ).rejects.toThrow(`locator.dragTo: ${slide}`);
+    await expect(options.nth(1).click()).rejects.toThrow(
+      `locator.click: ${select}`
+    );
+    await expect(
+      options.nth(0).click({ modifiers: ["ControlOrMeta"] })
+    ).rejects.toThrow(select);
+
+    // Nothing to change: the only selected option, a disabled one, another
+    // button, and presses the page handles itself.
+    await options.nth(0).click();
+    await options.nth(2).click({ force: true });
+    await page.locator("input").click({ button: "right" });
+    slider.onclick = () => (slider.value = "7");
+    await page.locator("input").click();
+    slider.onclick = null;
+    slider.onmousedown = (event) => event.preventDefault();
+    await page.locator("input").click();
+    slider.onmousedown = null;
+    slider.disabled = true;
+    await page.locator("input").click({ force: true });
+  });
+
   // Contract coverage: no pinned spec presses inside a scroll container.
   it("does not focus a scroll container a press lands in", async () => {
     document.body.innerHTML = `

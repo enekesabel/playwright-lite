@@ -910,6 +910,156 @@ describe("Locator.click", () => {
     });
   });
 
+  it.each([
+    ["a slider", "<input type=range value=0>", "fill()"],
+    [
+      "an open list box",
+      "<select size=3><option>a<option>b<option>c</select>",
+      "selectOption()",
+    ],
+  ])("never succeeds without changing %s", async (_, html, instead) => {
+    document.body.innerHTML = html;
+    const control = document.body.firstElementChild as
+      HTMLInputElement | HTMLSelectElement;
+    const before = control.value;
+    const events: string[] = [];
+    control.addEventListener("click", () => events.push("click"));
+    const error = await createPage()
+      .locator("body > *")
+      .click()
+      .then(
+        () => undefined,
+        (reason: Error) => reason.message
+      );
+    // WebKit moves a slider for a dispatched press; the others need the error.
+    if (control.value === before)
+      expect(error).toMatch(/^locator\.click: The press did not /);
+    if (control.value === before) expect(error).toContain(instead);
+    else expect(error).toBe(undefined);
+    expect(events).toEqual(["click"]);
+  });
+
+  it("clicks a list box beside its options, the first of which is hidden", async () => {
+    document.body.innerHTML =
+      "<select size=6><option hidden>a<option>b<option>c</select>";
+    const select = document.querySelector("select")!;
+
+    await createPage()
+      .locator("select")
+      .click({ position: { x: 10, y: select.clientHeight - 5 } });
+
+    expect(select.selectedIndex).toBe(-1);
+  });
+
+  // A real click there leaves the slider as it is, too.
+  it.each([
+    ["with its default value, in the middle", "", 0.5, "50"],
+    ["of any step, in the middle", "min=0 max=1 step=any", 0.5, "0.5"],
+    ["with one possible value", "min=5 max=5", 0.5, "5"],
+    ["that stands upright", "style='writing-mode:vertical-lr'", 0.5, "50"],
+    ["at its right end, there", "value=100", 0.99, "100"],
+    ["at its left end, there", "value=0", 0.01, "0"],
+    ["that runs from right to left, at its end", "dir=rtl value=100", 0, "100"],
+    [
+      "at its lower end, there",
+      "value=100 style='writing-mode:vertical-lr'",
+      0.99,
+      "100",
+    ],
+    ["at the step nearest to the click", "step=25 value=75", 0.68, "75"],
+    ["with a step that misses its end", "max=10 step=4 value=8", 0.99, "8"],
+  ])("clicks a slider %s", async (_, attributes, place, value) => {
+    document.body.innerHTML = `<input type=range ${attributes}>`;
+    const slider = document.querySelector("input")!;
+    const { width, height } = slider.getBoundingClientRect();
+
+    await createPage()
+      .locator("input")
+      .click({
+        position:
+          width > height
+            ? { x: place * width, y: height / 2 }
+            : { x: width / 2, y: place * height },
+      });
+
+    expect(slider.value).toBe(value);
+  });
+
+  // A real click moves the slider there, so a click that does not must throw.
+  it.each([
+    ["at its right end, on the left", "value=100", 0.01],
+    ["at its left end, on the right", "value=0", 0.99],
+    ["from right to left at its end, on the right", "dir=rtl value=100", 0.99],
+    [
+      "with two values at the lower one, in the middle",
+      "max=1 value=0 style='width:200px'",
+      0.5,
+    ],
+    ["at another step than the clicked one", "step=25 value=75", 0.5],
+  ])("never leaves a slider %s", async (_, attributes, place) => {
+    document.body.innerHTML = `<input type=range ${attributes}>`;
+    const slider = document.querySelector("input")!;
+    const before = slider.value;
+    const { width, height } = slider.getBoundingClientRect();
+    const click = createPage()
+      .locator("input")
+      .click({ position: { x: place * width, y: height / 2 } });
+
+    // WebKit moves a slider for a dispatched press.
+    if (server.browser === "webkit") {
+      await click;
+      expect(slider.value).not.toBe(before);
+    } else await expect(click).rejects.toThrow("did not move the slider");
+  });
+
+  // The thumb does not grow with the slider. Chromium's is 16 pixels wide.
+  it.each([
+    ["thin", "width:200px;height:12px", { x: 109, y: 6 }],
+    ["thick", "width:200px;height:40px", { x: 109, y: 20 }],
+    [
+      "thick upright",
+      "writing-mode:vertical-lr;width:40px;height:200px",
+      { x: 20, y: 109 },
+    ],
+  ])(
+    "never leaves a %s slider beside its thumb",
+    async (_, style, position) => {
+      document.body.innerHTML = `<input type=range style="${style}">`;
+      const click = createPage().locator("input").click({ position });
+
+      // WebKit's thumb is wider, so the click lands on it.
+      if (server.browser === "webkit") await click;
+      else await expect(click).rejects.toThrow("did not move the slider");
+    }
+  );
+
+  // The value a click belongs to depends on the thumb's width, which is 20
+  // pixels in Firefox and WebKit on a thinner slider too.
+  it("clicks a thin slider near its last step", async () => {
+    document.body.innerHTML = `<input type=range step=25 value=75 style="width:200px;height:10px">`;
+    const slider = document.querySelector("input")!;
+    const click = createPage()
+      .locator("input")
+      .click({ position: { x: 168, y: 5 } });
+
+    if (server.browser === "firefox")
+      await expect(click).rejects.toThrow("did not move the slider");
+    else {
+      await click;
+      expect(slider.value).toBe(server.browser === "webkit" ? "100" : "75");
+    }
+  });
+
+  // Chromium takes hold of the thumb there, and Firefox moves it to the click.
+  it("clicks the thumb of a slider", async () => {
+    document.body.innerHTML = `<input type=range value=53 style="width:200px">`;
+    const click = createPage().locator("input").click();
+
+    if (server.browser === "firefox")
+      await expect(click).rejects.toThrow("did not move the slider");
+    else await click;
+  });
+
   describe("concurrent clicks", () => {
     const setup = () => {
       document.body.innerHTML = `

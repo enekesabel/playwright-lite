@@ -351,8 +351,13 @@ function lineAt(text: string, offset: number): [number, number] {
 }
 
 /** Firefox selects a paragraph without its break, where others take it too. */
-function isFirefox(window: BrowserWindow): boolean {
+export function isFirefox(window: BrowserWindow): boolean {
   return window.CSS.supports("-moz-appearance", "none");
+}
+
+/** Only WebKit still needs this prefix. */
+export function isWebKit(window: BrowserWindow): boolean {
+  return window.CSS.supports("-webkit-hyphens", "none");
 }
 
 function isTextField(element: Element): element is TextField {
