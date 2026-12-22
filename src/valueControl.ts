@@ -1,4 +1,6 @@
-import { Array, Error } from "virtual:playwright-lite-globals";
+import { Array, Error, Math } from "virtual:playwright-lite-globals";
+
+type Point = { x: number; y: number };
 
 /**
  * A control whose value the browser changes for a real press on it, but mostly
@@ -12,18 +14,36 @@ export type ValueControl = {
   assertChanged(): void;
 };
 
+/**
+ * Checks the drag that a left press at `start` on `target` can begin, read
+ * right after the press. WebKit moves a slider for a dispatched press but not
+ * for the moves after it, so the slider would silently stay where it was
+ * pressed.
+ */
+export function sliderDrag(
+  target: Element,
+  start: Point
+): ((end: Point) => void) | undefined {
+  if (!isSlider(target) || target.matches(":disabled")) return undefined;
+  const { value } = target;
+  const from = thumbOffset(target, start);
+  return (end) => {
+    if (Math.abs(thumbOffset(target, end) - from) > 1 && target.value === value)
+      throw new Error(
+        "The drag did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
+      );
+  };
+}
+
 /** The control a left press on `target` should change, before that press. */
 export function valueControl(
   target: Element,
   modifiers: readonly string[],
-  point: { x: number; y: number }
+  point: Point
 ): ValueControl | undefined {
   if (target.matches(":disabled")) return undefined;
-  if (
-    target.localName === "input" &&
-    (target as HTMLInputElement).type === "range"
-  ) {
-    const slider = target as HTMLInputElement;
+  if (isSlider(target)) {
+    const slider = target;
     // Pressing the middle of a slider that stands in the middle changes nothing.
     if (isAtMiddle(slider) && isMiddle(slider, point)) return undefined;
     return watch(
@@ -68,13 +88,33 @@ function isAtMiddle(slider: HTMLInputElement): boolean {
 }
 
 /** Whether `point` is halfway along the slider, whichever way it lies. */
-function isMiddle(
-  slider: HTMLInputElement,
-  { x, y }: { x: number; y: number }
-): boolean {
-  const { left, top, width, height } = slider.getBoundingClientRect();
-  const offset = width >= height ? x - left - width / 2 : y - top - height / 2;
+function isMiddle(slider: HTMLInputElement, point: Point): boolean {
+  const { along, length } = positionAlong(slider, point);
+  const offset = along - length / 2;
   return offset >= -1 && offset <= 1;
+}
+
+/**
+ * How far along the slider `point` puts the middle of the thumb, which is as
+ * wide as the slider is thick and stops at the slider's ends.
+ */
+function thumbOffset(slider: HTMLInputElement, point: Point): number {
+  const { along, length, thickness } = positionAlong(slider, point);
+  return Math.min(Math.max(along, thickness / 2), length - thickness / 2);
+}
+
+function positionAlong(slider: HTMLInputElement, { x, y }: Point) {
+  const { left, top, width, height } = slider.getBoundingClientRect();
+  return width >= height
+    ? { along: x - left, length: width, thickness: height }
+    : { along: y - top, length: height, thickness: width };
+}
+
+function isSlider(element: Element): element is HTMLInputElement {
+  return (
+    element.localName === "input" &&
+    (element as HTMLInputElement).type === "range"
+  );
 }
 
 function watch(read: () => string, message: string): ValueControl {

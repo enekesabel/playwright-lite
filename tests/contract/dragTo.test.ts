@@ -62,6 +62,26 @@ const effects = (event: DragEvent) =>
   `${event.dataTransfer!.effectAllowed}/${event.dataTransfer!.dropEffect}`;
 
 describe("Locator.dragTo", () => {
+  it("throws for a slider the drag leaves where it was pressed, unless the page moves it", async () => {
+    document.body.innerHTML = `<input type=range style="position: absolute; left: 10px; top: 10px; width: 200px; margin: 0">${box("end", 300)}`;
+    const page = createPage();
+    const slider = page.locator("input");
+    const end = page.locator("#end");
+    await expect(slider.dragTo(end)).rejects.toThrow(
+      "locator.dragTo: The drag did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
+    );
+
+    document.addEventListener(
+      "pointermove",
+      (event) => {
+        if (event.buttons) document.querySelector("input")!.value = "80";
+      },
+      { signal: listeners.signal }
+    );
+    await slider.dragTo(end);
+    expect(await slider.inputValue()).toBe("80");
+  });
+
   // Contract coverage: the pinned drop-effect test sets dropEffect in every
   // dragover; these are the operations Chromium chooses when none is set.
   it.each([

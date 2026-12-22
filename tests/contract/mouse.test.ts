@@ -376,6 +376,28 @@ describe("Mouse", () => {
     await page.locator("input").click({ force: true });
   });
 
+  it("throws when up() ends a drag along a slider that stayed where it was", async () => {
+    document.body.innerHTML = "<input type=range>";
+    const page = createPage();
+    const { x, y, width, height } = (await page
+      .locator("input")
+      .boundingBox())!;
+    const middle = { x: x + width / 2, y: y + height / 2 };
+
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x + 30, middle.y);
+    await expect(page.mouse.up()).rejects.toThrow(
+      "mouse.up: The drag did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
+    );
+
+    // The next drag starts afresh, and this one goes across the slider.
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x, middle.y + 100);
+    await page.mouse.up();
+  });
+
   it("does not focus a scroll container a press lands in", async () => {
     document.body.innerHTML = `
       <input id=input style="position: absolute; left: 10px; top: 10px; width: 80px; height: 30px">

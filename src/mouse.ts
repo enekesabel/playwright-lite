@@ -26,7 +26,7 @@ import {
 import { validateFloat, validateInteger } from "./protocolValidation";
 import { RemovalWatch } from "./removalWatch";
 import type { Press, TopLayer } from "./topLayer";
-import { valueControl, type ValueControl } from "./valueControl";
+import { sliderDrag, valueControl, type ValueControl } from "./valueControl";
 
 type MouseButton = "left" | "middle" | "right";
 type Point = { x: number; y: number };
@@ -141,6 +141,7 @@ export class BrowserMouse implements Mouse {
     await api("mouse.up", async () => {
       const { button, clickCount } = pressOptions(options);
       await this.#pointer.release(button, clickCount, { action: "mouse.up" });
+      this.#pointer.assertControlChanged();
     });
   }
 
@@ -240,6 +241,8 @@ export class Pointer {
   private layerPress: Press | undefined;
   /** The control the last press should have changed, unless the page canceled it. */
   private pressedControl: ValueControl | undefined;
+  /** Checks what the held left button dragged, unless the page canceled its press. */
+  private draggedSlider: ReturnType<typeof sliderDrag>;
   /** The HTML drag in progress, from the move that starts it to its drop or cancel. */
   private drag: ActiveDrag | undefined;
   /** A canceled `pointerdown` withholds `mousedown`, `mousemove` and `mouseup` until every button is up. */
@@ -350,13 +353,15 @@ export class Pointer {
 
   /**
    * Throws when the last press landed on a slider or an option that kept its
-   * value. Called once the input is complete, so the page has seen all of it
+   * value, or dragged a slider that did. Called once the input is complete, so the page has seen all of it
    * and may have changed the value itself.
    */
   assertControlChanged() {
-    const control = this.pressedControl;
-    this.pressedControl = undefined;
-    control?.assertChanged();
+    const { pressedControl, draggedSlider } = this;
+    this.pressedControl = this.draggedSlider = undefined;
+    pressedControl?.assertChanged();
+    if (this.pressed.has("left")) this.draggedSlider = draggedSlider;
+    else draggedSlider?.(this.position);
   }
 
   /**
@@ -578,7 +583,7 @@ export class Pointer {
       this.fireDrag(source, "dragstart", pressPoint, store)
     );
     if (!started) return;
-    this.pressedControl = undefined;
+    this.pressedControl = this.draggedSlider = undefined;
     this.clickTargetSet = false;
     this.clickTarget.element = undefined;
     const captured = this.mouseCapture.current;
@@ -723,6 +728,7 @@ export class Pointer {
     if (this.drag) return;
     this.dragPress = undefined;
     this.pressedControl = undefined;
+    if (button === "left") this.draggedSlider = undefined;
     if (first) this.observeCapture();
     const fields = {
       button: BUTTONS[button].code,
@@ -762,6 +768,7 @@ export class Pointer {
         });
         if (!allowed) return;
         this.pressedControl = control;
+        if (button === "left") this.draggedSlider = sliderDrag(current, point);
         this.defaultPress(current, button, clickCount, point);
         if (button === "left" && clickCount <= 1) this.dragPress = point;
       });
