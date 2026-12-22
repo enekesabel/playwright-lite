@@ -108,7 +108,7 @@ Escape closes the top popover or modal `<dialog>`, and a click beside an open po
 - In Firefox and WebKit, the click on the backdrop that closes a `closedby="any"` dialog still reaches the page as a `click` in Playwright; here it does not.
 - After the page canceled a dialog's `cancel` event, the next Escape closes the dialog unless a key or a click came between. Modifier and lock keys, such as Shift and Caps Lock, count as such a key only in WebKit, as in Playwright.
 - Dialogs and popovers that a script opens before the first key or click on the page behave as one in Playwright: a single Escape closes them all, and the page cannot cancel it. Here Escape closes the top one, and the page can cancel it once.
-- When a script opened a modal dialog before the first key or click on the page, and a key or click then opens a second one over it, the page cannot cancel Escape on the second in Playwright; here it can, once.
+- When a script opened a modal dialog before the first key or click on the page, and a key press or `page.mouse.click()` then opens a second one over it, the page cannot cancel Escape on the second in Playwright; here it can, once.
 
 </details>
 
