@@ -167,6 +167,40 @@ describe("Locator.dragTo", () => {
     }
   );
 
+  // Firefox and WebKit draw a thumb of 20 pixels on a thinner slider too, and
+  // Chromium one of 16, so the same place can belong to another value.
+  it("drags a thin slider close to its next step", async () => {
+    document.body.innerHTML = `<input type=range step=25 value=75 style="width: 200px; height: 10px; margin: 0">`;
+    const input = createPage().locator("input");
+    const drag = input.dragTo(input, {
+      sourcePosition: { x: 145, y: 5 },
+      targetPosition: { x: 168, y: 5 },
+    });
+
+    if (server.browser === "chromium") {
+      await drag;
+      expect(await input.inputValue()).toBe("75");
+    } else await expect(drag).rejects.toThrow("did not move the slider");
+  });
+
+  it.each([
+    ["maximum", 100, 199, 190],
+    ["minimum", 0, 1, 10],
+  ])(
+    "drags a thin slider at its %s to where its thumb stands",
+    async (_, value, from, to) => {
+      document.body.innerHTML = `<input type=range value=${value} style="width: 200px; height: 10px; margin: 0">`;
+      const input = createPage().locator("input");
+
+      await input.dragTo(input, {
+        sourcePosition: { x: from, y: 5 },
+        targetPosition: { x: to, y: 5 },
+      });
+
+      expect(await input.inputValue()).toBe(String(value));
+    }
+  );
+
   // WebKit moves the slider for the press already.
   it("drags a slider by the edge of its thumb to where its middle stands", async () => {
     document.body.innerHTML = slider();
