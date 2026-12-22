@@ -71,9 +71,10 @@ const NETWORK_IDLE_TIMEOUT = 500;
 const REQUEST_LOG_LIMIT = 100;
 
 /**
- * How many bytes of response bodies the document keeps for `body()`. They live
- * in the page's own memory, where Playwright leaves them to the browser, which
- * also drops the oldest ones past a limit of its own.
+ * How many bytes of finished response bodies the document keeps for `body()`,
+ * and how many of each one still arriving. They live in the page's own memory,
+ * where Playwright leaves them to the browser, which also drops the oldest ones
+ * past a limit of its own.
  */
 const BODY_LOG_LIMIT = 20 * 1024 * 1024;
 
