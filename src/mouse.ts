@@ -735,8 +735,11 @@ export class Pointer {
     this.clickTargetSet = true;
     this.clickTarget.element = targets.mouse();
     this.host.topLayer.userActive();
-    if (button === "left")
-      this.layerPress = this.host.topLayer.pressed(targets.pointer(), point);
+    // Chromium closes nothing when another button is down during the press.
+    this.layerPress =
+      button === "left" && this.pressed.size === 1
+        ? this.host.topLayer.pressed(targets.pointer(), point)
+        : undefined;
     const pointerAllowed = await this.task(() =>
       this.fire(
         targets.pointer(),

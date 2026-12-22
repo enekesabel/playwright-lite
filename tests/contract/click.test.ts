@@ -1014,6 +1014,31 @@ describe("A click beside an open popover", () => {
     await page.locator("#out").click();
     expect([isOpen("#m"), isOpen("#p")]).toEqual([true, false]);
   });
+
+  it.each([
+    ["left", "right", "left", "right"],
+    ["left", "right", "right", "left"],
+    ["right", "left", "left", "right"],
+    ["right", "left", "right", "left"],
+  ] as const)(
+    "leaves it open for overlapping buttons: %s and %s down, %s and %s up",
+    async (down, down2, up, up2) => {
+      document.body.innerHTML = `<div id=p popover style="${style}">p</div>`;
+      popover("#p").showPopover();
+      const { mouse } = createPage();
+      await mouse.move(20, 20);
+
+      await mouse.down({ button: down });
+      await mouse.down({ button: down2 });
+      await mouse.up({ button: up });
+      await mouse.up({ button: up2 });
+      const overlapped = isOpen("#p");
+      await mouse.down();
+      await mouse.up();
+
+      expect([overlapped, isOpen("#p")]).toEqual([true, false]);
+    }
+  );
 });
 
 describe("A click on the backdrop of a modal dialog", () => {
