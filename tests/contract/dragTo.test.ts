@@ -235,23 +235,48 @@ describe("Locator.dragTo", () => {
     else await expect(drag).rejects.toThrow("did not move the slider");
   });
 
-  it("leaves no slider error behind for a later call when it times out", async () => {
+  it.each<[string, string, (page: ReturnType<typeof createPage>) => unknown]>([
+    [
+      "a right click",
+      "",
+      (page) => page.locator("#end").click({ button: "right" }),
+    ],
+    ["mouse.up()", "", (page) => page.mouse.up()],
+    [
+      "mouse.up() after a press beside its thumb",
+      "value=0",
+      (page) => page.mouse.up(),
+    ],
+  ])(
+    "leaves no slider error behind for %s when it times out",
+    async (_, attributes, later) => {
+      document.body.innerHTML = slider(attributes);
+      const page = createPage();
+      document.addEventListener(
+        "pointerup",
+        () => {
+          const until = performance.now() + 600;
+          while (performance.now() < until);
+        },
+        { once: true, signal: listeners.signal }
+      );
+      await expect(
+        page.locator("input").dragTo(page.locator("#end"), { timeout: 500 })
+      ).rejects.toThrow("Timeout 500ms exceeded");
+
+      await later(page);
+    }
+  );
+
+  it("leaves the slider error to the mouse.up() that ends it when it times out before its release", async () => {
     document.body.innerHTML = slider();
     const page = createPage();
-    const end = page.locator("#end");
-    document.addEventListener(
-      "pointerup",
-      () => {
-        const until = performance.now() + 600;
-        while (performance.now() < until);
-      },
-      { once: true, signal: listeners.signal }
-    );
     await expect(
-      page.locator("input").dragTo(end, { timeout: 500 })
-    ).rejects.toThrow("Timeout 500ms exceeded");
+      page.locator("input").dragTo(page.locator("#none"), { timeout: 200 })
+    ).rejects.toThrow("Timeout 200ms exceeded");
+    await page.mouse.move(180, 18);
 
-    await end.click({ button: "right" });
+    await expect(page.mouse.up()).rejects.toThrow("did not move the slider");
   });
 
   // Contract coverage: the pinned drop-effect test sets dropEffect in every
