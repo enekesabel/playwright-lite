@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any -- intentional casts to test runtime validation */
 import { describe, expect, it } from "vitest";
 import { server } from "vitest/browser";
 
@@ -274,24 +273,19 @@ describe("Locator.click", () => {
     expect(document.activeElement).not.toBe(button);
   });
 
-  it("bounds a suspended stability check without a late click", async () => {
-    document.body.innerHTML = '<button id="button">Click</button>';
+  it("bounds a stability check that never ends without a late click", async () => {
+    document.body.innerHTML = `
+      <style>@keyframes slide { to { transform: translateX(100px); } }</style>
+      <button id="button" style="animation: slide 1s infinite alternate linear">Click</button>`;
     const button = document.querySelector("#button")!;
     let clicks = 0;
     button.addEventListener("click", () => clicks++);
-    const requestAnimationFrame = window.requestAnimationFrame;
-    window.requestAnimationFrame = (() =>
-      0) as typeof window.requestAnimationFrame;
-    try {
-      const page = createPage();
-      await expect(
-        page.locator("#button").click({ timeout: 20 } as any)
-      ).rejects.toThrow("Timeout 20ms exceeded");
-      expect(clicks).toBe(0);
-    } finally {
-      window.requestAnimationFrame = requestAnimationFrame;
-    }
-  }, 500);
+
+    await expect(
+      createPage().locator("#button").click({ timeout: 100 })
+    ).rejects.toThrow("Timeout 100ms exceeded");
+    expect(clicks).toBe(0);
+  });
 
   it("click succeeds without options", async () => {
     document.body.innerHTML = "<button>ok</button>";

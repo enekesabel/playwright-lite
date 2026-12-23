@@ -17,7 +17,7 @@ import { compressCallLog } from "./callLog";
 import { deadlineDelay, expiresAtOnce } from "./deadline";
 import { AdapterTimeoutError } from "./errors";
 import { isTargetClosedError, TargetClosedError } from "./lifetime";
-import { timersFor } from "./timers";
+import { now, timersFor } from "./timers";
 import {
   validateBoolean,
   validateFloat,
@@ -1318,12 +1318,21 @@ let renderer: Promise<Renderer> | undefined;
 
 /**
  * SnapDOM loads with the first capture, bound to the page globals as they are
- * then, and is reused after; a failed load is forgotten, so a later capture
- * tries again.
+ * then and to this package's clock, and is reused after; a failed load is
+ * forgotten, so a later capture tries again. Of `Date` and `performance` it
+ * uses only `now()`, to measure how long it has waited.
  */
 function loadRenderer(): Promise<Renderer> {
   renderer ??= (import("@zumer/snapdom") as unknown as Promise<RendererModule>)
-    .then((module) => module.createRenderer(pageGlobals()).snapdom)
+    .then(
+      (module) =>
+        module.createRenderer({
+          ...pageGlobals(),
+          ...timersFor(window),
+          performance: { now },
+          Date: { now },
+        }).snapdom
+    )
     .catch((error: unknown) => {
       renderer = undefined;
       throw error;

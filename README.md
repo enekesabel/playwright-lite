@@ -197,7 +197,8 @@ Playwright runs its page scripts in an isolated world, which no change the page 
 - The built-ins it keeps are `Node`, `Element`, `NodeFilter`, `HTMLElement`, `Document`, `ShadowRoot`, `MutationObserver`, `Event`, `CustomEvent`, `EventTarget`, `Map`, `Set`, `WeakMap`, `WeakSet`, `Promise`, `Symbol`, `Error`, `TypeError`, `RegExp`, `Array`, `Object`, `URL`, `Date`, `JSON` and `Math`. Each is the page's global when you call `createPage()`, if that is still a function (an object, for `JSON` and `Math`), and otherwise the one playwright-lite took when it loaded.
 - A global the page deleted before playwright-lite loaded stays missing: with `Node` deleted, `click()` throws `Cannot read properties of undefined (reading 'ELEMENT_NODE')`.
 - A change to a built-in's methods or prototype reaches playwright-lite: after `Array.prototype.map = null` or `JSON.stringify = null`, `click()` throws a `TypeError`.
-- Every other global, such as `MouseEvent`, `KeyboardEvent`, `InputEvent`, `DataTransfer`, `getComputedStyle` or `setTimeout`, is read from the page when used: with `MouseEvent` deleted, `click()` throws a `TypeError`, and with `setTimeout` deleted, `click()`, `fill()` and `waitForTimeout()` do.
+- The clock, which is `setTimeout`, `requestAnimationFrame` and `performance.now()`, stays the one playwright-lite took when it loaded. A fake clock installed later, such as Sinon's or Vitest's, neither holds up a wait or a timeout nor brings it forward. One installed before that holds up every wait, so load playwright-lite first.
+- Every other global, such as `MouseEvent`, `KeyboardEvent`, `InputEvent`, `DataTransfer` or `getComputedStyle`, is read from the page when used: with `MouseEvent` deleted, `click()` throws a `TypeError`.
 
 </details>
 

@@ -48,7 +48,7 @@ import {
   type PageExpectationResult,
 } from "./page";
 import { rejectUnsupportedOptions } from "./protocolValidation";
-import { timersFor } from "./timers";
+import { now, timersFor } from "./timers";
 import {
   Promise,
   Error,
@@ -452,7 +452,7 @@ async function raceAgainstDeadline<T>(
       if (!deadline) return;
       timer = timers.setTimeout(
         () => resolve({ timedOut: true }),
-        Math.max(0, deadline - performance.now())
+        Math.max(0, deadline - now())
       );
     }),
   ]).finally(() => timers.clearTimeout(timer));
@@ -468,7 +468,7 @@ async function pollAgainstDeadline<T>(
   const lastInterval = remainingIntervals.pop() ?? 1_000;
   let lastResult: T | undefined;
   while (true) {
-    if (deadline && performance.now() >= deadline) break;
+    if (deadline && now() >= deadline) break;
     const received = await raceAgainstDeadline(
       () => Promise.resolve().then(callback),
       deadline
@@ -478,7 +478,7 @@ async function pollAgainstDeadline<T>(
     if (!received.result.continuePolling)
       return { result: lastResult, timedOut: false };
     const interval = remainingIntervals.shift() ?? lastInterval;
-    if (deadline && deadline <= performance.now() + interval) break;
+    if (deadline && deadline <= now() + interval) break;
     await new Promise<void>((resolve) => timers.setTimeout(resolve, interval));
   }
   return { result: lastResult, timedOut: true };
@@ -490,7 +490,7 @@ async function toPass(
   options: { intervals?: number[]; timeout?: number } = {}
 ): Promise<SyncExpectationResult> {
   const timeout = options.timeout ?? 0;
-  const deadline = timeout ? performance.now() + timeout : 0;
+  const deadline = timeout ? now() + timeout : 0;
   const timeoutMessage = `Timeout ${timeout}ms exceeded while waiting on the predicate`;
   const result = await pollAgainstDeadline<unknown>(
     async () => {
@@ -1823,7 +1823,7 @@ async function invokePollMatcher(
     );
 
   const timeout = info.poll?.timeout ?? info.timeout ?? DEFAULT_EXPECT_TIMEOUT;
-  const deadline = timeout ? performance.now() + timeout : 0;
+  const deadline = timeout ? now() + timeout : 0;
   const timeoutMessage = `Timeout ${timeout}ms exceeded while waiting on the predicate`;
   const result = await pollAgainstDeadline<Error | undefined>(
     async () => {

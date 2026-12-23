@@ -2,6 +2,8 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { commands } from "vitest/browser";
 import type { Page } from "@playwright/test";
 
+// Before the package, which takes the clock when it loads.
+import { speedUpClock } from "../clock";
 import { ADAPTER_TIMEOUT_ERROR } from "../../../src/errors";
 import { createPage, expect as browserExpect } from "../../../src/index";
 import { pendingFont } from "../fonts";
@@ -510,16 +512,9 @@ describe("default timeout values", () => {
   });
 
   // Pinned client/timeoutSettings.ts has one default for every call but an
-  // assertion. The page's clock runs 1000 times as fast, which `createPage()`
-  // takes with the other globals.
+  // assertion.
   it("waits 30 s for every call given no timeout", async () => {
-    const { Date: PageDate, setTimeout: pageTimeout } = window;
-    const start = PageDate.now();
-    window.Date = class extends PageDate {
-      static now = () => start + (PageDate.now() - start) * 1_000;
-    } as DateConstructor;
-    window.setTimeout = ((run: () => void, delay = 0) =>
-      pageTimeout(run, delay / 1_000)) as typeof window.setTimeout;
+    speedUpClock(1_000);
     try {
       const page = createPage();
       for (const [apiName, run, setup] of timeoutCases) {
@@ -534,10 +529,7 @@ describe("default timeout values", () => {
         }
       }
     } finally {
-      window.Date = PageDate;
-      window.setTimeout = pageTimeout;
-      // Later pages take the document's own clock again.
-      createPage();
+      speedUpClock(1);
     }
   });
 

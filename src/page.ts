@@ -78,7 +78,7 @@ import { TopLayer } from "./topLayer";
 import { BrowserTouchscreen, supportsTouch } from "./touchscreen";
 import { PageWebMCP } from "./webmcp";
 import { inputTaskFor } from "./inputTask";
-import { timersFor } from "./timers";
+import { now, timersFor } from "./timers";
 import type { Disposable, Keyboard, Locator, Page } from "@playwright/test";
 import type { ByRoleOptions, LocatorOptions } from "./locator";
 import { LOCATOR_BRAND, LocatorImpl } from "./locator";
@@ -120,7 +120,6 @@ import {
   Array,
   Object,
   URL,
-  Date,
   JSON,
   Math,
 } from "virtual:playwright-lite-globals";
@@ -1079,9 +1078,9 @@ export class PageImpl {
     // `_expect` below logs its document reads on this same schedule.
     let retryIndex = 0;
 
-    while (Date.now() < deadline) {
+    while (now() < deadline) {
       const backoff = expectationBackoff(timeout, retryIndex++);
-      const delay = Math.min(backoff, Math.max(0, deadline - Date.now()));
+      const delay = Math.min(backoff, Math.max(0, deadline - now()));
       if (
         delay > 0 &&
         !(await waitForExpectationRetry(this.window, delay, signal))
@@ -1188,12 +1187,12 @@ export class PageImpl {
     let nextLogAt = 0;
     const check = () => {
       const last = read();
-      if (last.matches === isNot && Date.now() >= nextLogAt) {
+      if (last.matches === isNot && now() >= nextLogAt) {
         log.push(
           `  locator resolved to ${this.previewNode(this.document.documentElement)}`,
           `  unexpected value "${last.received}"`
         );
-        nextLogAt = Date.now() + expectationBackoff(timeout, retryIndex++);
+        nextLogAt = now() + expectationBackoff(timeout, retryIndex++);
       }
       return last;
     };
@@ -1258,7 +1257,7 @@ export class PageImpl {
     // Pinned `Frame.expect` finishes its one-shot check even past the
     // deadline and retries no further. A URL predicate waits through the
     // client's `waitForURL`, whose own timer still runs.
-    if (!predicate && Date.now() >= handlerDeadline.expiresAt)
+    if (!predicate && now() >= handlerDeadline.expiresAt)
       return unmatched("timedOut", last);
 
     let result: PageExpectationResult | undefined;
@@ -1292,7 +1291,7 @@ export class PageImpl {
       // One deadline for the whole assertion, as in the pinned Frame.expect:
       // the observation gets what the first checkpoint left of the timeout.
       deadlineDelay(timeout)
-        ? Math.max(1, handlerDeadline.expiresAt - Date.now())
+        ? Math.max(1, handlerDeadline.expiresAt - now())
         : 0,
       signal
     );
@@ -1888,7 +1887,7 @@ export class PageImpl {
     let lastError: Error | undefined;
 
     while (true) {
-      if (Date.now() >= deadline.expiresAt)
+      if (now() >= deadline.expiresAt)
         throw new AdapterTimeoutError(
           `Timeout ${deadline.timeout}ms exceeded.${lastError ? ` ${lastError.message}` : ""}`,
           { cause: lastError }
@@ -1915,7 +1914,7 @@ export class PageImpl {
           : result === "error:notconnected"
             ? new Error(`Element is not connected for locator ${label}`)
             : new Error("Options not found");
-      const remaining = deadline.expiresAt - Date.now();
+      const remaining = deadline.expiresAt - now();
       if (remaining <= 0)
         throw new AdapterTimeoutError(
           `Timeout ${deadline.timeout}ms exceeded. ${lastError.message}`,
@@ -3639,7 +3638,7 @@ export class PageImpl {
     // Pinned client/locator.ts `_withElement` hands the rest of the deadline
     // on; an expired one leaves no time, which the capture reports.
     const remaining =
-      expiresAt === Infinity ? 0 : Math.max(1, expiresAt - Date.now());
+      expiresAt === Infinity ? 0 : Math.max(1, expiresAt - now());
     const browserWindow = this.window;
     return capture({
       apiName,
@@ -4360,7 +4359,7 @@ export class PageImpl {
   private assertActionDeadline(deadline: ActionDeadline | undefined) {
     if (deadline?.signal?.aborted) throw actionAborted(deadline.signal, true);
     if (deadline?.refused) throw deadline.refused.error;
-    if (deadline && Date.now() >= deadline.expiresAt)
+    if (deadline && now() >= deadline.expiresAt)
       throw new AdapterTimeoutError(`Timeout ${deadline.timeout}ms exceeded.`);
   }
 
@@ -4388,7 +4387,7 @@ export class PageImpl {
   ) {
     this.assertActionDeadline(deadline);
     if (!durationMs || durationMs <= 0) return;
-    const remaining = deadline ? deadline.expiresAt - Date.now() : durationMs;
+    const remaining = deadline ? deadline.expiresAt - now() : durationMs;
     // Without a deadline (`page.keyboard`), closing the page still ends it.
     const signal = deadline?.signal ?? this.lifetime.signal;
     const completed = await waitForExpectationRetry(
@@ -4695,7 +4694,7 @@ export class PageImpl {
       new AdapterTimeoutError(`Timeout ${deadline.timeout}ms exceeded.`);
 
     while (true) {
-      if (deadline.expiresAt !== Infinity && Date.now() >= deadline.expiresAt)
+      if (deadline.expiresAt !== Infinity && now() >= deadline.expiresAt)
         throw timeoutError();
       // Pinned dom.ts waits for an element state through _retryAction, which
       // runs the locator handlers before every attempt.
@@ -4712,12 +4711,12 @@ export class PageImpl {
           "elementHandle.waitForElementState: Element is not attached to the DOM"
         );
       if (matches) return;
-      if (deadline.expiresAt !== Infinity && Date.now() >= deadline.expiresAt)
+      if (deadline.expiresAt !== Infinity && now() >= deadline.expiresAt)
         throw timeoutError();
       await this.wait(
         deadline.expiresAt === Infinity
           ? 10
-          : Math.min(10, deadline.expiresAt - Date.now())
+          : Math.min(10, deadline.expiresAt - now())
       );
     }
   }
@@ -4768,8 +4767,8 @@ export class PageImpl {
       )
         return null;
 
-      if (Date.now() >= deadline) throw timeoutError();
-      const delay = Math.min(QUERY_RETRY_DELAY, deadline - Date.now());
+      if (now() >= deadline) throw timeoutError();
+      const delay = Math.min(QUERY_RETRY_DELAY, deadline - now());
       if (!(await waitForExpectationRetry(this.window, delay, signal)))
         throw actionAborted(signal!, true);
     }
@@ -4858,7 +4857,7 @@ export class PageImpl {
         return await evaluate(element);
       } catch (error) {
         if (!isRetryableQueryError(error)) throw error;
-        const remaining = deadline - Date.now();
+        const remaining = deadline - now();
         if (remaining <= 0)
           throw new AdapterTimeoutError(
             `Timeout ${timeout}ms exceeded.${queryCallLog(selector)}${handlerLog.join("")}`,
@@ -4913,7 +4912,7 @@ export class PageImpl {
   ): Promise<T> {
     if (deadline?.signal?.aborted) throw actionAborted(deadline.signal, true);
     // An expired deadline is the caller's timeout, described by the caller.
-    if (deadline && Date.now() >= deadline.expiresAt) throw timeoutError();
+    if (deadline && now() >= deadline.expiresAt) throw timeoutError();
     if (!deadline) return operation;
 
     let timeoutHandle: number | undefined;
@@ -4926,7 +4925,7 @@ export class PageImpl {
         if (deadline.expiresAt !== Infinity)
           timeoutHandle = this.timers.setTimeout(
             () => reject(timeoutError()),
-            Math.max(0, deadline.expiresAt - Date.now())
+            Math.max(0, deadline.expiresAt - now())
           );
         if (deadline.signal) {
           onAbort = () => reject(actionAborted(deadline.signal!, true));
@@ -5033,7 +5032,7 @@ export class PageImpl {
     };
 
     while (true) {
-      if (Date.now() >= deadline.expiresAt) throwTimeout();
+      if (now() >= deadline.expiresAt) throwTimeout();
       // Pinned dom.ts _retryAction runs the locator handlers before every
       // attempt of an action that is not forced, except the drop that ends a
       // drag, lest a handler move the mouse in the middle of the drag.
@@ -5071,7 +5070,7 @@ export class PageImpl {
         if (!force)
           await this.ensureActionable(element, states, deadline, timeoutError);
         if (!force) logPointerLine(`  element is ${stateLabel}`);
-        if (Date.now() >= deadline.expiresAt) throwTimeout();
+        if (now() >= deadline.expiresAt) throwTimeout();
         logPointerLine("  scrolling into view if needed");
         if (actionName === "scroll into view") {
           // Pinned crPage.scrollRectIntoViewIfNeeded reports `error:notvisible`
@@ -5097,7 +5096,7 @@ export class PageImpl {
         const point = checkHitTarget
           ? this.ensureReceivesEvents(element, position, force)
           : actionPoint(element, position, this.window);
-        if (Date.now() >= deadline.expiresAt) throwTimeout();
+        if (now() >= deadline.expiresAt) throwTimeout();
         // Input into the element must reach it through closed roots too.
         return { element: learnClosedRoots(element), point };
       } catch (error) {
@@ -5112,7 +5111,7 @@ export class PageImpl {
         )
           throw error;
         lastError = asError(error);
-        const remaining = deadline.expiresAt - Date.now();
+        const remaining = deadline.expiresAt - now();
         let delay = logsAttempts
           ? [0, 20, 100, 100, 500][Math.min(retry++, 4)]
           : ACTION_RETRY_DELAY;

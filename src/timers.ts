@@ -22,8 +22,7 @@ type BrowserWindow = Window & typeof globalThis;
  * - an animation frame becomes a timed wait of one frame.
  *
  * While the document is visible, every wait is armed on the window's own
- * function: its timers as the page has them at each call, and its animation
- * frames as they were when these timers were created. A wait armed while
+ * function, as it was when these timers were created. A wait armed while
  * visible moves to the hidden path when the document is hidden before it
  * fires.
  */
@@ -54,6 +53,18 @@ interface Pending {
 
 export const timersFor = perWindow(createTimers);
 
+// Taken when the package loads, so that a fake clock the page has installed by
+// the first `createPage()` does not become the clock of every later wait.
+if (typeof window !== "undefined") timersFor(window);
+
+const monotonicTime = performance.now.bind(performance);
+
+/**
+ * The time every deadline is counted in, in whole milliseconds: the browser's
+ * own, taken when the package loads, since a page's fake clock can stand still.
+ */
+export const now = () => Math.floor(monotonicTime());
+
 function createTimers(browserWindow: BrowserWindow): Timers {
   const document = browserWindow.document;
   const pending = new Map<number, Pending>();
@@ -64,11 +75,12 @@ function createTimers(browserWindow: BrowserWindow): Timers {
   let listening = false;
 
   // Bound once, like pinned `UtilityScript.builtins`, so a page that swaps
-  // them later (fake timers) does not reach the stability check.
+  // them later (fake timers) does not hold up a wait or its timeout.
+  const setTimer = browserWindow.setTimeout?.bind(browserWindow);
+  const clearTimer = browserWindow.clearTimeout?.bind(browserWindow);
   const requestFrame = browserWindow.requestAnimationFrame?.bind(browserWindow);
   const cancelFrame = browserWindow.cancelAnimationFrame?.bind(browserWindow);
   const hidden = () => document.visibilityState === "hidden";
-  const now = () => browserWindow.performance.now();
   const remaining = (entry: Pending) => Math.max(0, entry.due - now());
   const listen = () => {
     if (listening) return;
@@ -114,7 +126,7 @@ function createTimers(browserWindow: BrowserWindow): Timers {
   };
 
   const armClamped = (id: number, entry: Pending) => {
-    browserWindow.setTimeout(() => fire(id), remaining(entry));
+    setTimer(() => fire(id), remaining(entry));
   };
 
   const armHidden = (id: number, entry: Pending) => {
@@ -132,8 +144,8 @@ function createTimers(browserWindow: BrowserWindow): Timers {
       const frame = requestFrame((time) => fire(id, time));
       entry.cancelVisible = () => cancelFrame(frame);
     } else {
-      const timer = browserWindow.setTimeout(() => fire(id), delay);
-      entry.cancelVisible = () => browserWindow.clearTimeout(timer);
+      const timer = setTimer(() => fire(id), delay);
+      entry.cancelVisible = () => clearTimer(timer);
     }
   };
 
