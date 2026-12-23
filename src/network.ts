@@ -10,6 +10,7 @@ import {
   Object,
   URL,
   JSON,
+  Array,
 } from "virtual:playwright-lite-globals";
 
 /**
@@ -25,7 +26,6 @@ import {
 type NativeRequest = globalThis.Request;
 type NativeResponse = globalThis.Response;
 type NativeFetch = typeof globalThis.fetch;
-type NativeRequestInfo = Parameters<NativeFetch>[0];
 type NativeRequestInit = Parameters<NativeFetch>[1];
 type XhrOpen = typeof XMLHttpRequest.prototype.open;
 type XhrSetRequestHeader = typeof XMLHttpRequest.prototype.setRequestHeader;
@@ -759,28 +759,41 @@ export class NetworkObservation {
     thisArg: unknown,
     args: unknown[]
   ): unknown {
+    const input = args[0] as NativeRequest;
+    let init = args[1] as NativeRequestInit;
+    // Headers given as an iterator can be read only once, and both the
+    // Request below and the call read them.
+    if (typeof (init?.headers as { next?: unknown })?.next === "function") {
+      const entries = init!.headers as Iterable<[string, string]>;
+      init = { ...init, headers: Array.from(entries) };
+      args = [input, init];
+    }
     let request: NativeRequest;
     try {
       // Pinned Fetch: `fetch(input, init)` starts by constructing this same
-      // Request, so the caller's input is consumed either way. That constructed
-      // Request is what reaches the network, because building it from a
-      // body-carrying input leaves the input itself unusable.
-      request = new this.window.Request(
-        args[0] as NativeRequestInfo,
-        args[1] as NativeRequestInit
-      );
+      // Request, so it has the URL, method and headers that reach the network.
+      // That uses up the body of a `Request` input, unless `init` has its own.
+      const copied = typeof input?.clone === "function" && init?.body == null;
+      request = new this.window.Request(copied ? input.clone() : input, init);
+      // Unread, the copy would keep all that the call sends, and the page
+      // could not cancel its stream.
+      if (copied) request.body?.cancel().catch(() => {});
     } catch {
       // `fetch` reports a malformed input as a rejection, not as a throw.
       // Hand the call over untouched and report nothing.
       return Reflect.apply(original, thisArg, args);
     }
 
-    const postData = readableBody((args[1] as NativeRequestInit)?.body);
-    // A receiver the platform rejects still throws here, before anything is
-    // reported, so a call that never reached the network reports nothing.
-    const result = Reflect.apply(original, thisArg, [
-      request,
-    ]) as Promise<NativeResponse>;
+    const postData = readableBody(init?.body);
+    // The page may have put a stub or wrapper over `fetch`, so the call goes
+    // on as the page made it. A receiver the platform rejects still throws
+    // here, before anything is reported, so a call that never reached the
+    // network reports nothing.
+    const result = Reflect.apply(
+      original,
+      thisArg,
+      args
+    ) as Promise<NativeResponse>;
 
     const observed = new ObservedRequest({
       url: request.url,
