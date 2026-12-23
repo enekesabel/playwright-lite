@@ -139,7 +139,7 @@ const mouseDifferences = {
       "The browser also selects text by dragging, opens its context menu and autoscrolls.",
   },
   up: {
-    lite: "Dispatches `pointerup`, `mouseup` and a `click`, `auxclick` or `dblclick` on the element holding pointer capture, or else on the nearest common ancestor of the press and release targets; during a drag it drops instead, as [Drag and drop](#drag-and-drop) describes.",
+    lite: "Dispatches `pointerup`, `mouseup` and a `click`, `auxclick` or `dblclick` on the element holding pointer capture, or else on the nearest common ancestor of the press and release targets; during a drag it drops instead, as [Drag and drop](#drag-and-drop) describes. Throws when a drag should have moved a slider and the browser did not; see [Limits](#limits).",
     playwright: "Drops a native HTML drag.",
   },
   wheel: {

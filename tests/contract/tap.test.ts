@@ -114,6 +114,28 @@ describe("Locator.tap", () => {
 
     expect(points).toEqual(["15,27"]);
   });
+
+  it("reports no slider error of a mouse drag that timed out before it", async () => {
+    emulateTouch();
+    document.body.innerHTML = `
+      <input type=range style="display: block; width: 200px; margin: 0">
+      <button style="margin-left: 300px">a</button>`;
+    const page = createPage();
+    const button = page.locator("button");
+    document.addEventListener(
+      "pointerup",
+      () => {
+        const until = performance.now() + 600;
+        while (performance.now() < until);
+      },
+      { once: true, signal: listeners.signal }
+    );
+    await expect(
+      page.locator("input").dragTo(button, { timeout: 500 })
+    ).rejects.toThrow("Timeout 500ms exceeded");
+
+    await button.tap();
+  });
 });
 
 describe("A tap beside an open popover", () => {

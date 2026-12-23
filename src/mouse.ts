@@ -33,7 +33,7 @@ import {
 import { validateFloat, validateInteger } from "./protocolValidation";
 import { RemovalWatch } from "./removalWatch";
 import type { Press, TopLayer } from "./topLayer";
-import { valueControl, type ValueControl } from "./valueControl";
+import { sliderDrag, valueControl, type ValueControl } from "./valueControl";
 
 type MouseButton = "left" | "middle" | "right";
 type Point = { x: number; y: number };
@@ -162,6 +162,7 @@ export class BrowserMouse implements Mouse {
     await api("mouse.up", async () => {
       const { button, clickCount } = pressOptions(options);
       await this.#pointer.release(button, clickCount, { action: "mouse.up" });
+      this.#pointer.assertControlChanged();
     });
   }
 
@@ -253,6 +254,10 @@ export class Pointer {
   private layerPress: Press | undefined;
   /** The control the last press should have changed, unless the page canceled it. */
   private pressedControl: ValueControl | undefined;
+  /** Checks what the held left button dragged, unless the page canceled its press. */
+  private draggedSlider: ReturnType<typeof sliderDrag>;
+  /** Where the left button last came up, which a concurrent action's move cannot shift. */
+  private leftReleasedAt: Point = { x: 0, y: 0 };
   /** The selection the last press landed in, until its release places the caret. */
   private keptSelection: KeptSelection | undefined;
   /** The HTML drag in progress, from the move that starts it to its drop or cancel. */
@@ -364,13 +369,25 @@ export class Pointer {
 
   /**
    * Throws when the last press landed on a slider or an option that kept its
-   * value. Called once the input is complete, so the page has seen all of it
-   * and may have changed the value itself.
+   * value, or dragged a slider that did. Called once the input is complete, so
+   * the page has seen all of it and may have changed the value itself.
    */
   assertControlChanged() {
-    const control = this.pressedControl;
-    this.pressedControl = undefined;
-    control?.assertChanged();
+    const { pressedControl, draggedSlider } = this;
+    this.pressedControl = this.draggedSlider = undefined;
+    pressedControl?.assertChanged();
+    if (this.pressed.has("left")) this.draggedSlider = draggedSlider;
+    else draggedSlider?.(this.leftReleasedAt);
+  }
+
+  /**
+   * Drops the checks of a drag that failed after its release, which would
+   * otherwise throw from a later call. While the button is held they stay for
+   * the `mouse.up()` that ends the drag.
+   */
+  forgetReleasedControl() {
+    if (!this.pressed.has("left"))
+      this.pressedControl = this.draggedSlider = undefined;
   }
 
   /**
@@ -599,7 +616,7 @@ export class Pointer {
       this.fireDrag(source, "dragstart", pressPoint, store)
     );
     if (!started) return;
-    this.pressedControl = undefined;
+    this.pressedControl = this.draggedSlider = undefined;
     this.clickTargetSet = false;
     this.clickTarget.element = undefined;
     const captured = this.mouseCapture.current;
@@ -747,6 +764,7 @@ export class Pointer {
     if (this.drag) return;
     this.dragPress = undefined;
     this.pressedControl = undefined;
+    if (button === "left") this.draggedSlider = undefined;
     this.keptSelection = undefined;
     if (first) this.observeCapture();
     const fields = {
@@ -790,6 +808,7 @@ export class Pointer {
         });
         if (!allowed) return;
         this.pressedControl = control;
+        if (button === "left") this.draggedSlider = sliderDrag(current, point);
         this.keptSelection = this.defaultPress(
           current,
           button,
@@ -841,6 +860,7 @@ export class Pointer {
     point: Point
   ) {
     this.pressed.delete(button);
+    if (button === "left") this.leftReleasedAt = point;
     this.lastButton = undefined;
     this.dragPress = undefined;
     let kept = this.keptSelection;

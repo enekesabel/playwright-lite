@@ -406,9 +406,12 @@ describe("Mouse", () => {
     await page.mouse.move(x + 60, y + 5);
     await expect(page.mouse.down()).rejects.toThrow(`mouse.down: ${slide}`);
     await page.mouse.up();
+    // WebKit moves the slider for the press, but not for the drag.
     await expect(
       page.locator("input").dragTo(page.locator("select"))
-    ).rejects.toThrow(`locator.dragTo: ${slide}`);
+    ).rejects.toThrow(
+      /^locator\.dragTo: The (?:press|drag) did not move the slider, /
+    );
     await expect(options.nth(1).click()).rejects.toThrow(
       `locator.click: ${select}`
     );
@@ -429,6 +432,28 @@ describe("Mouse", () => {
     slider.onmousedown = null;
     slider.disabled = true;
     await page.locator("input").click({ force: true });
+  });
+
+  it("throws when up() ends a drag along a slider that stayed where it was", async () => {
+    document.body.innerHTML = "<input type=range>";
+    const page = createPage();
+    const { x, y, width, height } = (await page
+      .locator("input")
+      .boundingBox())!;
+    const middle = { x: x + width / 2, y: y + height / 2 };
+
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x + 30, middle.y);
+    await expect(page.mouse.up()).rejects.toThrow(
+      "mouse.up: The drag did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead."
+    );
+
+    // The next drag starts afresh, and this one goes across the slider.
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x, middle.y + 100);
+    await page.mouse.up();
   });
 
   // Contract coverage: no pinned spec presses inside a scroll container.

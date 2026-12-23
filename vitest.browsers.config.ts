@@ -23,8 +23,9 @@ const notYet = files([
   "touchscreen",
   // Expects Chromium's text for an invalid XPath.
   "isVisible",
-  // Finds three bugs that are still open, and uses `moveBefore()`, which
-  // WebKit does not have.
+  // Finds two bugs that are still open, clicks the options of a list box, which
+  // WebKit reports as covered by their `<select>`, and uses `moveBefore()`,
+  // which WebKit does not have.
   "mouse",
   // Allows 20 ms for a message that takes longer on a busy machine.
   "selectOption",
