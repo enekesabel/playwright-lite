@@ -43,6 +43,7 @@ import type { Page } from "@playwright/test";
 import {
   isPlaywrightLitePage,
   isURLPredicateExpectation,
+  resolveBaseURL,
   type LocatorExpectationOptions,
   type LocatorExpectationResult,
   type PageExpectationResult,
@@ -1472,6 +1473,8 @@ async function toHaveURL(
           ),
       })
     );
+  if (typeof expected === "string")
+    expected = resolveBaseURL(undefined, expected).resolved;
   const timeout =
     options.timeout ?? (this as MatcherContext & { timeout: number }).timeout;
   const result = await page._expect("to.have.url", {
