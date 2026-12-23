@@ -1458,16 +1458,20 @@ export class PageImpl {
       apiMethod,
       log
     );
-    await this.performPointerAction(
-      target,
-      labels.target,
-      "move and up",
-      { ...shared, position: targetPosition, steps },
-      deadline,
-      undefined,
-      apiMethod,
-      log
-    );
+    try {
+      await this.performPointerAction(
+        target,
+        labels.target,
+        "move and up",
+        { ...shared, position: targetPosition, steps },
+        deadline,
+        undefined,
+        apiMethod,
+        log
+      );
+    } finally {
+      this.pointer.forgetReleasedControl();
+    }
   }
 
   /** Pinned dom.ts owns the ordering: actionability, scroll, hit interception,
@@ -2667,6 +2671,8 @@ export class PageImpl {
       // Pinned close discards the page's document and its highlights with it.
       this.dropHighlights();
       this.emit("close", this);
+      // Its responses hold their bodies, and a script can keep a closed page.
+      this.requestLog.length = 0;
     });
   }
 

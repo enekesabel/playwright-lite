@@ -139,7 +139,7 @@ const mouseDifferences = {
       "The browser also selects text by dragging, opens its context menu and autoscrolls.",
   },
   up: {
-    lite: "Dispatches `pointerup`, `mouseup` and a `click`, `auxclick` or `dblclick` on the element holding pointer capture, or else on the nearest common ancestor of the press and release targets; during a drag it drops instead, as [Drag and drop](#drag-and-drop) describes. Throws when a drag leaves a slider where it was pressed; see [Limits](#limits).",
+    lite: "Dispatches `pointerup`, `mouseup` and a `click`, `auxclick` or `dblclick` on the element holding pointer capture, or else on the nearest common ancestor of the press and release targets; during a drag it drops instead, as [Drag and drop](#drag-and-drop) describes. Throws when a drag should have moved a slider and the browser did not; see [Limits](#limits).",
     playwright: "Drops a native HTML drag.",
   },
   wheel: {
@@ -369,11 +369,12 @@ export const objectSections: readonly ObjectSection[] = [
       },
       {
         member: "`failure().errorText`",
-        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
+        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason, or `AbortError: The page canceled the response body.`; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
         playwright: "The browser's `net::ERR_*` code.",
       },
     ],
     differences: [
+      "Response bodies are kept in the page's own memory, where Playwright leaves them to the browser. Of the finished ones only the newest 20 MB are kept: `body()`, `text()` and `json()` reject for an older one, and for a single one above 20 MB, unless they were already waiting for it, and `Response.finished()` still resolves. The 20 MB do not cover bodies that are still arriving: each of those can hold up to 20 MB more, or its whole size while one of these calls waits for it, so many downloads at once can take much more memory.",
       "A redirect chain is one request and one response: the request reports the URL the document asked for, the response the final URL, and no event fires per hop.",
     ],
     edgeCases: [

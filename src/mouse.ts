@@ -381,6 +381,16 @@ export class Pointer {
   }
 
   /**
+   * Drops the checks of a drag that failed after its release, which would
+   * otherwise throw from a later call. While the button is held they stay for
+   * the `mouse.up()` that ends the drag.
+   */
+  forgetReleasedControl() {
+    if (!this.pressed.has("left"))
+      this.pressedControl = this.draggedSlider = undefined;
+  }
+
+  /**
    * Pinned crInput.ts tap: one touch point pressed and lifted at `point`,
    * which Chromium turns into touch pointer events and touch events on the
    * element under it and, unless a touch event was canceled, a tap gesture's
@@ -404,8 +414,6 @@ export class Pointer {
     const capture = new PointerCapture(touch.pointerId, () => down);
     this.touchCaptures.add(capture);
     this.observeCapture();
-    // A mouse drag that timed out as it ended was never checked.
-    if (!this.pressed.has("left")) this.draggedSlider = undefined;
     try {
       await this.tapDown(point, touch, capture, () => (down = false));
       this.assertControlChanged();
@@ -756,8 +764,7 @@ export class Pointer {
     if (this.drag) return;
     this.dragPress = undefined;
     this.pressedControl = undefined;
-    // The first press too, since a drag that timed out as it ended was never checked.
-    if (first || button === "left") this.draggedSlider = undefined;
+    if (button === "left") this.draggedSlider = undefined;
     this.keptSelection = undefined;
     if (first) this.observeCapture();
     const fields = {
