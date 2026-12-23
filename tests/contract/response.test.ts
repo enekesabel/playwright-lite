@@ -248,7 +248,6 @@ describe("Response", () => {
     (await response.body()).length;
 
   it("drops the oldest bodies past 20 MB once nobody waits for them", async () => {
-    const url = URL.createObjectURL(new Blob(["a".repeat(8 * 1024 * 1024)]));
     const page = observe();
     const responses: Response[] = [];
     const awaited: Promise<Uint8Array>[] = [];
@@ -259,10 +258,9 @@ describe("Response", () => {
     // Synchronous, so all three have finished before any `body()` gets its bytes.
     for (let index = 0; index < 3; index++) {
       const xhr = new XMLHttpRequest();
-      xhr.open("GET", url, false);
+      xhr.open("GET", contractUrl("/__large-text/8"), false);
       xhr.send();
     }
-    URL.revokeObjectURL(url);
 
     expect((await Promise.all(awaited)).map((body) => body.length)).toEqual(
       Array(3).fill(8 * 1024 * 1024)

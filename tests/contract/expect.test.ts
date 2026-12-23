@@ -981,15 +981,9 @@ describe("Page assertions", () => {
     });
     window.setTimeout(() => controller.abort(new Error("stop it")), 10);
     const aborted = (await pending.catch((error: Error) => error)) as Error;
-    expect(withoutHtmlAttributes(aborted.message)).toBe(
-      "expect(page).toHaveTitle(expected) failed\n\n" +
-        'Expected: "Hello"\n' +
-        'Received: "Bye"\n\n' +
-        "Call log:\n" +
-        '  - Expect "toHaveTitle" with timeout 200ms\n' +
-        "    - locator resolved to <html>…</html>\n" +
-        '    - unexpected value "Bye"\n' +
-        "  - operation was aborted: stop it\n"
+    // One attempt or more, depending on how much a busy machine fits in.
+    expect(withoutHtmlAttributes(aborted.message)).toMatch(
+      /^expect\(page\)\.toHaveTitle\(expected\) failed\n\nExpected: "Hello"\nReceived: "Bye"\n\nCall log:\n {2}- Expect "toHaveTitle" with timeout 200ms\n {4}(?:- |\d+ × )locator resolved to <html>…<\/html>\n {4,}- unexpected value "Bye"\n {2}- operation was aborted: stop it\n$/
     );
 
     // Contract coverage: the corpus never fails a negated page assertion.

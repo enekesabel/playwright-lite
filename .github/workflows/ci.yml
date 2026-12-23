@@ -78,8 +78,9 @@ jobs:
           path: ${{ runner.temp }}/package/*.tgz
           if-no-files-found: error
 
-  # The contract tests vitest.browsers.config.ts lists in Firefox and WebKit,
-  # which the package also supports. "check" runs the whole suite in Chromium.
+  # The contract tests in Firefox and WebKit, which the package also supports,
+  # except the files vitest.browsers.config.ts leaves out. "check" runs the
+  # whole suite in Chromium.
   browsers:
     name: Firefox and WebKit
     needs: release-please
@@ -100,7 +101,11 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm exec playwright install --with-deps firefox webkit
       - run: pnpm generate:injected
-      - run: pnpm test:browsers
+      # One browser at a time: side by side they slow each other down enough
+      # for tests with short timeouts to fail.
+      - run: pnpm test:browsers --project firefox
+      - run: pnpm test:browsers --project webkit
+        if: ${{ !cancelled() }}
 
   # Decides whether this PR can affect the corpus. The skip-list names the paths
   # the corpus never reads; a change to any other path, including one nobody
