@@ -85,6 +85,81 @@ describe("Locator.click", () => {
     expect(events).toEqual([]);
   });
 
+  // The pinned disabled-fieldset tests click only native controls. The events
+  // are what real Playwright's click sends to each of these in Chromium.
+  it.each([
+    ["a link", "<a id=target href='#clicked'>link</a>"],
+    ["a role=button", "<div id=target role=button>button</div>"],
+    ["plain text", "<span id=target>text</span>"],
+    ["a checkbox in its legend", "<legend><input id=target type=checkbox>"],
+  ])("clicks %s inside a disabled fieldset", async (_, content) => {
+    document.body.innerHTML = `<fieldset disabled>${content}</fieldset>`;
+    const target = document.querySelector("#target")!;
+    const events: string[] = [];
+    for (const type of ["mousedown", "mouseup", "click"])
+      target.addEventListener(type, (event) => {
+        events.push(type);
+        if (target.matches("a")) event.preventDefault();
+      });
+
+    await createPage().locator("#target").click();
+
+    expect(events).toEqual(["mousedown", "mouseup", "click"]);
+    if (target instanceof HTMLInputElement) expect(target.checked).toBe(true);
+  });
+
+  /** A form control of the page's own, showing `shadow`. */
+  function ownControl(shadow: string): string {
+    if (!customElements.get("own-control"))
+      customElements.define(
+        "own-control",
+        class extends HTMLElement {
+          static formAssociated = true;
+          connectedCallback() {
+            this.attachShadow({ mode: "open" }).innerHTML =
+              this.getAttribute("shadow")!;
+          }
+        }
+      );
+    return `<own-control shadow="${shadow}">Save</own-control>`;
+  }
+
+  it.each([
+    ["a button", "button", () => "<button>Save</button>"],
+    [
+      "the page's own control",
+      "own-control",
+      () => ownControl("<slot></slot>"),
+    ],
+  ])(
+    "sends no mousedown or click to %s that a fieldset disables",
+    async (_, selector, content) => {
+      document.body.innerHTML = `<fieldset disabled>${content()}</fieldset>`;
+      const events: string[] = [];
+      for (const type of ["pointerdown", "mousedown", "pointerup", "click"])
+        document
+          .querySelector(selector)!
+          .addEventListener(type, () => events.push(type));
+
+      await createPage().locator(selector).click({ force: true });
+
+      expect(events).toEqual(["pointerdown", "pointerup"]);
+    }
+  );
+
+  it("clicks a button inside the page's own control that a fieldset disables", async () => {
+    document.body.innerHTML = `<fieldset disabled>${ownControl("<button>Save</button>")}</fieldset>`;
+    let clicks = 0;
+    document
+      .querySelector("own-control")!
+      .shadowRoot!.querySelector("button")!
+      .addEventListener("click", () => clicks++);
+
+    await createPage().locator("own-control button").click();
+
+    expect(clicks).toBe(1);
+  });
+
   it("keeps the actionability timeout message when the deadline expires mid-action", async () => {
     document.body.innerHTML = "<button>ok</button>";
     const page = createPage();
