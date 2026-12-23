@@ -9,6 +9,7 @@ import {
 } from "virtual:playwright-lite-evaluation";
 
 import { AdapterElementHandle } from "./elementHandle";
+import { errorText } from "./errorStack";
 import { AdapterJSHandle } from "./jsHandle";
 import { TargetClosedError } from "./lifetime";
 import type { PageImpl } from "./page";
@@ -351,7 +352,5 @@ function normalizeExpression(expression: string, isFunction: boolean): string {
 function evaluationError(error: unknown): Error {
   // The browser evaluation delegate wraps callback exceptions in
   // JavaScriptErrorInEvaluate: an Error whose message retains the browser description.
-  return new Error(
-    error instanceof Error ? error.stack || String(error) : String(error)
-  );
+  return new Error(error instanceof Error ? errorText(error) : String(error));
 }

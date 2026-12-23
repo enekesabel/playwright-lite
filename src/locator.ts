@@ -992,24 +992,6 @@ export function isPlaywrightLiteLocator(value: unknown): boolean {
 }
 
 /**
- * Extracts the selector string from a branded locator.
- * Throws diagnostically for non-locator values and cross-page locators.
- */
-export function extractSelector(
-  locator: unknown,
-  callerPage: PageImpl,
-  paramName: string
-): string {
-  const brand = requireBrand(locator, paramName);
-  if (brand.ownerPage !== callerPage)
-    throw new Error(
-      `${paramName}: locator belongs to a different Page; ` +
-        `cross-page filter locators are not supported`
-    );
-  return brand.getSelector();
-}
-
-/**
  * Resolves the matching DOM elements for a branded locator.
  * Throws for non-locator values.
  */

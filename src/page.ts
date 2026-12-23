@@ -1,4 +1,5 @@
 import { inputShadowRoot, learnClosedRoots } from "./closedShadowRoots";
+import { isWebKit } from "./caret";
 import { Evaluation } from "./evaluation";
 import type { EvaluationFunction, EvaluationOptions } from "./evaluation";
 import {
@@ -73,6 +74,7 @@ import {
 import { inputFilePayloads, type InputFiles } from "./inputFiles";
 import { keyboardLayout, type KeyboardKeyDescription } from "./keyboardLayout";
 import { BrowserMouse, Pointer } from "./mouse";
+import { TopLayer } from "./topLayer";
 import { BrowserTouchscreen, supportsTouch } from "./touchscreen";
 import { PageWebMCP } from "./webmcp";
 import { inputTaskFor } from "./inputTask";
@@ -148,16 +150,20 @@ type LocatorExpectationAttempt = {
   /** What the call log names as `locator resolved to …`. */
   resolvedTo?: string;
   missing: boolean;
+  /** Takes the ARIA snapshot a failure reports for this check. */
+  ariaSnapshot?: () => string | undefined;
 };
 
 const DEFAULT_EXPECT_TIMEOUT = 5_000;
 const EXPECT_RETRY_BACKOFF = [20, 50, 100, 100, 500];
-const DEFAULT_ACTION_TIMEOUT = 1_000;
-const DEFAULT_NAVIGATION_TIMEOUT = 30_000;
-/** Pinned client/timeoutSettings.ts `DEFAULT_PLAYWRIGHT_TIMEOUT`. */
+/**
+ * Pinned client/timeoutSettings.ts: every call that takes a timeout, except an
+ * assertion, has this default. `page.evaluate()` takes none and has no limit.
+ */
 const DEFAULT_PLAYWRIGHT_TIMEOUT = 30_000;
 const ACTION_RETRY_DELAY = 50;
-const DEFAULT_QUERY_TIMEOUT = 0;
+/** The most lines a browser inserts without a pause a user would notice. */
+const LONG_TEXT_LINES = 100;
 const QUERY_RETRY_DELAY = 50;
 const CURRENT_DOCUMENT_WAIT_POLL_DELAY = 20;
 
@@ -350,6 +356,11 @@ type ExpectCapableInjectedScript = {
     element: Element,
     options: { mode: "default" }
   ): string;
+  _ariaSnapshotForExpect(
+    element: Element,
+    options: { expression: string } & Record<string, unknown>,
+    frameVisible: boolean
+  ): string | undefined;
 };
 
 type ActionState = "visible" | "enabled" | "editable" | "stable" | "non-inert";
@@ -531,6 +542,7 @@ export class PageImpl {
   readonly touchscreen: BrowserTouchscreen;
   /** The pointer `mouse`, `touchscreen` and the pointer actions share. */
   private readonly pointer: Pointer;
+  readonly topLayer: TopLayer;
   readonly evaluation: Evaluation;
   readonly localStorage: PageWebStorage;
   readonly sessionStorage: PageWebStorage;
@@ -592,10 +604,16 @@ export class PageImpl {
     this.document = browserWindow.document;
     this.keyboard = new BrowserKeyboard(this);
     inputTaskFor(browserWindow);
+    this.topLayer = new TopLayer({
+      window: browserWindow,
+      query: (selector) => this.resolveAll(selector),
+      deepActiveElement: () => this.deepActiveElement(),
+    });
     this.pointer = new Pointer({
       window: browserWindow,
       modifiers: () => this.keyboard.modifierState(),
       deepActiveElement: () => this.deepActiveElement(),
+      topLayer: this.topLayer,
       assertDeadline: (deadline) => this.assertInputDeadline(deadline),
       wait: (durationMs, deadline) =>
         this.waitWithinActionDeadline(durationMs, deadline),
@@ -610,7 +628,7 @@ export class PageImpl {
     this.localStorage = new PageWebStorage(this, "local");
     this.sessionStorage = new PageWebStorage(this, "session");
     this.webmcp = new PageWebMCP(this, (timeout) =>
-      this.resolveTimeout(timeout, DEFAULT_PLAYWRIGHT_TIMEOUT)
+      this.resolveTimeout(timeout)
     );
     this.network = networkObservationFor(browserWindow);
     this.dialogs = dialogObservationFor(browserWindow);
@@ -771,12 +789,6 @@ export class PageImpl {
 
   previewNode(node: Node): string {
     return this.injected.previewNode(node);
-  }
-
-  requireSingle(selector: string, label: string): Element {
-    const element = this.resolveLocatorElement(selector, true);
-    if (!element) throw new Error(`No elements found for locator ${label}`);
-    return element;
   }
 
   // ── State ───────────────────────────────────────────────────────
@@ -1002,7 +1014,7 @@ export class PageImpl {
         signal,
         log,
         lastAttempt && {
-          received: lastAttempt.received,
+          received: withAriaSnapshot(lastAttempt),
           errorMessage: lastAttempt.missing
             ? "Error: element(s) not found"
             : undefined,
@@ -1310,9 +1322,7 @@ export class PageImpl {
       // Pinned `_expectInternal` attaches a page-wide ARIA snapshot to a
       // failing check that found no element, unless the value is a list.
       if (attempt.matches === !!options.isNot && !isArray) {
-        const ariaSnapshot = this.bodyAriaSnapshot();
-        if (ariaSnapshot)
-          attempt.received = { ...attempt.received, ariaSnapshot };
+        attempt.ariaSnapshot = () => this.bodyAriaSnapshot();
       }
       return attempt;
     }
@@ -1329,15 +1339,24 @@ export class PageImpl {
         selector
       );
 
-    const injected = this.injected as typeof this.injected &
+    // The pinned script takes an ARIA snapshot for every failing check. On a
+    // large page that freezes the app under automation at each retry, so the
+    // checks run without it and the assertion's failure takes the last one.
+    const pinned = this.injected as typeof this.injected &
       ExpectCapableInjectedScript;
+    const injected: typeof pinned = Object.create(pinned, {
+      _ariaSnapshotForExpect: { value: () => undefined },
+    });
+    const expectation = { expression, ...options };
     const result = await injected.expect(
       elements[0],
-      { expression, ...options },
+      expectation,
       elements,
       frameVisible
     );
     return {
+      ariaSnapshot: () =>
+        pinned._ariaSnapshotForExpect(elements[0], expectation, frameVisible),
       matches: result.matches,
       received: result.received,
       resolvedTo: isArray
@@ -1568,11 +1587,7 @@ export class PageImpl {
                 action === "dblclick" ? 2 : (options.clickCount ?? 1),
                 options.delay,
                 { deadline, action },
-                options.steps,
-                () => {
-                  if (!target.element.isConnected)
-                    throw new Error("Element is not connected");
-                }
+                options.steps
               );
             else
               await this.pointer.moveTo(
@@ -1598,6 +1613,7 @@ export class PageImpl {
             throw new Error(
               `Element does not receive pointer events: ${interception.hitTargetDescription}`
             );
+          if (action === "move and up") this.pointer.assertControlChanged();
           if (
             !options.trial &&
             checked !== undefined &&
@@ -2439,7 +2455,7 @@ export class PageImpl {
   ): Promise<unknown> {
     // Pinned `Waiter` arms this deadline in the client, so the timeout never
     // meets the protocol validator.
-    const timeout = this.clientTimeout(options.timeout, DEFAULT_ACTION_TIMEOUT);
+    const timeout = this.clientTimeout(options.timeout);
     const delay = deadlineDelay(timeout);
     const { predicate } = options;
     // The pinned wait rejects on `close` unless `close` is the event awaited;
@@ -2494,7 +2510,12 @@ export class PageImpl {
     if (!entries) this.listeners.set(event, (entries = []));
     if (prepend) entries.unshift(entry);
     else entries.push(entry);
-    this.observeHost();
+    try {
+      this.observeHost();
+    } catch (error) {
+      this.unsubscribe(event, entry);
+      throw error;
+    }
     return this;
   }
 
@@ -2515,8 +2536,11 @@ export class PageImpl {
   private emit(event: string, payload: unknown) {
     const log = (error: unknown) =>
       this.window.console.error(`page.on("${event}"): listener failed`, error);
-    for (const entry of [...(this.listeners.get(event) ?? [])]) {
-      if (entry.once) this.unsubscribe(event, entry);
+    const entries = [...(this.listeners.get(event) ?? [])];
+    // Before any listener runs, because one can raise the event again, and a
+    // `once` listener would then run for that one too.
+    for (const entry of entries) if (entry.once) this.unsubscribe(event, entry);
+    for (const entry of entries) {
       try {
         const result = entry.listener(payload);
         if (typeof (result as { then?: unknown })?.then === "function")
@@ -2643,6 +2667,8 @@ export class PageImpl {
       // Pinned close discards the page's document and its highlights with it.
       this.dropHighlights();
       this.emit("close", this);
+      // Its responses hold their bodies, and a script can keep a closed page.
+      this.requestLog.length = 0;
     });
   }
 
@@ -3100,7 +3126,8 @@ export class PageImpl {
    * navigation and resolves null. Without it, or in a document whose
    * Navigation API has no entries, Location starts the navigation and only a
    * fragment change counts. A navigation the page cancels
-   * never commits, so like a blocked one it waits until the timeout.
+   * never commits, so like a blocked one it waits until the timeout or the
+   * page's close.
    * Full-document navigation ends this execution; it never resolves with a
    * fabricated Response or destination-ready result in the old document.
    * Relative URLs use document.baseURI. Custom referer and AbortSignal are
@@ -3120,11 +3147,7 @@ export class PageImpl {
       options.waitUntil === undefined ? "load" : options.waitUntil
     );
     if (typeof url !== "string") throw new Error("goto URL must be a string");
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const timeout = this.resolveTimeout(options.timeout, true);
     const delay = deadlineDelay(timeout);
     // Native relative URLs use this document's base, not a Node test config.
     const target = URL.canParse(url, this.document.baseURI)
@@ -3165,9 +3188,12 @@ export class PageImpl {
         loadState.release();
         this.window.removeEventListener("load", check);
         this.document.removeEventListener("readystatechange", check);
+        signal.removeEventListener("abort", onClose);
         if (error) reject(error);
         else resolve(null);
       };
+      const { signal } = this.lifetime;
+      const onClose = () => settle(this.lifetime.interruption());
       const check = () => {
         if (!navigation)
           committed = fragmentOnly && this.window.location.href === target.href;
@@ -3175,6 +3201,7 @@ export class PageImpl {
       };
       this.window.addEventListener("load", check);
       this.document.addEventListener("readystatechange", check);
+      signal.addEventListener("abort", onClose);
       // If navigation is blocked or does not replace the document (e.g. 204),
       // time out rather than claiming destination readiness. Zero disables it.
       if (delay)
@@ -3337,10 +3364,7 @@ export class PageImpl {
     return withAbortPrefix(apiName, async () => {
       options = validatedAriaSnapshotOptions(options);
       if (options.signal?.aborted) throw actionAborted(options.signal, false);
-      const timeout = this.resolveTimeout(
-        options.timeout,
-        DEFAULT_QUERY_TIMEOUT
-      );
+      const timeout = this.resolveTimeout(options.timeout);
       if (expiresAtOnce(timeout))
         throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       // A direct call can precede parser-blocking resources that a protocol round trip would wait for.
@@ -3548,7 +3572,7 @@ export class PageImpl {
         window: browserWindow,
         encoding,
         preparation: encoding,
-        timeout: this.resolveTimeout(options.timeout, DEFAULT_ACTION_TIMEOUT),
+        timeout: this.resolveTimeout(options.timeout),
         signal,
         title: "taking page screenshot",
         describe: (element) => this.previewNode(element),
@@ -3581,10 +3605,7 @@ export class PageImpl {
     const encoding = pageScreenshotEncoding(apiName, options, maskTarget);
     const signal = this.lifetime.bind(options.signal);
     if (signal?.aborted) throw actionAborted(signal, false);
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_ACTION_TIMEOUT
-    );
+    const timeout = this.resolveTimeout(options.timeout);
     const expiresAt = deadlineExpiry(timeout);
     let element: Element;
     if (typeof target === "string") {
@@ -3840,10 +3861,7 @@ export class PageImpl {
       // Pinned checks an aborted signal before the server checks the
       // timeout, and the server checks the interval once its task runs.
       if (signal.aborted) throw actionAborted(signal, false);
-      const timeout = this.resolveTimeout(
-        options?.timeout,
-        DEFAULT_PLAYWRIGHT_TIMEOUT
-      );
+      const timeout = this.resolveTimeout(options?.timeout);
       if (typeof polling === "number" && polling <= 0)
         throw new Error("Cannot poll with non-positive interval: " + polling);
       const timeoutError = () =>
@@ -4042,11 +4060,7 @@ export class PageImpl {
    * number option wins, and anything else falls back to the page's defaults,
    * then its context's. A default set to a non-number comes back as given.
    */
-  private clientTimeout(
-    explicit: unknown,
-    fallback: number,
-    navigation = false
-  ): unknown {
+  private clientTimeout(explicit: unknown, navigation = false): unknown {
     if (typeof explicit === "number") return explicit;
     if (navigation && this.defaultNavigationTimeout !== undefined)
       return this.defaultNavigationTimeout;
@@ -4055,7 +4069,7 @@ export class PageImpl {
     if (navigation && context.navigationTimeout !== undefined)
       return context.navigationTimeout;
     if (context.timeout !== undefined) return context.timeout;
-    return fallback;
+    return DEFAULT_PLAYWRIGHT_TIMEOUT;
   }
 
   /**
@@ -4065,11 +4079,7 @@ export class PageImpl {
    * reads it.
    */
   private urlPredicateTimeout(timeout: unknown): number {
-    const resolved = this.clientTimeout(
-      timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const resolved = this.clientTimeout(timeout, true);
     return typeof resolved === "number" ? resolved : deadlineDelay(resolved);
   }
 
@@ -4077,13 +4087,9 @@ export class PageImpl {
    * The timeout of a call the pinned client sends to the server, which
    * checks it as the call metadata's `timeout: tFloat`.
    */
-  private resolveTimeout(
-    explicit: unknown,
-    fallback: number,
-    navigation = false
-  ): number {
+  private resolveTimeout(explicit: unknown, navigation = false): number {
     return validateCallFloat(
-      this.clientTimeout(explicit, fallback, navigation),
+      this.clientTimeout(explicit, navigation),
       "timeout"
     );
   }
@@ -4110,11 +4116,7 @@ export class PageImpl {
       );
     // The pinned client sends these navigations to the server, which checks
     // their timeout; the wait that follows reads the same value.
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const timeout = this.resolveTimeout(options.timeout, true);
     if (expiresAtOnce(timeout))
       throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
     return waitUntil;
@@ -4176,11 +4178,7 @@ export class PageImpl {
   ): Promise<void> {
     // Pinned `Waiter` arms this deadline in the client, so the timeout never
     // meets the protocol validator.
-    const timeout = this.clientTimeout(
-      options.timeout,
-      DEFAULT_NAVIGATION_TIMEOUT,
-      true
-    );
+    const timeout = this.clientTimeout(options.timeout, true);
     const signal = this.lifetime.bind(options.signal);
 
     await withAbortPrefix(apiName, async () => {
@@ -4334,7 +4332,7 @@ export class PageImpl {
     let effectiveTimeout = 0;
     let refused: { error: unknown } | undefined;
     try {
-      effectiveTimeout = this.resolveTimeout(timeout, DEFAULT_ACTION_TIMEOUT);
+      effectiveTimeout = this.resolveTimeout(timeout);
     } catch (error) {
       refused = { error };
     }
@@ -4396,6 +4394,10 @@ export class PageImpl {
     );
     if (!completed) throw actionAborted(signal, true);
     this.assertActionDeadline(deadline);
+    // A timer can fire just before the clock reaches the deadline, most often
+    // in Firefox. The check above then passes a wait the deadline cut short.
+    if (deadline && remaining < durationMs)
+      throw new AdapterTimeoutError(`Timeout ${deadline.timeout}ms exceeded.`);
   }
 
   private async wait(durationMs: number | undefined) {
@@ -4551,10 +4553,7 @@ export class PageImpl {
     // AI-mode snapshots retain their immediate single-document behavior, yet
     // the server still checks and runs the call under its timeout.
     if (options.mode === "ai") {
-      const timeout = this.resolveTimeout(
-        options.timeout,
-        DEFAULT_QUERY_TIMEOUT
-      );
+      const timeout = this.resolveTimeout(options.timeout);
       if (expiresAtOnce(timeout))
         throw new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       return this.injectedAriaSnapshot(
@@ -4731,10 +4730,7 @@ export class PageImpl {
     const state = options.state ?? "visible";
     const signal = this.lifetime.bind(options.signal);
     if (signal?.aborted) throw actionAborted(signal, false);
-    const timeout = this.resolveTimeout(
-      options.timeout,
-      DEFAULT_ACTION_TIMEOUT
-    );
+    const timeout = this.resolveTimeout(options.timeout);
     const deadline = deadlineExpiry(timeout);
     const handlerLog: string[] = [];
     const timeoutError = () =>
@@ -4821,8 +4817,7 @@ export class PageImpl {
     const signal = this.lifetime.bind(options?.signal);
     if (signal?.aborted) throw actionAborted(signal, false);
     const timeout =
-      actionDeadline?.timeout ??
-      this.resolveTimeout(options?.timeout, DEFAULT_QUERY_TIMEOUT);
+      actionDeadline?.timeout ?? this.resolveTimeout(options?.timeout);
     const deadline = actionDeadline?.expiresAt ?? deadlineExpiry(timeout);
     const handlerLog: string[] = [];
     if (expiresAtOnce(timeout))
@@ -5239,7 +5234,49 @@ export class PageImpl {
       nativeScrollIntoViewIfNeeded.call(element);
       return;
     }
-    this.scrollIntoView(element);
+    this.centerIfNeeded(element);
+  }
+
+  /**
+   * What pinned Firefox does, whose document has no `scrollIntoViewIfNeeded`:
+   * from the inside out, each scrollport centers the element on an axis,
+   * unless the element is fully inside it or covers it there.
+   */
+  private centerIfNeeded(element: Element) {
+    const ports: Element[] = [];
+    for (let port = flatTreeParent(element); port; port = flatTreeParent(port))
+      ports.push(port);
+    const scrollTo = (align: "nearest" | "center") =>
+      element.scrollIntoView({
+        block: align,
+        inline: align,
+        behavior: "instant",
+      });
+    // One scrollport per pass, since where it puts the element decides
+    // whether the next one out shows it.
+    for (let pass = 0; pass < ports.length; pass++) {
+      const start = ports.map((port) => ({
+        port,
+        left: port.scrollLeft,
+        top: port.scrollTop,
+      }));
+      // "nearest" scrolls in the same cases, but only to the edge.
+      scrollTo("nearest");
+      const inner = start.find(
+        ({ port, left, top }) =>
+          port.scrollLeft !== left || port.scrollTop !== top
+      );
+      if (!inner) return;
+      const keepLeft = inner.port.scrollLeft === inner.left;
+      const keepTop = inner.port.scrollTop === inner.top;
+      scrollTo("center");
+      for (const { port, left, top } of start)
+        port.scrollTo({
+          left: port !== inner.port || keepLeft ? left : undefined,
+          top: port !== inner.port || keepTop ? top : undefined,
+          behavior: "instant",
+        });
+    }
   }
 
   private ensureReceivesEvents(
@@ -5336,11 +5373,24 @@ export class PageImpl {
     value: string,
     deadline: ActionDeadline
   ) {
+    this.assertActionDeadline(deadline);
+    // InjectedScript.fill has focused the element and selected its text.
+    // Playwright's server then answers `needsinput` with Keyboard.insertText,
+    // or with the Delete key for an empty value, so the browser itself edits
+    // the text: it applies maxlength and fires change once the element loses
+    // focus, and an editor that reconciles the DOM itself can cancel the
+    // beforeinput and insert the text through its own model.
+    if (value === "") {
+      if (this.deleteSelection(element)) return;
+    } else {
+      if (!this.dispatchBeforeInput(element, value, "insertText")) return;
+      const long = this.writeLongText(element, value);
+      const text = long?.rest ?? value;
+      if (!this.dispatchTextInput(element, text)) return long?.undoIfCanceled();
+      if (this.insertTextAtCaret(element, text, "insertText")) return;
+    }
+    // The browser refused the edit, or a focus handler moved the focus away.
     if (isFillableInputWithoutSelection(element, this.window)) {
-      // Pinned InjectedScript has already validated and selected this input.
-      // Its browser keyboard path cannot be represented with setRangeText:
-      // these fillable input types deliberately do not support selection APIs.
-      this.assertActionDeadline(deadline);
       setNativeInputValue(
         element,
         isNumberInput(element, this.window) ? value.trim() : value,
@@ -5349,23 +5399,53 @@ export class PageImpl {
       this.dispatchInputEvent(element);
       return;
     }
-
-    this.assertActionDeadline(deadline);
-    // Playwright's server answers `needsinput` with Keyboard.insertText, so a
-    // rich-text editor sees a beforeinput it can take over before the browser
-    // edits the DOM. The in-document Keyboard.insertText path does the same
-    // here for a contenteditable host that InjectedScript.fill has focused
-    // and selected: an editor that reconciles the DOM itself cancels the
-    // beforeinput and inserts the text through its own model. Playwright
-    // presses Delete for an empty value; the DOM replacement below covers
-    // that case and a host that leaves the events alone but refuses the
-    // editing command.
-    if (isContentEditable(element) && value !== "") {
-      if (!this.dispatchBeforeInput(element, value, "insertText")) return;
-      if (!this.dispatchTextInput(element, value)) return;
-      if (this.insertTextAtCaret(element, value, "insertText")) return;
-    }
     this.replaceSelectedText(element, value);
+  }
+
+  /**
+   * Writes all but the last character of a long text into the focused textarea
+   * and returns that character, for the browser to insert.
+   *
+   * Chromium and WebKit take longer for each line they insert, and the page is
+   * frozen until they are done: 2,000 lines take seconds. One character is
+   * enough for the browser to count the edit as the user's.
+   */
+  private writeLongText(element: Element, value: string) {
+    if (
+      !isTextArea(element, this.window) ||
+      this.deepActiveElement() !== element ||
+      value.split("\n", LONG_TEXT_LINES + 1).length <= LONG_TEXT_LINES
+    )
+      return undefined;
+    const { value: before, selectionStart, selectionEnd, maxLength } = element;
+    let text = value.replace(/\r\n?/g, "\n");
+    // The browser applies maxlength only to what it inserts itself.
+    if (maxLength >= 0)
+      text = text
+        .slice(
+          0,
+          Math.max(0, maxLength - before.length + selectionEnd - selectionStart)
+        )
+        // Half of a character that no longer fits.
+        .replace(/\p{Surrogate}$/u, "");
+    const rest = /[^]$/u.exec(text)?.[0];
+    if (!rest) return undefined;
+    element.setRangeText(
+      text.slice(0, -rest.length),
+      selectionStart,
+      selectionEnd,
+      "end"
+    );
+    const written = element.value;
+    return {
+      rest,
+      /** The page canceled the text input, so the field keeps its old value. */
+      undoIfCanceled: () => {
+        if (element.value !== written) return;
+        element.setRangeText(before, 0, written.length);
+        element.setSelectionRange(selectionStart, selectionEnd);
+      },
+    };
   }
 
   insertPressedText(
@@ -5387,6 +5467,17 @@ export class PageImpl {
       this.dispatchInputEvent(element, eventData, inputType);
       return;
     }
+    // The browser refused because the caret is in a part of the editor that
+    // is not editable, such as a mention someone clicked.
+    const caret = this.window.getSelection()?.anchorNode;
+    const around = caret?.nodeType === 1 ? caret : caret?.parentElement;
+    if (
+      around &&
+      element.contains(around) &&
+      isContentEditable(element) &&
+      !isContentEditable(around as Element)
+    )
+      return;
     this.replaceSelectedText(element, text, inputType, eventData);
   }
 
@@ -5404,12 +5495,28 @@ export class PageImpl {
     text: string,
     inputType: string
   ): boolean {
-    // The command only inserts plain text, and only into the focused element,
-    // because it acts on the document's own caret rather than on an argument.
-    if (inputType !== "insertText") return false;
+    // The command only edits the focused element, because it acts on the
+    // document's own caret rather than on an argument.
     if (this.deepActiveElement() !== element) return false;
-    // Hosts the editing engine refuses leave the command's result false.
-    return this.document.execCommand("insertText", false, text);
+    // The editing commands carry the names of the input types. Hosts the
+    // editing engine refuses leave the command's result false, as does
+    // Firefox for insertLineBreak, which it does not have.
+    return this.withoutNativeBeforeInput(
+      () =>
+        this.document.execCommand(inputType, false, text) ||
+        (inputType === "insertLineBreak" &&
+          this.document.execCommand("insertText", false, text))
+    ).result;
+  }
+
+  /** Deletes the focused element's selected text, or returns false. */
+  private deleteSelection(element: Element): boolean {
+    if (this.deepActiveElement() !== element) return false;
+    if (!this.dispatchBeforeInput(element, null, "deleteContentForward"))
+      return true;
+    return this.withoutNativeBeforeInput(() =>
+      this.document.execCommand("forwardDelete")
+    ).result;
   }
 
   deepActiveElement(): Element {
@@ -5452,49 +5559,161 @@ export class PageImpl {
       return;
     // Chromium dispatches the legacy TextEvent between beforeinput and input,
     // for a key's text and for inserted text alike.
-    if ((typedByKey || insertedText) && !this.dispatchTextInput(element, text))
+    if (
+      (typedByKey || insertedText) &&
+      !this.dispatchTextInput(element, text, inputType)
+    )
       return;
     if (!takesText) return;
     this.assertActionDeadline(deadline);
     this.insertPressedText(element, text, inputType, eventData, deadline);
   }
 
-  private async insertTextSelector(
-    selector: string,
-    text: string,
-    label: string,
-    deadline: ActionDeadline,
-    strict = true
-  ) {
-    const element = await this.query(
-      selector,
-      label,
-      { timeout: deadline.timeout },
-      strict,
-      (candidate) => candidate,
-      deadline
-    );
-    this.assertActionDeadline(deadline);
-    this.focusElement(element);
-    this.insertKeyboardText(element, text, "insertText", text, deadline);
+  /**
+   * Follows the focused link for an Enter keydown and returns whether it did.
+   * Chromium and WebKit then send no keypress.
+   */
+  followLink(
+    element: Element,
+    modifiers: Set<string>,
+    sendsKeypress: boolean
+  ): boolean {
+    if (!element.matches(":any-link") || isContentEditable(element))
+      return false;
+    if (sendsKeypress && this.keypressFollowsLinks) return false;
+    this.clickByKey(element, modifiers);
+    return true;
   }
 
-  pressEnter(element: Element, deadline?: ActionDeadline) {
-    this.assertActionDeadline(deadline);
-    if (isHtmlButton(element, this.window)) {
-      element.click();
+  /** The click of a key, which unlike `click()` reports held modifiers and reaches SVG links. */
+  private clickByKey(element: Element, modifiers: Set<string>) {
+    element.dispatchEvent(
+      new this.window.PointerEvent("click", {
+        bubbles: true,
+        cancelable: true,
+        composed: true,
+        view: this.window,
+        // What Chromium reports for a click that no pointer made.
+        pointerId: -1,
+        altKey: modifiers.has("Alt"),
+        ctrlKey: modifiers.has("Control"),
+        metaKey: modifiers.has("Meta"),
+        shiftKey: modifiers.has("Shift"),
+      })
+    );
+  }
+
+  pressEnter(element: Element, modifiers: Set<string>) {
+    if (isDetailsSummary(element)) {
+      if (!this.keypressActivates) this.clickByKey(element, modifiers);
       return;
     }
-    if (isKeyboardClickableInput(element, this.window)) {
-      element.click();
+    if (
+      isHtmlButton(element, this.window) ||
+      isKeyboardClickableInput(element, this.window)
+    ) {
+      if (!this.keypressActivates) element.click();
       return;
     }
-    if (isTextControl(element, this.window)) {
-      element.form?.requestSubmit();
+    if (element instanceof this.window.HTMLInputElement) {
+      if (!this.keypressActivates) this.submitImplicitly(element);
       return;
     }
+    if (element instanceof this.window.HTMLSelectElement) {
+      // WebKit does so only for a list box, not for a drop-down.
+      const isListBox = element.multiple || element.size > 1;
+      if (!(isListBox && this.keypressActivates))
+        this.submitImplicitly(element);
+      return;
+    }
+    const startsParagraph =
+      isContentEditable(element) &&
+      element.contentEditable !== "plaintext-only" &&
+      !modifiers.has("Shift");
     if (isTextArea(element, this.window) || isContentEditable(element))
-      this.insertKeyboardText(element, "\n", "insertLineBreak", null, deadline);
+      this.insertKeyboardText(
+        element,
+        "\n",
+        startsParagraph ? "insertParagraph" : "insertLineBreak",
+        null,
+        undefined,
+        true
+      );
+  }
+
+  private keypressActivatesResult: boolean | undefined;
+  private keypressFollowsLinksResult: boolean | undefined;
+
+  /**
+   * Whether the browser itself clicks a button or submits a form when a script
+   * sends the keypress of Enter, as WebKit does. A second click or submission
+   * would repeat it.
+   */
+  private get keypressActivates(): boolean {
+    // WebKit clicks a <button> only while it has the focus.
+    return (this.keypressActivatesResult ??= this.enterClicks(
+      this.document.createElement("input"),
+      { type: "button" }
+    ));
+  }
+
+  /**
+   * Whether the browser itself follows a link when a script sends the keypress
+   * of Enter, as Firefox does.
+   */
+  private get keypressFollowsLinks(): boolean {
+    return (this.keypressFollowsLinksResult ??= this.enterClicks(
+      this.document.createElement("a"),
+      { href: "#" }
+    ));
+  }
+
+  /** Whether a scripted Enter keypress on a detached `element` clicks it. */
+  private enterClicks(
+    element: HTMLElement,
+    attributes: Record<string, string>
+  ): boolean {
+    for (const [name, value] of Object.entries(attributes))
+      element.setAttribute(name, value);
+    let clicked = false;
+    element.addEventListener("click", (event) => {
+      event.preventDefault();
+      clicked = true;
+    });
+    this.dispatchKeyboardEvent(
+      element,
+      "keypress",
+      keyboardLayout.get("Enter")!,
+      new Set()
+    );
+    return clicked;
+  }
+
+  // HTML's implicit submission as Chromium does it: a form's first submit
+  // button decides, and a form without one is sent only from its single text
+  // field.
+  private submitImplicitly(element: HTMLInputElement | HTMLSelectElement) {
+    const { form } = element;
+    if (!form) return;
+    const controls = Array.from(
+      (element.getRootNode() as Document | ShadowRoot).querySelectorAll<
+        HTMLButtonElement | HTMLInputElement
+      >("button, input")
+    ).filter((control) => control.form === form);
+    const submitButton = controls.find(({ type }) =>
+      ["submit", "image"].includes(type)
+    );
+    if (submitButton) {
+      submitButton.click();
+      return;
+    }
+    const textFields = controls.filter(
+      (control) =>
+        isTextInput(control, this.window) &&
+        takesTypedText(control, this.window)
+    );
+    if (textFields.length === 1 && textFields[0] === element)
+      form.requestSubmit();
   }
 
   applyKeydownDefault(
@@ -5519,7 +5738,7 @@ export class PageImpl {
       modifiers.size === 0 &&
       isSpaceActivatable(element, this.window)
     )
-      element.click();
+      (element as HTMLElement).click();
   }
 
   private selectEditableText(element: Element) {
@@ -5603,10 +5822,49 @@ export class PageImpl {
   // (coreBundle `_dispatchTextInput`): TextEvent has no constructor, so
   // initTextEvent is the only way to produce the event Chromium dispatches.
   // Canceling it cancels the insertion, as it does for a real key press.
-  private dispatchTextInput(element: Element, text: string): boolean {
+  // Returns whether the text is still to be inserted.
+  private dispatchTextInput(
+    element: Element,
+    text: string,
+    inputType = "insertText"
+  ): boolean {
     const event = this.document.createEvent("TextEvent");
     event.initTextEvent("textInput", true, true, this.window, text);
-    return element.dispatchEvent(event);
+    // WebKit inserts the text as this event's default action, so nothing is
+    // left to insert.
+    const { result, native } = this.withoutNativeBeforeInput(
+      () => element.dispatchEvent(event),
+      inputType === "insertLineBreak"
+    );
+    return result && !native;
+  }
+
+  // WebKit sends a beforeinput of its own for an edit a script makes. The page
+  // has already answered the one this package sent, so it does not see a second.
+  // `native` says that WebKit made the edit. For a line break it does not get to:
+  // it starts a paragraph for every "\n" sent to rich text, Shift or not.
+  private withoutNativeBeforeInput(
+    edit: () => boolean,
+    breaksLine = false
+  ): {
+    result: boolean;
+    native: boolean;
+  } {
+    let native = false;
+    const hide = (beforeInput: InputEvent) => {
+      if (!beforeInput.isTrusted) return;
+      beforeInput.stopImmediatePropagation();
+      if (breaksLine && beforeInput.inputType === "insertParagraph")
+        beforeInput.preventDefault();
+      else native = true;
+    };
+    this.window.addEventListener("beforeinput", hide, true);
+    try {
+      const result = edit();
+      return { result, native };
+    } finally {
+      this.window.removeEventListener("beforeinput", hide, true);
+    }
   }
 
   private dispatchInputEvent(
@@ -5767,9 +6025,8 @@ const KEYBOARD_LIFETIME_CALLS: Record<
 
 /**
  * Browser-only analogue of pinned `server/input.ts` Keyboard. It deliberately
- * owns only synthetic event/input behavior in the current document; browser
- * cursor movement, deletion, focus traversal, and navigation defaults remain
- * outside this adapter's supported default-action surface.
+ * owns only synthetic event/input behavior in the current document; the
+ * README's Limits name the common keys whose browser default it leaves out.
  */
 class BrowserKeyboard {
   static {
@@ -5923,9 +6180,26 @@ class BrowserKeyboard {
       return { target, allowed };
     });
     this.keydownState.set(description.code, keyDown);
-    const dispatchKeyPress =
+    if (description.key === "Escape") {
+      if (keyDown.allowed) await this.event(() => this.page.topLayer.escape());
+      // Escape never counts as the user acting, and these only in WebKit.
+    } else if (!isModifierOrLock(description.key) || isWebKit(this.page.window))
+      this.page.topLayer.userActive();
+    // Enter has text too, unless Control, Alt or Meta is held: Chromium then
+    // sends no keypress and the key does nothing but follow a link.
+    const dispatchKeyPress = keyDown.allowed && description.text.length > 0;
+    if (
       keyDown.allowed &&
-      (description.text.length > 0 || description.key === "Enter");
+      description.key === "Enter" &&
+      (await this.event(() =>
+        this.page.followLink(
+          this.activeTarget(),
+          this.pressedModifiers,
+          dispatchKeyPress
+        )
+      ))
+    )
+      return this.landed(deadline);
     const keyPressAllowed =
       keyDown.allowed &&
       (await this.event(() => {
@@ -5957,7 +6231,9 @@ class BrowserKeyboard {
         )
       );
     if (keyPressAllowed && description.key === "Enter")
-      await this.event(() => this.page.pressEnter(this.activeTarget()));
+      await this.event(() =>
+        this.page.pressEnter(this.activeTarget(), this.pressedModifiers)
+      );
     this.landed(deadline);
   }
 
@@ -6130,6 +6406,15 @@ function injectedExpectationOptions(
       injectedOptions.expectedValue
     );
   return injectedOptions;
+}
+
+function withAriaSnapshot(
+  attempt: LocatorExpectationAttempt
+): LocatorExpectationAttempt["received"] {
+  const ariaSnapshot = attempt.ariaSnapshot?.();
+  return ariaSnapshot
+    ? { ...attempt.received, ariaSnapshot }
+    : attempt.received;
 }
 
 function missingExpectationAttempt(
@@ -7202,6 +7487,16 @@ function isModifier(key: string): boolean {
   );
 }
 
+function isModifierOrLock(key: string): boolean {
+  return (
+    isModifier(key) ||
+    key === "AltGraph" ||
+    key === "CapsLock" ||
+    key === "NumLock" ||
+    key === "ScrollLock"
+  );
+}
+
 function isTextInput(
   element: Element,
   browserWindow: Window & typeof globalThis
@@ -7350,18 +7645,6 @@ function isKeyboardClickableInput(
   );
 }
 
-function isTextControl(
-  element: Element,
-  browserWindow: Window & typeof globalThis
-): element is HTMLInputElement {
-  return (
-    element instanceof browserWindow.HTMLInputElement &&
-    ["email", "password", "search", "tel", "text", "url"].includes(
-      element.type.toLowerCase()
-    )
-  );
-}
-
 function isTextArea(
   element: Element,
   browserWindow: Window & typeof globalThis
@@ -7404,10 +7687,21 @@ function takesTypedText(
   ].includes(element.type.toLowerCase());
 }
 
+/** Whether a click on `element` opens and closes its `<details>`. */
+function isDetailsSummary(element: Element): boolean {
+  const { parentElement: details } = element;
+  return (
+    element.localName === "summary" &&
+    details?.localName === "details" &&
+    details.querySelector(":scope > summary") === element
+  );
+}
+
 function isSpaceActivatable(
   element: Element,
   browserWindow: Window & typeof globalThis
-): element is HTMLButtonElement | HTMLInputElement {
+): boolean {
+  if (isDetailsSummary(element)) return true;
   if (element instanceof browserWindow.HTMLButtonElement) return true;
   if (isKeyboardClickableInput(element, browserWindow)) return true;
   if (!(element instanceof browserWindow.HTMLInputElement)) return false;

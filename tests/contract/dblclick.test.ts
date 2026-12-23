@@ -74,6 +74,38 @@ describe("Locator.dblclick", () => {
     expect(activations).toBe(2);
   });
 
+  it.each([
+    ["dblclick()", (page) => page.locator("#target").dblclick()],
+    ["force", (page) => page.locator("#target").dblclick({ force: true })],
+    [
+      "click({ clickCount: 2 })",
+      (page) => page.locator("#target").click({ clickCount: 2 }),
+    ],
+    [
+      "a handle",
+      async (page) =>
+        (await page.locator("#target").elementHandle())!.dblclick(),
+    ],
+  ] as [string, (page: ReturnType<typeof createPage>) => Promise<void>][])(
+    "sends two clicks when the first replaces the element: %s",
+    async (_, doubleClick) => {
+      document.body.innerHTML = "<button id=target>+1</button>";
+      const clicks: number[] = [];
+      const listen = (button: Element) =>
+        button.addEventListener("click", (event) => {
+          clicks.push((event as MouseEvent).detail);
+          const replacement = button.cloneNode(true) as Element;
+          button.replaceWith(replacement);
+          listen(replacement);
+        });
+      listen(document.querySelector("#target")!);
+
+      await doubleClick(createPage());
+
+      expect(clicks).toEqual([1, 2]);
+    }
+  );
+
   // Pinned input.ts Mouse.click forwards `steps` to Mouse.move for dblclick
   // exactly as it does for click.
   it("emits interpolated mousemove positions for steps", async () => {
@@ -96,5 +128,24 @@ describe("Locator.dblclick", () => {
       [100, 150],
       [200, 300],
     ]);
+  });
+
+  it.each([
+    ["<input value='one two three'>", "one X three"],
+    ["<textarea>zero\none two three</textarea>", "zero\none X three"],
+    ["<div contenteditable>one t<b>w</b>o three</div>", "one X three"],
+    ["<input type=password value='one two three'>", "X"],
+  ])("selects the word clicked in %s", async (html, typed) => {
+    document.body.innerHTML = `<style>* { font: 16px/20px monospace; font-weight: normal !important }</style>${html}`;
+    const field = document.body.lastElementChild as HTMLInputElement;
+    const page = createPage();
+    await page.locator("body > :last-child").dblclick({
+      position: { x: 3 + 5.5 * 9.6, y: html.includes("zero") ? 30 : 10 },
+    });
+    await page.keyboard.type("X");
+    // An editor keeps the space after an inline element as a no-break space.
+    expect((field.value ?? field.textContent).replace(/\u00a0/g, " ")).toBe(
+      typed
+    );
   });
 });

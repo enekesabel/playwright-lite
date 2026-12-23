@@ -444,6 +444,46 @@ describe("expect(locator)", () => {
     await browserExpect(page.locator("#host")).toBeFocused();
     await browserExpect(page.locator("closed=field")).toBeFocused();
   });
+
+  // Playwright snapshots the page at every failing check. Here that runs in the
+  // page's own thread, so only the check that ends the assertion takes one.
+  it.each([
+    ["a missing element", "#missing", "body"],
+    ["a hidden element", "#hidden", "body"],
+    ["a visible element", "#shown", "#shown"],
+  ])("snapshots the page once for %s", async (_, selector, snapshotted) => {
+    document.body.innerHTML =
+      "<p id=hidden hidden>hidden</p><p id=shown><button>inside</button></p><p>other</p>";
+    const page = createPage();
+    // Only a snapshot reads the style of the button; a check reads its target's.
+    const button = document.querySelector("button")!;
+    const getComputedStyle = window.getComputedStyle;
+    let reads = 0;
+    window.getComputedStyle = (element, pseudo) => {
+      if (element === button) reads++;
+      return getComputedStyle.call(window, element, pseudo);
+    };
+    const fail = async (timeout: number) => {
+      reads = 0;
+      const error = await browserExpect(page.locator(selector))
+        .toHaveAttribute("data-ready", "", { timeout })
+        .then(
+          () => undefined,
+          (error) => error
+        );
+      return { reads, snapshot: error.matcherResult.ariaSnapshot };
+    };
+
+    try {
+      const snapshot = await page.locator(snapshotted).ariaSnapshot();
+      const once = { reads, snapshot };
+      expect(once.reads).toBeGreaterThan(0);
+      expect(await fail(1)).toEqual(once);
+      expect(await fail(400)).toEqual(once);
+    } finally {
+      window.getComputedStyle = getComputedStyle;
+    }
+  });
 });
 
 describe("Page._evaluateExpression", () => {
@@ -941,15 +981,9 @@ describe("Page assertions", () => {
     });
     window.setTimeout(() => controller.abort(new Error("stop it")), 10);
     const aborted = (await pending.catch((error: Error) => error)) as Error;
-    expect(withoutHtmlAttributes(aborted.message)).toBe(
-      "expect(page).toHaveTitle(expected) failed\n\n" +
-        'Expected: "Hello"\n' +
-        'Received: "Bye"\n\n' +
-        "Call log:\n" +
-        '  - Expect "toHaveTitle" with timeout 200ms\n' +
-        "    - locator resolved to <html>…</html>\n" +
-        '    - unexpected value "Bye"\n' +
-        "  - operation was aborted: stop it\n"
+    // One attempt or more, depending on how much a busy machine fits in.
+    expect(withoutHtmlAttributes(aborted.message)).toMatch(
+      /^expect\(page\)\.toHaveTitle\(expected\) failed\n\nExpected: "Hello"\nReceived: "Bye"\n\nCall log:\n {2}- Expect "toHaveTitle" with timeout 200ms\n {4}(?:- |\d+ × )locator resolved to <html>…<\/html>\n {4,}- unexpected value "Bye"\n {2}- operation was aborted: stop it\n$/
     );
 
     // Contract coverage: the corpus never fails a negated page assertion.

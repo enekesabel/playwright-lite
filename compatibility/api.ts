@@ -88,6 +88,16 @@ export type EventRow = {
 
 const elementHandleNote =
   "Returned `ElementHandle` methods and options differ; see [ElementHandle and JSHandle](#elementhandle-and-jshandle).";
+const emptyingNote =
+  "Emptying a text field sends no `Delete` keydown and keyup; Playwright presses the key.";
+const longTextNote =
+  "A text of more than 100 lines reaches a `<textarea>` in one `input` event, whose `data` is its last character; Chromium and WebKit would freeze the page while they insert it line by line.";
+const enterNote =
+  "Playwright fires `change` on Enter in a text field, before the form is submitted; here it fires once the field loses focus, except in WebKit.";
+const keysNote =
+  "Some keys only send their events, such as Backspace, Delete, Tab and the arrow keys; see [Limits](#limits).";
+const typingNote =
+  "Typing into a date or time field, or outside WebKit into a `<select>`, only sends the events; see [Limits](#limits).";
 const byValueNote =
   "Uses the pinned Playwright by-value argument and result serializers, and rejects a result nested deeper than Chromium's DevTools protocol accepts (298 serialized levels) in every browser, as Playwright does on Chromium. A function runs as the function it is, where Playwright evaluates its source in the page, so it needs no `eval`, which a Content Security Policy may forbid, and keeps its closure and its strict mode, where Playwright's copy is sloppy-mode code unless its body says otherwise; a string expression is evaluated as in Playwright. A function whose source does not re-parse, such as a bound or native function, runs, where Playwright rejects it as not well-serializable.";
 const handlePreviewNote =
@@ -124,9 +134,9 @@ const mouseDifferences = {
     playwright: "The browser starts a native HTML drag.",
   },
   down: {
-    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, and moves focus as a press does, but starts no text selection, context menu or autoscroll.",
+    lite: "Dispatches `pointerdown`, `mousedown` and, for the right button, `contextmenu`, moves focus and, unless it is the right button, puts the caret at the text under the pointer, or, inside the selection, on the release; `clickCount: 2` selects the word there and `clickCount: 3` the paragraph. Throws when it should have moved a slider or selected an option of an open list box and the browser did not; see [Limits](#limits). Starts no selection by dragging, context menu or autoscroll. In Firefox the caret of an email or number field goes to its end, as in every text field in a browser without `document.caretPositionFromPoint()`, such as Safari before 26.2, where a click in rich text does not place it, and in WebKit the caret can land on another line of a textarea inside a shadow root.",
     playwright:
-      "The browser also selects text, opens its context menu and autoscrolls.",
+      "The browser also selects text by dragging, opens its context menu and autoscrolls.",
   },
   up: {
     lite: "Dispatches `pointerup`, `mouseup` and a `click`, `auxclick` or `dblclick` on the element holding pointer capture, or else on the nearest common ancestor of the press and release targets; during a drag it drops instead, as [Drag and drop](#drag-and-drop) describes.",
@@ -289,7 +299,7 @@ export const objectSections: readonly ObjectSection[] = [
       "A scroll container's scrollbars are drawn in the capture, where Playwright's headless browser hides them.",
       "A capture rejects instead of substituting what it cannot reproduce: a `<canvas>` cross-origin content tainted, an image the renderer cannot load, and in the captured area, until their capture can be verified, `<video>`, `<iframe>`, `<frame>`, `<object>`, `<embed>`, SVG `<image>`, and CSS `background-image`, `mask-image`, `border-image-source`, `list-style-image` or `content` images that load from a URL. Images from `data:` URLs are captured.",
       "Text whose web font the renderer cannot embed also rejects the capture: a font added through the `FontFace` API rather than an `@font-face` rule, or one whose family name looks like an icon font's, such as one containing `icon`, `glyph` or `symbols`.",
-      "A `mask` exempts only what it covers from these checks: the background of an element entirely inside it, and the element's media, text and generated content when its `overflow` clips them to its box. Generated content positioned outside that clip, and an image that failed to load, still reject.",
+      "A `mask` exempts only what it covers from these checks: the background of an element entirely inside it, and the element's media, text and generated content when its `overflow` clips them to its box. WebKit clips media and frames whatever their `overflow`, so there a mask also exempts a `<video>` or `<iframe>` with `overflow: visible`. Generated content positioned outside that clip, an image that failed to load, an `<object>` or `<embed>` that loads something, and in Chromium a cross-origin `<iframe>` still reject.",
     ],
     edgeCases: [
       "An image that failed to load in the page also rejects the capture, where Playwright captures the browser's broken-image rendering.",
@@ -359,11 +369,12 @@ export const objectSections: readonly ObjectSection[] = [
       },
       {
         member: "`failure().errorText`",
-        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
+        lite: "The name and message of the error `fetch()` rejected with, or its `AbortSignal`'s reason, or `AbortError: The page canceled the response body.`; for an `XMLHttpRequest`, `XMLHttpRequest:` plus the event that ended it: `error`, `timeout` or `abort`.",
         playwright: "The browser's `net::ERR_*` code.",
       },
     ],
     differences: [
+      "Response bodies are kept in the page's own memory, where Playwright leaves them to the browser. Of the finished ones only the newest 20 MB are kept: `body()`, `text()` and `json()` reject for an older one, and for a single one above 20 MB, unless they were already waiting for it, and `Response.finished()` still resolves. The 20 MB do not cover bodies that are still arriving: each of those can hold up to 20 MB more, or its whole size while one of these calls waits for it, so many downloads at once can take much more memory.",
       "A redirect chain is one request and one response: the request reports the URL the document asked for, the response the final URL, and no event fires per hop.",
     ],
     edgeCases: [
@@ -452,6 +463,7 @@ export const objectSections: readonly ObjectSection[] = [
     })),
     differences: [
       "`click()` and `dblclick()` run `move()`, `down()` and `up()` with the differences above.",
+      "All pages of a document share the element under the mouse, also one that a closed `Page` left hovered, where each Playwright page has its own document and mouse. Hovering it from another `Page` sends no `mouseenter`, where a new Playwright page sends one; move the mouse away first.",
     ],
     edgeCases: [
       "When the element under a still pointer changes, its over/out and enter/leave events fire with the next `mouse` call or pointer action; the browser fires them by itself after the next layout.",
@@ -556,7 +568,7 @@ export const pageLedger = {
   evaluateHandle: partial(handlePreviewNote),
   exposeBinding: partial(exposeBindingNote),
   exposeFunction: partial(exposeFunctionNote),
-  fill: implemented(),
+  fill: partial(`${emptyingNote} ${longTextNote}`),
   focus: implemented(),
   frame: outOfScope("Iframe realms are outside the single-document boundary."),
   frameLocator: outOfScope(
@@ -593,14 +605,12 @@ export const pageLedger = {
   isEnabled: implemented(),
   isHidden: implemented(),
   isVisible: implemented(),
-  keyboard: implemented(
-    "Synthetic current-document events and editable insertion only; browser cursor movement, deletion, focus traversal, and navigation defaults are not simulated."
-  ),
+  keyboard: partial(`${keysNote} ${typingNote} ${enterNote}`),
   localStorage: implemented("Native current-window Storage only."),
   locator: implemented(),
   mainFrame: partial("Returns the same `Page` object, not a `Frame`."),
   mouse: partial(
-    "No text selection or context menu starts, and HTML drags are emulated; see [Mouse](#mouse)."
+    "No selection by dragging or context menu starts, and HTML drags are emulated; see [Mouse](#mouse)."
   ),
   off: partial(removalNote),
   on: partial(listenerNote),
@@ -617,7 +627,7 @@ export const pageLedger = {
   pdf: outOfScope("Generating a PDF requires the browser process."),
   pickLocator: undecided(),
   prependListener: partial(listenerNote),
-  press: implemented(),
+  press: partial(`${keysNote} ${enterNote}`),
   reload: partial(
     "Does not resolve in the old document, which the reload destroys, and returns no `Response`, since the reload [ends execution](#limits); rejects with a timeout only if the document is not replaced."
   ),
@@ -659,7 +669,7 @@ export const pageLedger = {
   touchscreen: partial(
     "Taps only where the document reports touch points, and runs no gesture handling; see [Touchscreen](#touchscreen)."
   ),
-  type: implemented(),
+  type: partial(`${typingNote} ${enterNote}`),
   uncheck: implemented(),
   unroute: outOfScope(
     "Removes handlers registered by `route()`, which is excluded."
@@ -703,7 +713,7 @@ export const locatorLedger = {
   blur: implemented(),
   boundingBox: implemented(),
   check: implemented(),
-  clear: implemented(),
+  clear: partial(emptyingNote),
   click: partial("The action does not wait for navigation."),
   contentFrame: outOfScope(
     "Iframe realms are outside the single-document boundary."
@@ -722,7 +732,7 @@ export const locatorLedger = {
   evaluate: implemented(byValueNote),
   evaluateAll: implemented(byValueNote),
   evaluateHandle: partial(handlePreviewNote),
-  fill: implemented(),
+  fill: partial(`${emptyingNote} ${longTextNote}`),
   filter: implemented(),
   first: implemented(),
   focus: implemented(),
@@ -759,8 +769,8 @@ export const locatorLedger = {
   nth: implemented(),
   or: implemented(),
   page: implemented("Returns the adapter Page facade."),
-  press: implemented(),
-  pressSequentially: implemented(),
+  press: partial(`${keysNote} ${enterNote}`),
+  pressSequentially: partial(`${typingNote} ${enterNote}`),
   screenshot: partial(
     'Returns a `Uint8Array` rendered from the DOM, and rejects `path` and `animations: "disabled"`; see [Screenshots](#screenshots).'
   ),
@@ -774,7 +784,7 @@ export const locatorLedger = {
   tap: partial(tapNote),
   textContent: implemented(),
   toString: implemented(),
-  type: implemented(),
+  type: partial(`${typingNote} ${enterNote}`),
   uncheck: implemented(),
   visible: implemented(),
   waitFor: implemented(),
@@ -785,8 +795,8 @@ export const locatorLedger = {
 export const keyboardLedger = {
   down: implemented("Synthetic current-document keyboard events only."),
   insertText: implemented("Synthetic editable insertion only."),
-  press: implemented("Synthetic current-document keyboard events only."),
-  type: implemented("Synthetic editable insertion only."),
+  press: partial(`${keysNote} ${enterNote}`),
+  type: partial(`${typingNote} ${enterNote}`),
   up: implemented("Synthetic current-document keyboard events only."),
 } as const satisfies Ledger<Keyboard>;
 

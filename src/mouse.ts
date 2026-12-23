@@ -7,9 +7,18 @@ import {
   Set,
 } from "virtual:playwright-lite-globals";
 
+import {
+  keepSelection,
+  pressesSelection,
+  selectForPress,
+  selectsOnFocus,
+  type KeptSelection,
+} from "./caret";
 import { inputShadowRoot } from "./closedShadowRoots";
 import { DragDataStore, type DragEventType, type DropEffect } from "./drag";
+import { flatTreeParent, flatTreeParentElement } from "./flatTree";
 import { inputTaskFor } from "./inputTask";
+import { perWindow } from "./hostGlobals";
 import {
   guardLifetimeCalls,
   type LifetimeCalls,
@@ -23,6 +32,8 @@ import {
 } from "./pointerCapture";
 import { validateFloat, validateInteger } from "./protocolValidation";
 import { RemovalWatch } from "./removalWatch";
+import type { Press, TopLayer } from "./topLayer";
+import { valueControl, type ValueControl } from "./valueControl";
 
 type MouseButton = "left" | "middle" | "right";
 type Point = { x: number; y: number };
@@ -47,6 +58,20 @@ const MOUSE: PointerSource = {
 type BoundaryKind = "pointer" | "mouse";
 
 /**
+ * The element under the mouse at the last boundary update, for its pointer
+ * events and its mouse events apart: a tap's compatibility mouse events move
+ * only the second, as in Chromium. A window has one, as in Chromium, so a
+ * `Page` leaves what another `Page` of the same window, open or closed, hovers.
+ * `at` is where the mouse was then, or where a drag has moved it since.
+ */
+const hoveredFor = perWindow(
+  (): Record<BoundaryKind, Element | undefined> & { at?: Point } => ({
+    pointer: undefined,
+    mouse: undefined,
+  })
+);
+
+/**
  * The Page action an input belongs to; the mouse API itself has no deadline.
  * Raw inputs with the same `batch` are sent together and share a task.
  */
@@ -62,6 +87,7 @@ export type PointerHost = {
   modifiers(): readonly string[];
   /** The focused element, followed into open shadow roots; the body when none is. */
   deepActiveElement(): Element;
+  readonly topLayer: TopLayer;
   assertDeadline(deadline: ActionDeadline | undefined, action: string): void;
   wait(
     durationMs: number | undefined,
@@ -126,6 +152,7 @@ export class BrowserMouse implements Mouse {
     await api("mouse.down", async () => {
       const { button, clickCount } = pressOptions(options);
       await this.#pointer.press(button, clickCount, { action: "mouse.down" });
+      this.#pointer.assertControlChanged();
     });
   }
 
@@ -199,15 +226,7 @@ export class BrowserMouse implements Mouse {
 export class Pointer {
   /** Pinned input.ts Mouse starts at the document origin and tracks its moves. */
   private position: Point = { x: 0, y: 0 };
-  /**
-   * The element under the mouse at the last boundary update, for its pointer
-   * events and its mouse events apart: a tap's compatibility mouse events
-   * move only the second, as in Chromium.
-   */
-  private readonly hovered: Record<BoundaryKind, Element | undefined> = {
-    pointer: undefined,
-    mouse: undefined,
-  };
+  private readonly hovered: ReturnType<typeof hoveredFor>;
   /** Chromium numbers each new touch point after the mouse's pointer id 1. */
   private nextTouchId = 2;
   /** The held buttons, pinned input.ts Mouse `_buttons`. */
@@ -230,6 +249,12 @@ export class Pointer {
    * held tries a drag from there; any other press or a release forgets it.
    */
   private dragPress: Point | undefined;
+  /** What the left button's press means for open popovers and dialogs. */
+  private layerPress: Press | undefined;
+  /** The control the last press should have changed, unless the page canceled it. */
+  private pressedControl: ValueControl | undefined;
+  /** The selection the last press landed in, until its release places the caret. */
+  private keptSelection: KeptSelection | undefined;
   /** The HTML drag in progress, from the move that starts it to its drop or cancel. */
   private drag: ActiveDrag | undefined;
   /** A canceled `pointerdown` withholds `mousedown`, `mousemove` and `mouseup` until every button is up. */
@@ -248,7 +273,9 @@ export class Pointer {
   /** Restores the capture members `observeCapture` wrapped. */
   private unobserveCapture: (() => void) | undefined;
 
-  constructor(private readonly host: PointerHost) {}
+  constructor(private readonly host: PointerHost) {
+    this.hovered = hoveredFor(host.window);
+  }
 
   /** Restores what the pointer installed on the host; `page.close()` calls it. */
   dispose() {
@@ -281,8 +308,9 @@ export class Pointer {
       });
       if (dispatch(target, event)) this.scrollForWheel(target, delta);
     });
-    // After a scroll the browser updates the element under the pointer.
-    await this.updateHover(point);
+    // After a scroll the browser updates the element under the pointer, which
+    // another `Page` may have moved since; the wheel itself moves nothing.
+    await this.updateHover(this.hovered.at ?? point);
   }
 
   /**
@@ -307,8 +335,6 @@ export class Pointer {
    * click count, `delay` apart. Without a delay pinned Mouse.click sends the
    * move, after its steps when there are several, and every press and
    * release at once, so the deadline cannot stop the click halfway.
-   * `beforePress` lets a Page action stop when its target is replaced
-   * between clicks.
    */
   async click(
     point: Point,
@@ -316,8 +342,7 @@ export class Pointer {
     clickCount: number,
     delay: number | undefined,
     input: PointerInput,
-    steps = 1,
-    beforePress?: () => void
+    steps = 1
   ) {
     const batch = {};
     if (!delay && steps <= 1) input = { ...this.unexpiring(input), batch };
@@ -328,13 +353,24 @@ export class Pointer {
     // mouse is then, which a concurrent move can change.
     const at = delay ? undefined : point;
     for (let count = 1; count <= clickCount; count++) {
-      beforePress?.();
       await this.press(button, count, input, at);
       await this.host.wait(delay, input.deadline, input.action);
       await this.release(button, count, input, at);
+      this.assertControlChanged();
       if (count < clickCount)
         await this.host.wait(delay, input.deadline, input.action);
     }
+  }
+
+  /**
+   * Throws when the last press landed on a slider or an option that kept its
+   * value. Called once the input is complete, so the page has seen all of it
+   * and may have changed the value itself.
+   */
+  assertControlChanged() {
+    const control = this.pressedControl;
+    this.pressedControl = undefined;
+    control?.assertChanged();
   }
 
   /**
@@ -363,6 +399,7 @@ export class Pointer {
     this.observeCapture();
     try {
       await this.tapDown(point, touch, capture, () => (down = false));
+      this.assertControlChanged();
     } finally {
       // An interrupted tap still ends its capture, which stops observing
       // removals.
@@ -382,6 +419,7 @@ export class Pointer {
     const released = { button: 0, buttons: 0 };
     const touchTarget = this.hitTarget(point);
     let target = touchTarget;
+    this.host.topLayer.userActive();
     await this.boundary("pointer", undefined, target, point, pressed, touch);
     // Chromium sets the implicit capture before `pointerdown` reaches its
     // listeners.
@@ -444,6 +482,7 @@ export class Pointer {
     if (previous !== target)
       await this.boundary("mouse", previous, target, point, idle);
     let pressTarget: Element | undefined;
+    let kept: KeptSelection | undefined;
     if (pointerAllowed) {
       await this.task(() =>
         this.fire(this.hitTarget(point), "mousemove", point, {
@@ -453,23 +492,39 @@ export class Pointer {
       );
       await this.task(() => {
         pressTarget = this.hitTarget(point);
+        const control = valueControl(pressTarget, this.host.modifiers(), point);
         const allowed = this.fire(pressTarget, "mousedown", point, {
           button: 0,
           buttons: 1,
           detail: 1,
           screen,
         });
-        if (allowed) this.focusForPress(pressTarget);
+        if (!allowed) return;
+        this.pressedControl = control;
+        kept = this.defaultPress(pressTarget, "left", 1, point);
       });
-      await this.task(() =>
-        this.fire(this.hitTarget(point), "mouseup", point, {
+      await this.task(() => {
+        const allowed = this.fire(this.hitTarget(point), "mouseup", point, {
           button: 0,
           buttons: 0,
           detail: 1,
           screen,
-        })
-      );
+        });
+        if (!allowed) kept = undefined;
+        else if (kept?.until === "mouseup") kept.placeCaret(point);
+      });
     }
+    let onClosedBackdrop = false;
+    await this.task(() => {
+      const release = this.hitTarget(point);
+      const { topLayer } = this.host;
+      onClosedBackdrop = topLayer.released(
+        topLayer.pressed(release, point),
+        release,
+        point
+      );
+    });
+    if (onClosedBackdrop) return;
     await this.task(() => {
       const release = this.hitTarget(point);
       const clicked = commonAncestor(pressTarget ?? release, release);
@@ -481,6 +536,7 @@ export class Pointer {
           { button: 0, buttons: 0, detail: 1, screen },
           touch
         );
+      if (kept?.until === "click") kept.placeCaret(point);
     });
   }
 
@@ -492,6 +548,9 @@ export class Pointer {
   private async moveStep(point: Point, input: PointerInput) {
     await this.start(input);
     if (this.drag) return this.dragOver(this.drag, point);
+    // A move is sent with the last pressed button, or with none after a
+    // release; with none Chromium ends capture even while a button is held.
+    if (!this.lastButton) this.mouseCapture.pending = undefined;
     const buttons = this.buttonsMask();
     const gained = await this.processCapture(this.mouseCapture, point, {
       button: -1,
@@ -540,6 +599,7 @@ export class Pointer {
       this.fireDrag(source, "dragstart", pressPoint, store)
     );
     if (!started) return;
+    this.pressedControl = undefined;
     this.clickTargetSet = false;
     this.clickTarget.element = undefined;
     const captured = this.mouseCapture.current;
@@ -587,6 +647,7 @@ export class Pointer {
    * canceled `dragenter` or `dragover` chooses the drag's operation.
    */
   private async dragOver(drag: ActiveDrag, point: Point) {
+    this.hovered.at = point;
     const target = this.hitTarget(point);
     const previous = drag.target;
     const entering = target !== previous;
@@ -663,8 +724,9 @@ export class Pointer {
   }
 
   /**
-   * crInput.ts mousePressed. The first button down is a `pointerdown`; a
-   * further one is a chorded `pointermove`, while `mousedown` fires for each.
+   * crInput.ts mousePressed. The first button down is a `pointerdown`, and so
+   * is the same button again with no other held; a further button is a chorded
+   * `pointermove`, while `mousedown` fires for each.
    * An allowed `mousedown` moves focus as the browser does, and for a single
    * left press it may start a drag. During a drag the press is only held.
    * While a button is held, the page can capture the mouse. It lands where
@@ -678,11 +740,14 @@ export class Pointer {
     point = this.position
   ) {
     await this.start(input);
+    const repeated = this.pressed.delete(button);
     const first = this.pressed.size === 0;
     this.pressed.add(button);
     this.lastButton = button;
     if (this.drag) return;
     this.dragPress = undefined;
+    this.pressedControl = undefined;
+    this.keptSelection = undefined;
     if (first) this.observeCapture();
     const fields = {
       button: BUTTONS[button].code,
@@ -694,6 +759,12 @@ export class Pointer {
     const targets = this.eventTargets(point);
     this.clickTargetSet = true;
     this.clickTarget.element = targets.mouse();
+    this.host.topLayer.userActive();
+    // Chromium closes nothing when another button is down during the press.
+    this.layerPress =
+      button === "left" && this.pressed.size === 1
+        ? this.host.topLayer.pressed(targets.pointer(), point)
+        : undefined;
     const pointerAllowed = await this.task(() =>
       this.fire(
         targets.pointer(),
@@ -702,16 +773,29 @@ export class Pointer {
         fields
       )
     );
-    if (first) this.mouseEventsWithheld = !pointerAllowed;
+    // A repeated `pointerdown` does not undo an earlier one's cancellation.
+    if (first)
+      this.mouseEventsWithheld =
+        !pointerAllowed || (repeated && this.mouseEventsWithheld);
     if (!this.mouseEventsWithheld)
       await this.task(() => {
         const current = targets.mouse();
+        const control =
+          button === "left"
+            ? valueControl(current, this.host.modifiers(), point)
+            : undefined;
         const allowed = this.fire(current, "mousedown", point, {
           ...fields,
           detail: clickCount,
         });
         if (!allowed) return;
-        this.focusForPress(current);
+        this.pressedControl = control;
+        this.keptSelection = this.defaultPress(
+          current,
+          button,
+          clickCount,
+          point
+        );
         if (button === "left" && clickCount <= 1) this.dragPress = point;
       });
     if (button === "right")
@@ -728,10 +812,9 @@ export class Pointer {
    * then `dblclick` for a second left click. During a drag any release drops
    * instead.
    *
-   * Chromium releases pointer capture with every button. The last one loses
-   * it right after `mouseup`, and once the click has fired the pointer enters
-   * the element under it; an earlier one loses it with the next event. Like
-   * `press`, it lands where the mouse was when called.
+   * The last button up loses pointer capture right after `mouseup`, and once
+   * the click has fired the pointer enters the element under it; an earlier
+   * one keeps it. Like `press`, it lands where the mouse was when called.
    */
   async release(
     button: MouseButton,
@@ -760,6 +843,8 @@ export class Pointer {
     this.pressed.delete(button);
     this.lastButton = undefined;
     this.dragPress = undefined;
+    let kept = this.keptSelection;
+    this.keptSelection = undefined;
     if (this.drag) return this.drop(this.drag, point);
     const fields = {
       button: BUTTONS[button].code,
@@ -776,6 +861,7 @@ export class Pointer {
     const last = this.pressed.size === 0;
     const targets = this.eventTargets(point);
     const captured = this.mouseCapture.current;
+    const releaseTarget = targets.pointer();
     await this.task(() =>
       this.fire(
         targets.pointer(),
@@ -789,12 +875,23 @@ export class Pointer {
     const clickTargetSet = this.clickTargetSet;
     this.clickTargetSet = false;
     if (!withheld)
-      await this.task(() =>
-        this.fire(targets.mouse(), "mouseup", point, {
+      await this.task(() => {
+        const allowed = this.fire(targets.mouse(), "mouseup", point, {
           ...fields,
           detail: clickTargetSet ? clickCount : 0,
-        })
-      );
+        });
+        if (!allowed) kept = undefined;
+        else if (kept?.until === "mouseup") kept.placeCaret(point);
+      });
+    const { layerPress } = this;
+    if (button === "left" && layerPress) {
+      this.layerPress = undefined;
+      await this.task(() => {
+        // A dialog closed by a press on its own backdrop gets no click.
+        if (this.host.topLayer.released(layerPress, releaseTarget, point))
+          this.clickTarget.element = undefined;
+      });
+    }
     if (last) {
       this.mouseCapture.pending = undefined;
       await this.processCapture(this.mouseCapture, point, released);
@@ -824,8 +921,8 @@ export class Pointer {
           })
         );
     }
-    if (!last) this.mouseCapture.pending = undefined;
-    else if (captured) await this.updateHover(point, fields.button);
+    if (kept?.until === "click") await this.task(() => kept!.placeCaret(point));
+    if (last && captured) await this.updateHover(point, fields.button);
   }
 
   /**
@@ -850,6 +947,7 @@ export class Pointer {
     changedButton?: number,
     gained?: GainedCapture
   ) {
+    this.hovered.at = point;
     const target = this.mouseCapture.current ?? this.hitTarget(point);
     const buttons = this.buttonsMask();
     for (const kind of ["pointer", "mouse"] as const) {
@@ -869,9 +967,14 @@ export class Pointer {
 
   /** Wraps the capture members while the mouse can capture or holds capture. */
   private observeCapture() {
-    this.unobserveCapture ??= pointerCaptureObservationFor(
-      this.host.window
-    ).subscribe(this.recordCapture);
+    try {
+      this.unobserveCapture ??= pointerCaptureObservationFor(
+        this.host.window
+      ).subscribe(this.recordCapture);
+    } catch {
+      // The page has locked one of the capture functions. Input goes on, and
+      // only a capture the page asks for is not kept.
+    }
   }
 
   private readonly recordCapture: CaptureReport = (call) => {
@@ -1011,6 +1114,30 @@ export class Pointer {
       target = inner;
     }
     return target;
+  }
+
+  /**
+   * What the browser does for an allowed `mousedown`: it moves focus, then
+   * the caret or the selection. A right press is left out, because what it
+   * selects for the context menu depends on the platform. A single press inside
+   * the selection leaves that to the release, and returns it.
+   */
+  private defaultPress(
+    element: Element,
+    button: MouseButton,
+    clickCount: number,
+    point: Point
+  ): KeptSelection | undefined {
+    const { window } = this.host;
+    const extend = this.host.modifiers().includes("Shift");
+    const inside =
+      clickCount <= 1 && !extend && pressesSelection(window, element, point);
+    const selected = selectsOnFocus(window, () => this.focusForPress(element));
+    if (selected || button === "right" || !element.isConnected)
+      return undefined;
+    if (inside) return keepSelection(window, element, point);
+    selectForPress(window, element, point, { clickCount, extend });
+    return undefined;
   }
 
   /**
@@ -1362,23 +1489,6 @@ function canScroll(
 ): boolean {
   if (!delta || !userScrollable(overflow)) return false;
   return delta > 0 ? offset + size < extent : offset > 0;
-}
-
-/** The parent in the flat tree: a slotted node's slot, a shadow root's host. */
-function flatTreeParent(node: Node): Node | undefined {
-  const slot = (node as Element | Text).assignedSlot;
-  if (slot) return slot;
-  const parent = node.parentNode;
-  if (!parent) return undefined;
-  // Node types, not constructors: a page may delete its own globals.
-  return parent.nodeType === 11 && (parent as ShadowRoot).host
-    ? (parent as ShadowRoot).host
-    : parent;
-}
-
-function flatTreeParentElement(node: Node): Element | undefined {
-  const parent = flatTreeParent(node);
-  return parent?.nodeType === 1 ? (parent as Element) : undefined;
 }
 
 /** `node` and its flat-tree ancestors, from the document down. */

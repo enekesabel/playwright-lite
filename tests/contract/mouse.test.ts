@@ -262,6 +262,59 @@ describe("Mouse", () => {
     expect(log).toEqual(["click", "mousemove"]);
   });
 
+  // Contract coverage: no pinned test presses a button twice. The expected
+  // events are those Playwright's Chromium dispatches for the same input.
+  it("sends pointerdown again for a button pressed while it is already down", async () => {
+    document.body.innerHTML = box("a", 10, 10);
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    const log = record([
+      "pointerdown",
+      "pointermove",
+      "pointerup",
+      "mousedown",
+      "mouseup",
+      "click",
+    ]);
+
+    await page.mouse.down();
+    await page.mouse.down();
+    await page.mouse.down({ button: "right" });
+    await page.mouse.down();
+    await page.mouse.up({ button: "right" });
+    await page.mouse.up();
+
+    expect(log).toEqual([
+      "pointerdown@a",
+      "mousedown@a",
+      "pointerdown@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mousedown@a",
+      "pointermove@a",
+      "mouseup@a",
+      "pointerup@a",
+      "mouseup@a",
+    ]);
+  });
+
+  // Contract coverage: as above.
+  it("keeps mouse events withheld when the pressed button is pressed again", async () => {
+    document.body.innerHTML = box("a", 10, 10);
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    on("pointerdown", (event) => event.preventDefault(), { once: true });
+    const log = record(["pointerdown", "mousedown", "pointerup", "mouseup"]);
+
+    await page.mouse.down();
+    await page.mouse.down();
+    await page.mouse.up();
+
+    expect(log).toEqual(["pointerdown@a", "pointerdown@a", "pointerup@a"]);
+  });
+
   // Contract coverage: no pinned spec asserts where a press moves focus.
   it("moves focus on press: to the nearest focusable ancestor, else away", async () => {
     document.body.innerHTML = `
@@ -304,6 +357,78 @@ describe("Mouse", () => {
       "body",
       "input",
     ]);
+  });
+
+  // Contract coverage: no pinned spec presses outside the text it has selected.
+  it("keeps the selection for a press on a button or on text that cannot be selected", async () => {
+    document.body.innerHTML = `
+      <button>Bold</button>
+      <div role=button style="user-select:none"><b>Bold</b></div>
+      <section contenteditable>abc</section>`;
+    const page = createPage();
+    for (const selector of ["button", "b"]) {
+      await page.locator("section").click({ clickCount: 3 });
+      await page.locator(selector).click();
+      expect(window.getSelection()!.toString()).toBe("abc");
+    }
+  });
+
+  // Contract coverage: the pinned specs select with the mouse only in a field.
+  it("selects text of the page as a press does", async () => {
+    document.body.innerHTML = "<p>one</p><p>two</p>";
+    const page = createPage();
+    const selected = () => window.getSelection()!.toString();
+    await page.locator("p").nth(1).click({ clickCount: 2 });
+    expect(selected()).toBe("two");
+    await page.locator("p").nth(0).click();
+    expect(selected()).toBe("");
+    await page
+      .locator("p")
+      .nth(1)
+      .click({ modifiers: ["Shift"] });
+    expect(selected().trim()).toBe("two");
+  });
+
+  // Contract coverage: no pinned spec presses a slider or an open list box.
+  it("throws for a press that leaves a slider or an option as it was", async () => {
+    document.body.innerHTML = `
+      <input type=range value=0>
+      <select size=3 multiple><option selected>a<option>b<option disabled>c</select>`;
+    const page = createPage();
+    const slider = document.querySelector("input")!;
+    const options = page.locator("option");
+    const slide =
+      "The press did not move the slider, because the browser moves it only for real mouse input. Set its value with fill() instead.";
+    const select =
+      "The press did not select the option, because the browser selects it only for real mouse input. Use selectOption() on the <select> instead.";
+
+    const { x, y } = (await page.locator("input").boundingBox())!;
+    await page.mouse.move(x + 60, y + 5);
+    await expect(page.mouse.down()).rejects.toThrow(`mouse.down: ${slide}`);
+    await page.mouse.up();
+    await expect(
+      page.locator("input").dragTo(page.locator("select"))
+    ).rejects.toThrow(`locator.dragTo: ${slide}`);
+    await expect(options.nth(1).click()).rejects.toThrow(
+      `locator.click: ${select}`
+    );
+    await expect(
+      options.nth(0).click({ modifiers: ["ControlOrMeta"] })
+    ).rejects.toThrow(select);
+
+    // Nothing to change: the only selected option, a disabled one, another
+    // button, and presses the page handles itself.
+    await options.nth(0).click();
+    await options.nth(2).click({ force: true });
+    await page.locator("input").click({ button: "right" });
+    slider.onclick = () => (slider.value = "7");
+    await page.locator("input").click();
+    slider.onclick = null;
+    slider.onmousedown = (event) => event.preventDefault();
+    await page.locator("input").click();
+    slider.onmousedown = null;
+    slider.disabled = true;
+    await page.locator("input").click({ force: true });
   });
 
   // Contract coverage: no pinned spec presses inside a scroll container.
@@ -392,6 +517,23 @@ describe("Mouse", () => {
     inner.style.overflow = "hidden";
     await page.mouse.wheel(0, 100);
     expect([inner.scrollTop, outer.scrollTop]).toEqual([100, 100]);
+  });
+
+  // Contract coverage: no pinned spec turns the wheel after a drop.
+  it("enters the element a drop left the mouse on with the next wheel", async () => {
+    document.body.innerHTML = `<div id=a draggable=true style="position: absolute; left: 10px; top: 10px; width: 80px; height: 80px"></div>${box("b", 110, 10)}`;
+    const page = createPage();
+    await page.mouse.move(20, 20);
+    await page.mouse.down();
+    await page.mouse.move(30, 20);
+    await page.mouse.move(120, 20);
+    await page.mouse.up();
+    const log: string[] = [];
+    on("pointerover", (event) => log.push(id(event.target)));
+
+    await page.mouse.wheel(0, 10);
+
+    expect(log).toEqual(["b"]);
   });
 
   // Contract coverage: no pinned spec reads the legacy wheelDelta fields.
@@ -869,7 +1011,7 @@ describe("Mouse", () => {
   });
 
   // Contract coverage: as above.
-  it("keeps capture through a chorded press, and loses it with the next event after any release", async () => {
+  it("keeps capture through a chorded press, and loses it with the next move after any release", async () => {
     document.body.innerHTML = box("h", 10, 10) + box("t", 200, 10);
     captureOnPress();
     const page = createPage();
@@ -899,6 +1041,39 @@ describe("Mouse", () => {
       "mousemove@t",
       "pointerup@t",
       "mouseup@t",
+    ]);
+  });
+
+  // Contract coverage: as above.
+  it("keeps capture through the release of a second button until the last button is up", async () => {
+    document.body.innerHTML = box("h", 10, 10) + box("t", 200, 10);
+    const handle = captureOnPress();
+    const page = createPage();
+    await page.mouse.move(30, 30);
+    await page.mouse.down();
+    await page.mouse.move(230, 30);
+    const log = record(CAPTURE_EVENTS);
+
+    await page.mouse.down({ button: "right" });
+    await page.mouse.up({ button: "right" });
+    const captured = handle.hasPointerCapture(1);
+    await page.mouse.up();
+
+    expect(captured).toBe(true);
+    expect(log).toEqual([
+      "pointermove@h",
+      "mousedown@h",
+      "contextmenu@h",
+      "pointermove@h",
+      "mouseup@h",
+      "auxclick@h",
+      "pointerup@h",
+      "mouseup@h",
+      "lostpointercapture@h",
+      "pointerout@h<t",
+      "pointerover@t<h",
+      "mouseout@h<t",
+      "mouseover@t<h",
     ]);
   });
 

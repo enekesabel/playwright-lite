@@ -3,7 +3,7 @@ dist/
 coverage/
 playwright-report/
 test-results/
-tests/contract/__screenshots__/
+tests/contract/**/__screenshots__/
 .vitest-attachments/
 *.tgz
 .DS_Store

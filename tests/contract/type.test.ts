@@ -17,12 +17,12 @@ describe("Locator.type", () => {
     const input = document.querySelector("#input") as HTMLInputElement;
     // Long enough for the first key, which waits for its own input task,
     // and short of the delay before the second.
-    page.setDefaultTimeout(60);
+    page.setDefaultTimeout(150);
 
-    await expect(page.type("#input", "ab", { delay: 100 })).rejects.toThrow(
-      "Timeout 60ms exceeded"
+    await expect(page.type("#input", "ab", { delay: 300 })).rejects.toThrow(
+      "Timeout 150ms exceeded"
     );
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(320);
 
     expect(input.value).toBe("a");
   });

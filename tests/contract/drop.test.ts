@@ -36,15 +36,14 @@ function setupDropzone({ accept = true } = {}) {
       info.point = { x: drag.clientX, y: drag.clientY };
       if (accept && type !== "dragleave") event.preventDefault();
       if (type !== "drop") return;
-      for (const file of Array.from(drag.dataTransfer!.files))
+      // By index, because the reads can finish in another order.
+      Array.from(drag.dataTransfer!.files).forEach((file, index) =>
         pending.push(
-          file
-            .text()
-            .then(
-              (text) =>
-                void info.files.push({ name: file.name, type: file.type, text })
-            )
-        );
+          file.text().then((text) => {
+            info.files[index] = { name: file.name, type: file.type, text };
+          })
+        )
+      );
       for (const mimeType of Array.from(drag.dataTransfer!.types))
         if (mimeType !== "Files")
           info.data[mimeType] = drag.dataTransfer!.getData(mimeType);

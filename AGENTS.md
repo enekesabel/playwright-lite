@@ -159,6 +159,10 @@ Place a test by the member whose behaviour it asserts:
   of Vitest at run time, because a Vitest browser command runs the same cases
   in Node on a page of the pinned Playwright to read the API name each
   timeout error must start with.
+- `pnpm test` runs in Chromium. `pnpm test:browsers` runs the contract files in
+  Firefox and WebKit too (`pnpm exec playwright install firefox webkit`), except
+  those `vitest.browsers.config.ts` leaves out, because those browsers answer the
+  same synthetic events differently. Add `--project webkit` for one browser.
 - Using other members as setup does not make a test cross-API; it stays with the
   member it asserts. Multi-API scenarios are the corpus's job.
 
@@ -172,7 +176,9 @@ logic of its own and a stable interface keeps a test next to its source.
 sources, not the output, then run `pnpm generate:readme`. `pnpm check` rejects drift.
 
 The README is for consumers. Keep contributor setup, Devbox, CI, implementation
-architecture, and corpus/baseline mechanics out of it. Installation instructions
+architecture, and corpus/baseline mechanics out of it. The one exception is which
+tests run in which browser, because it says how far the browser support is
+checked. Installation instructions
 must describe a verified distribution path, not an assumed registry release.
 It stays one page, because there is no docs site to move detail to.
 

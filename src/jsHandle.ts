@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any -- Playwright evaluation accepts arbitrary JavaScript values. */
 import type { JSHandle } from "@playwright/test";
 import type { AdapterElementHandle } from "./elementHandle";
+import { errorText } from "./errorStack";
 import { guardLifetimeCalls, type LifetimeCalls } from "./lifetime";
 import type {
   Evaluation,
@@ -183,7 +184,7 @@ export function previewValue(value: unknown): string {
     return Object.is(value, -0) ? "-0" : String(value);
   const tag = tagOf(value);
   if (tag === "Date" || tag === "RegExp") return String(value);
-  if (tag === "Error") return (value as Error).stack || String(value);
+  if (tag === "Error") return errorText(value as Error);
   const name = tag === "Object" ? constructorName(value) : tag;
   if (tag === "Map" || tag === "Set")
     return `${name}(${(value as Map<unknown, unknown>).size})`;

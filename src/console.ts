@@ -1,3 +1,4 @@
+import { STACK_HEADER_LINES } from "./errorStack";
 import { HostObservation, perWindow } from "./hostGlobals";
 import { previewValue, tagOf, type AdapterJSHandle } from "./jsHandle";
 import type { ConsoleMessage, JSHandle, Page } from "@playwright/test";
@@ -141,10 +142,22 @@ type NativeConsoleMethod = (...args: unknown[]) => unknown;
  * file-path marker could match — verified against the built bundle, where
  * that approach always named this module's own frame — so this call chain's
  * fixed depth is skipped instead, which bundling cannot change.
+ *
+ * WebKit leaves out a frame that ends in a call, which the last two do, and
+ * lists the `Proxy` as native code instead.
  */
-const INTERNAL_FRAME_COUNT = 4;
+function internalFrameCount(frames: readonly string[]): number {
+  return frames[2]?.endsWith("[native code]") ? 3 : 4;
+}
 
-const STACK_FRAME = /\(?([^()\s]+):(\d+):(\d+)\)?$/;
+/**
+ * V8 writes `at name (url:1:2)`; Firefox and WebKit write `name@url:1:2`. Both
+ * the name and the URL can hold an `@`, so the URL starts after the first one
+ * that a scheme follows, where there is one.
+ */
+const STACK_FRAME = STACK_HEADER_LINES
+  ? /\(?([^()\s]+):(\d+):(\d+)\)?$/
+  : /^(?:.*?@(?=[a-z][\w+.-]*:)|[^@]*@)(.*):(\d+):(\d+)$/;
 
 /**
  * Pinned server/chromium/crProtocolHelper.ts `stackTraceToLocation`: the
@@ -157,7 +170,8 @@ const STACK_FRAME = /\(?([^()\s]+):(\d+):(\d+)\)?$/;
 function captureLocation() {
   const stack = new Error().stack;
   if (!stack) return { url: "", lineNumber: 0, columnNumber: 0 };
-  for (const line of stack.split("\n").slice(1 + INTERNAL_FRAME_COUNT)) {
+  const frames = stack.split("\n").slice(STACK_HEADER_LINES);
+  for (const line of frames.slice(internalFrameCount(frames))) {
     const match = STACK_FRAME.exec(line.trim());
     if (!match) continue;
     const lineNumber = Number(match[2]) - 1;
