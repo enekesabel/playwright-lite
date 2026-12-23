@@ -1,5 +1,45 @@
 # Changelog
 
+## [0.11.0](https://github.com/enekesabel/playwright-lite/compare/v0.10.1...v0.11.0) (2026-12-23)
+
+
+### ⚠ BREAKING CHANGES
+
+* throw when a drag leaves a slider where it was pressed ([#359](https://github.com/enekesabel/playwright-lite/issues/359))
+* use Playwright's default timeouts ([#341](https://github.com/enekesabel/playwright-lite/issues/341))
+* throw when a click cannot move a slider or pick an option ([#340](https://github.com/enekesabel/playwright-lite/issues/340))
+
+### Bug Fixes
+
+* close dialogs and popovers on Escape and outside clicks ([#343](https://github.com/enekesabel/playwright-lite/issues/343)) ([28bcff2](https://github.com/enekesabel/playwright-lite/commit/28bcff2822cd9e772410fbfd2940438c65d977a4))
+* deliver both of two clicks at once on a very deep page ([#348](https://github.com/enekesabel/playwright-lite/issues/348)) ([1cfe0af](https://github.com/enekesabel/playwright-lite/commit/1cfe0af22e5d218fbba1b35b51135848c4fe6d80))
+* end a pending goto() when the page closes ([#346](https://github.com/enekesabel/playwright-lite/issues/346)) ([3c3081a](https://github.com/enekesabel/playwright-lite/commit/3c3081ae0f93e470896bef037f7368950f12266b))
+* finish a double-click when the first click replaces the element ([#345](https://github.com/enekesabel/playwright-lite/issues/345)) ([f8dd7c1](https://github.com/enekesabel/playwright-lite/commit/f8dd7c16c2ef7fbba26a29c8a89104ff45f56aa5))
+* follow links and open summaries from the keyboard ([#342](https://github.com/enekesabel/playwright-lite/issues/342)) ([0d3bbfb](https://github.com/enekesabel/playwright-lite/commit/0d3bbfb1d8f852911ee68453a4661000062db98c))
+* insert typed text once in WebKit ([#331](https://github.com/enekesabel/playwright-lite/issues/331)) ([89dff55](https://github.com/enekesabel/playwright-lite/commit/89dff556d1ae8dce66739a9702270206e057f8ea))
+* keep exposed functions off the global Playwright needs, so both work on one page ([#362](https://github.com/enekesabel/playwright-lite/issues/362)) ([8448b2d](https://github.com/enekesabel/playwright-lite/commit/8448b2d59e3d0af9ece9b1b01a104bf9c253885e))
+* keep pointer capture until the last mouse button is up ([#353](https://github.com/enekesabel/playwright-lite/issues/353)) ([64ae539](https://github.com/enekesabel/playwright-lite/commit/64ae53962c29f54ba8e283b7fc415a8e5a10f626))
+* keep snapshot refs when a selector setting changes ([#349](https://github.com/enekesabel/playwright-lite/issues/349)) ([72852f5](https://github.com/enekesabel/playwright-lite/commit/72852f5aa56626aba2154bd8ae3c0bf62a75dbdd))
+* keep the message of an error thrown in evaluate() in Firefox and WebKit ([#354](https://github.com/enekesabel/playwright-lite/issues/354)) ([3dbe201](https://github.com/enekesabel/playwright-lite/commit/3dbe20147c881088aba9f7ca606f06748b0eddba))
+* leave the element another page of the document hovers ([#352](https://github.com/enekesabel/playwright-lite/issues/352)) ([5d58f47](https://github.com/enekesabel/playwright-lite/commit/5d58f4793542aaa0defca53451f20f719b7cee0d))
+* let a page's own default timeouts beat the createPage timeout options ([#328](https://github.com/enekesabel/playwright-lite/issues/328)) ([b81e5f8](https://github.com/enekesabel/playwright-lite/commit/b81e5f8f97f36c08b0757e867653ab0e68cfa9f6)), closes [#321](https://github.com/enekesabel/playwright-lite/issues/321)
+* let the browser edit a filled text field ([#332](https://github.com/enekesabel/playwright-lite/issues/332)) ([61386ed](https://github.com/enekesabel/playwright-lite/commit/61386ed1af0b3fe5babef2e06eb37778792baee9))
+* put the caret where a click lands ([#338](https://github.com/enekesabel/playwright-lite/issues/338)) ([c01aafa](https://github.com/enekesabel/playwright-lite/commit/c01aafacf8e079df87b47f0bdbf093313c900f55))
+* report network events in order when a listener causes another one ([#347](https://github.com/enekesabel/playwright-lite/issues/347)) ([5f057c8](https://github.com/enekesabel/playwright-lite/commit/5f057c8d7f9e8aa2458ac43b0d68870e1e5bbe88))
+* report where a console call was made in Firefox and WebKit ([#356](https://github.com/enekesabel/playwright-lite/issues/356)) ([16f23df](https://github.com/enekesabel/playwright-lite/commit/16f23df82ffbd4e41fc733cc6fd70a55a4596e37))
+* send pointerdown when a held mouse button is pressed again ([#351](https://github.com/enekesabel/playwright-lite/issues/351)) ([90781e6](https://github.com/enekesabel/playwright-lite/commit/90781e67ec9d5b3d15d250b6c01fd22200c6d0e1))
+* snapshot the page once when an assertion fails ([#335](https://github.com/enekesabel/playwright-lite/issues/335)) ([473def2](https://github.com/enekesabel/playwright-lite/commit/473def28b9335e8412bbb8a769b4201971b3acf1))
+* start a new paragraph on Enter in rich text ([#333](https://github.com/enekesabel/playwright-lite/issues/333)) ([f66eaf9](https://github.com/enekesabel/playwright-lite/commit/f66eaf91b86338dc687864b1f3dd561ffa9b5348))
+* start every timeout error with the API name of the call ([#329](https://github.com/enekesabel/playwright-lite/issues/329)) ([d1bac17](https://github.com/enekesabel/playwright-lite/commit/d1bac17c3bcda7fb0ff4c928f2986d4b6c6c4684))
+* stop canceled downloads and cap the response bodies kept ([#339](https://github.com/enekesabel/playwright-lite/issues/339)) ([99a7b11](https://github.com/enekesabel/playwright-lite/commit/99a7b11c7c3721ac69384a95098c2fa826fbc27c))
+* stop scrolling the page in Firefox for a target already in view ([#355](https://github.com/enekesabel/playwright-lite/issues/355)) ([5b6c083](https://github.com/enekesabel/playwright-lite/commit/5b6c0839f908bfc7bf392baa2dcf7d2b04e4a7d7))
+* submit a form on Enter through its submit button ([#334](https://github.com/enekesabel/playwright-lite/issues/334)) ([04bc894](https://github.com/enekesabel/playwright-lite/commit/04bc894d088435fe0385778a8ce03398a11e7a5b))
+* take a screenshot with a masked video in WebKit ([#357](https://github.com/enekesabel/playwright-lite/issues/357)) ([447a5c7](https://github.com/enekesabel/playwright-lite/commit/447a5c7afd030e02d3607e3c5a0077ab75b3cac4))
+* throw when a click cannot move a slider or pick an option ([#340](https://github.com/enekesabel/playwright-lite/issues/340)) ([4356c5b](https://github.com/enekesabel/playwright-lite/commit/4356c5b98bed86d1b717f0e5997b080eaa5c57cb))
+* throw when a drag leaves a slider where it was pressed ([#359](https://github.com/enekesabel/playwright-lite/issues/359)) ([b027bb6](https://github.com/enekesabel/playwright-lite/commit/b027bb6959b11420624d25905535e957e5095e9a))
+* undo a replacement of page functions that fails halfway ([#350](https://github.com/enekesabel/playwright-lite/issues/350)) ([09be407](https://github.com/enekesabel/playwright-lite/commit/09be4072b7580a89ad908b59ebcd67d1cda4e979))
+* use Playwright's default timeouts ([#341](https://github.com/enekesabel/playwright-lite/issues/341)) ([d186229](https://github.com/enekesabel/playwright-lite/commit/d18622936846e4d5890ac6160154cf31db4c15e3))
+
 ## [0.10.1](https://github.com/enekesabel/playwright-lite/compare/v0.10.0...v0.10.1) (2026-12-17)
 
 
