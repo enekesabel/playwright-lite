@@ -113,6 +113,30 @@ describe("ElementHandle", () => {
     ).rejects.toThrow("elementHandle.waitForSelector: Timeout 25ms exceeded.");
   });
 
+  // Contract coverage: the upstream specs detach the element only during a wait
+  // for something that was never in it.
+  it.each(["attached", "visible", "hidden", "detached"] as const)(
+    "waitForSelector for state %s rejects once its element is detached",
+    async (state) => {
+      const message =
+        "elementHandle.waitForSelector: Element is not attached to the DOM";
+      // Keeps the wait going for as long as the element is attached.
+      const pending = ["attached", "visible"].includes(state) ? "b" : "span";
+      document.body.innerHTML = '<section id="root"><span>in</span></section>';
+      const root = (await createPage().$("#root"))!;
+
+      const waiting = root.waitForSelector(pending, { state, timeout: 1_000 });
+      document.querySelector("#root")!.remove();
+
+      await expect(waiting).rejects.toThrow(message);
+      for (const selector of ["span", "b"])
+        await expect(
+          root.waitForSelector(selector, { state, timeout: 1_000 }),
+          selector
+        ).rejects.toThrow(message);
+    }
+  );
+
   // Contract coverage: upstream specs pass an unknown `state` only to the Page
   // form. Pinned ElementHandleWaitForSelectorParams validates it the same way.
   it("rejects an unknown waitForSelector state with the pinned protocol text", async () => {
