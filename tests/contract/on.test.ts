@@ -181,6 +181,133 @@ describe("Page.on", () => {
     expect(receivers).toEqual([host, undefined]);
   });
 
+  // Playwright watches from outside the page, so a stub or wrapper the page
+  // put over `fetch` gets each call as the page made it.
+  it.each([
+    [
+      "a URL and its options",
+      () => [contractUrl("./a"), { method: "POST", body: "sent" }],
+    ],
+    [
+      "a Request with a body",
+      () => [new Request(contractUrl("./a"), { method: "POST", body: "sent" })],
+    ],
+    [
+      "a Request and options with another body",
+      () => [
+        new Request(contractUrl("./a"), { method: "PUT", body: "unsent" }),
+        { method: "POST", body: "sent" },
+      ],
+    ],
+    [
+      "a stream as the body",
+      () => [
+        contractUrl("./a"),
+        { method: "POST", body: new Response("sent").body, duplex: "half" },
+      ],
+    ],
+  ])("hands %s to the function it wrapped, unread", async (_, call) => {
+    const calls: unknown[][] = [];
+    window.fetch = ((...args: unknown[]) => {
+      calls.push(args);
+      return Promise.resolve(new Response("ok"));
+    }) as typeof fetch;
+    const page = networkPage();
+    const reported: string[] = [];
+    page.on("request", (request) =>
+      reported.push(`${request.method()} ${request.url()}`)
+    );
+
+    const args = call() as [Request | string, RequestInit?];
+    await window.fetch(...args);
+
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toHaveLength(args.length);
+    args.forEach((arg, index) => expect(calls[0][index]).toBe(arg));
+    const sent = args[1] ? new Response(args[1].body) : (args[0] as Request);
+    await expect(sent.text()).resolves.toBe("sent");
+    expect(reported).toEqual([`POST ${contractUrl("./a")}`]);
+  });
+
+  it("reports the method and headers of a Request given as the options", async () => {
+    const page = networkPage();
+    const waiting = page.waitForEvent("request", { timeout: 5_000 });
+    const options = new Request(contractUrl("./b"), {
+      method: "POST",
+      headers: { "x-contract": "yes" },
+      body: "sent",
+    });
+
+    void window.fetch(contractUrl("./a"), options).catch(() => {});
+    const request = await waiting;
+
+    expect(request.method()).toBe("POST");
+    expect(request.headers()["x-contract"]).toBe("yes");
+  });
+
+  it("reports nothing for a stream the browser refuses to send", async () => {
+    const page = networkPage();
+    const reported: unknown[] = [];
+    page.on("request", (request) => reported.push(request));
+
+    await expect(
+      window.fetch(contractUrl("./a"), { body: new Response("sent").body })
+    ).rejects.toThrow(TypeError);
+    // The other browsers do not send a stream at all.
+    if ("duplex" in Request.prototype) {
+      const body = new Response("sent").body!;
+      body.getReader();
+      const options = { method: "POST", body, duplex: "half" } as RequestInit;
+      await expect(window.fetch(contractUrl("./a"), options)).rejects.toThrow(
+        TypeError
+      );
+    }
+
+    expect(reported).toEqual([]);
+  });
+
+  // Only Chromium lets a Request carry a stream.
+  it.runIf("duplex" in Request.prototype)(
+    "leaves a stream in a Request to the function it wrapped",
+    async () => {
+      window.fetch = (async (request: Request) => {
+        await request.body!.cancel("unwanted");
+        return new Response("ok");
+      }) as typeof fetch;
+      networkPage().on("request", () => {});
+      let canceled: unknown;
+      const body = new ReadableStream({
+        cancel: (reason) => void (canceled = reason),
+      });
+
+      await window.fetch(
+        new Request(contractUrl("./a"), {
+          method: "POST",
+          body,
+          duplex: "half",
+        } as RequestInit)
+      );
+
+      expect(canceled).toBeDefined();
+    }
+  );
+
+  it("leaves headers that can be read only once to the call", async () => {
+    let sent: Headers | undefined;
+    window.fetch = ((_: string, init: RequestInit) => {
+      sent = new Headers(init.headers);
+      return Promise.resolve(new Response("ok"));
+    }) as typeof fetch;
+    const waiting = networkPage().waitForEvent("request", { timeout: 5_000 });
+
+    await window.fetch(contractUrl("./a"), {
+      headers: new Headers({ "x-contract": "yes" }).entries() as never,
+    });
+
+    expect((await waiting).headers()["x-contract"]).toBe("yes");
+    expect(sent!.get("x-contract")).toBe("yes");
+  });
+
   it("lets a rejected receiver throw before anything is reported", () => {
     // Chromium's own `fetch` ignores its receiver, so the stand-in supplies
     // the Web IDL check whose TypeError must still reach the caller.

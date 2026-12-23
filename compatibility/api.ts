@@ -340,7 +340,7 @@ export const objectSections: readonly ObjectSection[] = [
       {
         member:
           "`Request.headers()`, `Request.allHeaders()`, `Request.headersArray()`, `Request.headerValue()`",
-        lite: "The headers the call set: the `Request` headers of a `fetch()`, the `setRequestHeader()` values of an `XMLHttpRequest`. `Cookie`, `Origin`, `User-Agent`, other browser-added headers and the `Content-Type` an `XMLHttpRequest` derives from its body are missing.",
+        lite: "The headers the call set: the `Request` headers of a `fetch()`, the `setRequestHeader()` values of an `XMLHttpRequest`. `Cookie`, `Origin`, `User-Agent`, other browser-added headers and the `Content-Type` an `XMLHttpRequest` derives from its body are missing. The `Content-Type` of a `fetch()` with a `FormData` body has another `boundary` than the one sent.",
         playwright:
           "`allHeaders()`, `headersArray()` and `headerValue()` read the headers that went on the wire.",
       },
