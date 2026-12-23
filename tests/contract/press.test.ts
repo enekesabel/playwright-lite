@@ -498,18 +498,20 @@ describe("Locator.press", () => {
     document.body.innerHTML = `<input id=input />`;
     const page = createPage();
     const input = document.querySelector("#input") as HTMLInputElement;
+    // Long enough for the keydown to start in time on a slow machine.
+    const timeout = 500;
     input.addEventListener("keydown", () =>
       queueMicrotask(() => {
-        const deadline = Date.now() + 40;
-        while (Date.now() < deadline) {
-          // Outlast the deadline before the keypress.
+        const end = Date.now() + timeout;
+        while (Date.now() < end) {
+          // Outlast the deadline, which was set before this keydown.
         }
       })
     );
 
     await expect(
-      page.locator("#input").press("a", { timeout: 10 })
-    ).rejects.toThrow("Timeout 10ms exceeded");
+      page.locator("#input").press("a", { timeout })
+    ).rejects.toThrow("Timeout 500ms exceeded");
     expect(input.value).toBe("a");
   });
 

@@ -7,6 +7,10 @@ import { closedShadow } from "./closedShadow";
 import { withLocked } from "./lockedProperty";
 
 describe("Locator.click", () => {
+  // A wrong point misses the button until the timeout. WebKit can draw no frame
+  // for 0.7 s on a new page, and the click waits for frames.
+  const hitTimeout = 5000;
+
   // Upstream CL-030 also requires a trusted event, which a document cannot dispatch.
   it.each(["rotateY(180deg)", "rotate(45deg)"])(
     "hits the visible part of a button with %s",
@@ -18,7 +22,7 @@ describe("Locator.click", () => {
       button.onclick = () => {
         clicked = true;
       };
-      await createPage().locator("button").click({ timeout: 1000 });
+      await createPage().locator("button").click({ timeout: hitTimeout });
       expect(clicked).toBe(true);
     }
   );
@@ -37,7 +41,7 @@ describe("Locator.click", () => {
       document.querySelector("button")!.onclick = () => {
         clicked = true;
       };
-      await createPage().locator("button").click({ timeout: 500 });
+      await createPage().locator("button").click({ timeout: hitTimeout });
       expect(clicked).toBe(true);
     }
   );
