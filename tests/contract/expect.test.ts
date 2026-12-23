@@ -582,6 +582,24 @@ describe("public expect", () => {
     browserExpect({ enabled: true }).not.toEqual({ enabled: false });
   });
 
+  // The pinned arrayOf tests pass no constructor, the form its docs show.
+  it("reads a constructor in arrayOf as any value of that type", () => {
+    class Example {}
+    const { arrayOf, not } = browserExpect;
+    browserExpect(["a", "b"]).toEqual(arrayOf(String));
+    browserExpect([new Example()]).toEqual(arrayOf(Example));
+    browserExpect(["a", 1]).toEqual(not.arrayOf(String));
+    expect(() => browserExpect(["a", 1]).toEqual(arrayOf(String))).toThrow(
+      "Expected: ArrayOf Any<String>"
+    );
+    expect(() => browserExpect(["a"]).not.toEqual(arrayOf(String))).toThrow(
+      "Expected: not ArrayOf Any<String>"
+    );
+    expect(() => browserExpect(["a"]).toEqual(not.arrayOf(String))).toThrow(
+      "Expected: NotArrayOf Any<String>"
+    );
+  });
+
   it("supports promise modifiers", async () => {
     await browserExpect(Promise.resolve({ answer: 42 })).resolves.toEqual({
       answer: 42,
