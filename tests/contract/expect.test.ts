@@ -1040,7 +1040,6 @@ describe("Page assertions", () => {
     const original = page.url();
     try {
       await browserExpect(page).toHaveURL(original);
-      await browserExpect(page).toHaveURL(`${new URL(original).origin}/*`);
       await browserExpect(page).toHaveURL(
         new RegExp(new URL(original).pathname)
       );
@@ -1064,6 +1063,43 @@ describe("Page assertions", () => {
     } finally {
       window.history.replaceState({}, "", original);
     }
+  });
+
+  // Every row was checked against pinned Playwright. Unlike `waitForURL`, a
+  // string is no glob pattern: it is parsed as a URL and compared whole.
+  it.each([
+    ["/dashboard", "**/dashboard", false],
+    ["/dashboard", "ORIGIN/*", false],
+    ["/dashboard", "/dashboard", false],
+    ["/?q={a}", "ORIGIN/?q={a}", true],
+    ["/dashboard", "ORIGIN/other/../dashboard", true],
+    ["/my%20page", "ORIGIN/my page", true],
+  ])("at %s, toHaveURL(%j) matches: %s", async (path, url, matches) => {
+    const page = createPage();
+    const original = page.url();
+    const { origin } = new URL(original);
+    const expected = url.replace("ORIGIN", origin);
+    try {
+      window.history.replaceState({}, "", path);
+      await (matches
+        ? browserExpect(page).toHaveURL(expected)
+        : browserExpect(page).not.toHaveURL(expected));
+      await expect(
+        matches
+          ? browserExpect(page).not.toHaveURL(expected, { timeout: 20 })
+          : browserExpect(page).toHaveURL(expected, { timeout: 20 })
+      ).rejects.toThrow("toHaveURL(expected) failed");
+    } finally {
+      window.history.replaceState({}, "", original);
+    }
+  });
+
+  it("reports the expected URL as it was compared, like pinned Playwright", async () => {
+    const page = createPage();
+    const { origin } = new URL(page.url());
+    await expect(
+      browserExpect(page).toHaveURL(`${origin}/a/../b c`, { timeout: 20 })
+    ).rejects.toThrow(`Expected: "${origin}/b%20c"`);
   });
 
   it("supports URLPattern when the browser provides it and ignoreCase", async () => {

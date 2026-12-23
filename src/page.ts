@@ -1161,11 +1161,10 @@ export class PageImpl {
       const matches =
         expression === "to.have.title"
           ? titleMatches(received, options.expected, options.ignoreCase)
-          : urlMatches(
+          : expectedURLMatches(
               received,
               options.expected as URLMatch,
-              options.ignoreCase,
-              { emptyStringMatches: false }
+              options.ignoreCase
             );
       return { matches, received };
     };
@@ -7141,22 +7140,29 @@ function regExpMatches(
   return new RegExp(expression.source, [...flags].join("")).test(value);
 }
 
-function urlMatches(
+/**
+ * Pinned `ExpectedTextMatcher` compares a string with the whole URL, where
+ * `urlMatches` reads it as a glob pattern.
+ */
+function expectedURLMatches(
   url: string,
   match: URLMatch,
-  ignoreCase?: boolean,
-  options: { emptyStringMatches?: boolean } = {}
+  ignoreCase?: boolean
 ): boolean {
-  if (match === "" && options.emptyStringMatches !== false) return true;
-  if (typeof match === "string")
-    return new RegExp(
-      resolveGlobToRegexPattern(undefined, match),
-      ignoreCase ? "i" : undefined
-    ).test(url);
   if (isRegExp(match)) return regExpMatches(match, url, ignoreCase);
-  const urlForMatch = ignoreCase ? url.toLocaleLowerCase() : url;
-  if (isURLPattern(match)) return match.test(urlForMatch);
-  if (typeof match === "function") return match(new URL(urlForMatch));
+  if (ignoreCase) url = url.toLocaleLowerCase();
+  if (typeof match === "string")
+    return url === (ignoreCase ? match.toLocaleLowerCase() : match);
+  return urlMatches(url, match);
+}
+
+function urlMatches(url: string, match: URLMatch): boolean {
+  if (match === "") return true;
+  if (typeof match === "string")
+    return new RegExp(resolveGlobToRegexPattern(undefined, match)).test(url);
+  if (isRegExp(match)) return regExpMatches(match, url);
+  if (isURLPattern(match)) return match.test(url);
+  if (typeof match === "function") return match(new URL(url));
   throw new Error(
     "url parameter should be string, RegExp, URLPattern or function"
   );
@@ -7321,7 +7327,7 @@ function resolveGlobBase(baseURL: string | undefined, match: string): string {
   return resolved;
 }
 
-function resolveBaseURL(
+export function resolveBaseURL(
   baseURL: string | undefined,
   givenURL: string
 ): {
