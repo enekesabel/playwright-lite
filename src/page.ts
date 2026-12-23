@@ -1458,16 +1458,20 @@ export class PageImpl {
       apiMethod,
       log
     );
-    await this.performPointerAction(
-      target,
-      labels.target,
-      "move and up",
-      { ...shared, position: targetPosition, steps },
-      deadline,
-      undefined,
-      apiMethod,
-      log
-    );
+    try {
+      await this.performPointerAction(
+        target,
+        labels.target,
+        "move and up",
+        { ...shared, position: targetPosition, steps },
+        deadline,
+        undefined,
+        apiMethod,
+        log
+      );
+    } finally {
+      this.pointer.forgetReleasedControl();
+    }
   }
 
   /** Pinned dom.ts owns the ordering: actionability, scroll, hit interception,
