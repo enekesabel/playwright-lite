@@ -591,6 +591,30 @@ describe("public expect", () => {
     );
   });
 
+  // The messages are what pinned Playwright's own `expect` prints.
+  it.each([
+    [
+      "resolves.not on a rejected promise",
+      () =>
+        browserExpect(
+          Promise.reject<void>(new Error("boom"))
+        ).resolves.not.toThrow(),
+      "expect(received).resolves.not.toThrow()\n\nReceived promise rejected instead of resolved\nRejected to value: [Error: boom]",
+    ],
+    [
+      "rejects.not on a resolved promise",
+      () => browserExpect(Promise.resolve("done")).rejects.not.toThrow("boom"),
+      'expect(received).rejects.not.toThrow()\n\nReceived promise resolved instead of rejected\nResolved to value: "done"',
+    ],
+    [
+      "resolves.not on a value that is no promise",
+      () => browserExpect("done").resolves.not.toBe("other"),
+      'expect(received).resolves.not.toBe()\n\nMatcher error: received value must be a promise or a function returning a promise\n\nReceived has type:  string\nReceived has value: "done"',
+    ],
+  ])("fails %s", async (_, run, message) => {
+    await expect((async () => run())()).rejects.toThrow(message);
+  });
+
   it("includes a custom message on failure", () => {
     expect(() => browserExpect(1, "expected answer").toBe(2)).toThrow(
       /expected answer[\s\S]*Expected: 2[\s\S]*Received: 1/

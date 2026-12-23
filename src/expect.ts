@@ -1765,7 +1765,7 @@ function invokeMatcher(
   if (typeof actual === "function") actual = actual();
   if (!isPromise(actual))
     return {
-      pass: false,
+      pass: !!info.isNot,
       message: createExpectedPromiseMessage(
         matcherName,
         !!info.isNot,
@@ -1779,7 +1779,7 @@ function invokeMatcher(
         matcher.call(context, value, ...args) as
           InternalMatcherResult | Promise<InternalMatcherResult>,
       (error) => ({
-        pass: false,
+        pass: !!info.isNot,
         message: createExpectedToResolveMessage(
           matcherName,
           !!info.isNot,
@@ -1791,7 +1791,7 @@ function invokeMatcher(
   }
   return actual.then(
     (value) => ({
-      pass: false,
+      pass: !!info.isNot,
       message: createExpectedToRejectMessage(
         matcherName,
         !!info.isNot,
