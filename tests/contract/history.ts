@@ -105,11 +105,8 @@ export async function prepareTraversal(side: "back" | "forward") {
   const url = location.href;
   history.pushState({}, "", "#traversal");
   if (side === "forward") {
-    const traversed = new Promise((resolve) =>
-      window.addEventListener("popstate", resolve, { once: true })
-    );
-    history.back();
-    await traversed;
+    // Not any popstate: one left over from an aborted traversal may come first.
+    await navigation.back().finished;
   }
   const restore = stubLoading();
   return () => {
