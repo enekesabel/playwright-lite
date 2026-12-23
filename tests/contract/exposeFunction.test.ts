@@ -6,8 +6,48 @@ import { createPage } from "../../src/index";
 describe("Page.exposeFunction", () => {
   it("installs no controller property on window until the first exposeFunction/exposeBinding/exposeFunctions call", () => {
     createPage();
-    // Pinned isomorphic/utilityScriptSerializers.ts kBindingsControllerProperty.
-    expect((window as any).__playwright__binding__controller__).toBeUndefined();
+    expect(Symbol.for("playwright-lite:bindingsController") in window).toBe(
+      false
+    );
+  });
+
+  // Pinned server/page.ts PageBinding.createInitScript installs Playwright's
+  // controller under this name, and only where the name is empty.
+  const playwrightName = "__playwright__binding__controller__";
+
+  it("leaves the name of Playwright's own controller empty, for a Playwright client that joins the page later", async () => {
+    const page = createPage();
+
+    await page.exposeFunction("early", () => 1);
+
+    expect(playwrightName in window).toBe(false);
+    await expect(page.evaluate(() => (window as any).early())).resolves.toBe(1);
+    await page.close();
+  });
+
+  it("works beside the controller of a Playwright client already on the page, and leaves it in place on close()", async () => {
+    const playwrights = {};
+    (window as any)[playwrightName] = playwrights;
+    try {
+      const page = createPage();
+      await page.exposeFunction("beside", () => 2);
+      await expect(page.evaluate(() => (window as any).beside())).resolves.toBe(
+        2
+      );
+      const increment = (n: number) => n + 1;
+      await expect(
+        page.evaluate((fn: typeof increment) => fn(3), increment, {
+          exposeFunctions: true,
+        })
+      ).resolves.toBe(4);
+      expect((window as any)[playwrightName]).toBe(playwrights);
+
+      await page.close();
+
+      expect((window as any)[playwrightName]).toBe(playwrights);
+    } finally {
+      delete (window as any)[playwrightName];
+    }
   });
 
   it("removes the property on dispose() and frees the name for a new registration", async () => {

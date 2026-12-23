@@ -96,6 +96,10 @@ export function playwrightInjectedPlugin() {
             expectedUtilityBytes,
             expectedUtilitySha256
           ),
+          // Playwright installs its own bindings controller only where the
+          // pinned name is empty, so the adapter keeps its controller elsewhere:
+          // a Playwright client on the same page would lose its bindings.
+          'kBindingsControllerProperty = Symbol.for("playwright-lite:bindingsController");',
           "const LiteUtilityScript = module.exports.UtilityScript();",
           "export { LiteUtilityScript as UtilityScript, isThenable, serializeAsCallArgument, parseEvaluationResultValue, serializeValue, parseSerializedValue, kBindingsControllerProperty, kFunctionBindingPrefix };",
         ].join("\n");
