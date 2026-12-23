@@ -953,9 +953,8 @@ export class LocatorImpl {
 // ── Brand validation ────────────────────────────────────────────────
 
 /**
- * Single validation helper for the structured brand payload.
- * Every public resolver function delegates to this; no private-field casts
- * exist outside this function.
+ * Single validation helper for the structured brand payload; no private-field
+ * casts exist outside this function.
  */
 function requireBrand(value: unknown, context: string): LocatorBrandPayload {
   if (typeof value !== "object" || value === null || !(LOCATOR_BRAND in value))
@@ -976,8 +975,6 @@ function requireBrand(value: unknown, context: string): LocatorBrandPayload {
   return payload as LocatorBrandPayload;
 }
 
-// ── Public resolver API ─────────────────────────────────────────────
-
 /**
  * Returns `true` if `value` carries a valid structured locator brand.
  * Does NOT use `instanceof`; works cross-realm.
@@ -989,14 +986,6 @@ export function isPlaywrightLiteLocator(value: unknown): boolean {
   } catch {
     return false;
   }
-}
-
-/**
- * Resolves the matching DOM elements for a branded locator.
- * Throws for non-locator values.
- */
-export function resolveLocatorElements(value: unknown): Element[] {
-  return requireBrand(value, "resolveLocatorElements").resolveElements();
 }
 
 // ── Helpers ─────────────────────────────────────────────────────────
