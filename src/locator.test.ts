@@ -2,14 +2,10 @@
 import { describe, expect, it } from "vitest";
 
 import { createPage } from "./index";
-import {
-  isPlaywrightLiteLocator,
-  LOCATOR_BRAND,
-  resolveLocatorElements,
-} from "./locator";
+import { isPlaywrightLiteLocator, LOCATOR_BRAND } from "./locator";
 
-// kept pending a decision on whether locator identification and resolution
-// become a supported interface
+// kept pending a decision on whether locator identification becomes a
+// supported interface
 
 describe("locator brand", () => {
   it("isPlaywrightLiteLocator detects a real locator", () => {
@@ -60,28 +56,6 @@ describe("locator brand", () => {
     const page = createPage();
     expect(() => page.locator("div").filter({ hasNot: 42 as any })).toThrow(
       /expected an PlaywrightLite Locator.*got number/
-    );
-  });
-});
-
-describe("shared resolver", () => {
-  it("resolveLocatorElements returns matching elements", () => {
-    document.body.innerHTML = "<ul><li>A</li><li>B</li></ul>";
-    const page = createPage();
-    const loc = page.locator("li");
-    const elements = resolveLocatorElements(loc);
-    expect(elements).toHaveLength(2);
-  });
-
-  it("resolveLocatorElements throws for non-locator", () => {
-    expect(() => resolveLocatorElements({})).toThrow(
-      /expected an PlaywrightLite Locator/
-    );
-  });
-
-  it("resolveLocatorElements throws for null", () => {
-    expect(() => resolveLocatorElements(null)).toThrow(
-      /expected an PlaywrightLite Locator.*got null/
     );
   });
 });

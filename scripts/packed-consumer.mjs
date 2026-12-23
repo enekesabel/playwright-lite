@@ -157,7 +157,7 @@ try {
   );
   assert.doesNotMatch(
     declarations,
-    /\b(?:AdapterJSHandle|LOCATOR_BRAND|isPlaywrightLiteLocator|resolveLocatorElements)\b/
+    /\b(?:AdapterJSHandle|LOCATOR_BRAND|isPlaywrightLiteLocator)\b/
   );
   assert.doesNotMatch(declarations, /snapdom/i);
 

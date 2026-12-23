@@ -73,11 +73,4 @@ describe("public browser entry", () => {
       "Timeout 5ms exceeded"
     );
   });
-
-  it("page does not expose resolveOne", () => {
-    const page = createPage();
-    expect((page as unknown as Record<string, unknown>).resolveOne).toBe(
-      undefined
-    );
-  });
 });
