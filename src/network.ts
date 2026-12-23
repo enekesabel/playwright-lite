@@ -1,5 +1,6 @@
 import { HostObservation, perWindow } from "./hostGlobals";
 import { timersFor } from "./timers";
+import { urlMatches } from "virtual:playwright-lite-url-match";
 import {
   Map,
   Set,
@@ -1026,14 +1027,13 @@ export function recordRequest(log: Request[], request: Request): void {
  * function is awaited with the `Request`/`Response` itself.
  */
 export function networkPredicate<T extends { url(): string }>(
-  urlOrPredicate: NetworkMatch<T>,
-  urlMatches: (url: string, match: string | RegExp) => boolean
+  urlOrPredicate: NetworkMatch<T>
 ): (payload: unknown) => boolean | Promise<boolean> {
   return async (payload) => {
     const target = payload as T;
-    if (typeof urlOrPredicate === "function")
-      return await urlOrPredicate(target);
-    return urlMatches(target.url(), urlOrPredicate);
+    if (typeof urlOrPredicate === "string" || isRegExp(urlOrPredicate))
+      return urlMatches(undefined, target.url(), urlOrPredicate);
+    return await urlOrPredicate(target);
   };
 }
 

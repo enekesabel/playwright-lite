@@ -65,6 +65,22 @@ describe("Page.waitForRequest", () => {
     expect((await waiting).url()).toBe(contractUrl("./nested-a"));
   });
 
+  it("rejects when called without a URL, instead of matching every request", async () => {
+    const url = undefined as unknown as string;
+    const waiting = createPage().waitForRequest(url, { timeout: 1_000 });
+    void window.fetch(contractUrl("./any"));
+
+    await expect(waiting).rejects.toThrow(TypeError);
+  });
+
+  it("matches a glob with a space or a letter outside ASCII in an encoded URL", async () => {
+    const page = createPage();
+    const waiting = page.waitForRequest("**/új termék", { timeout: 1_000 });
+    void window.fetch(contractUrl("./új termék"));
+
+    expect((await waiting).url()).toBe(contractUrl("./új termék"));
+  });
+
   it("matches a glob, a regular expression and a predicate on the Request", async () => {
     const page = createPage();
     const byGlob = page.waitForRequest("**/globbed", { timeout: 5_000 });

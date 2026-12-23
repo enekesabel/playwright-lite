@@ -136,6 +136,25 @@ declare module "virtual:playwright-lite-mime" {
   export const extensionToType: ReadonlyMap<string, string>;
 }
 
+/** Pinned isomorphic/urlMatch.ts. */
+declare module "virtual:playwright-lite-url-match" {
+  type URLMatch = Parameters<import("@playwright/test").Page["waitForURL"]>[0];
+  /** Reads a string as a glob; `undefined` and `""` match every URL. */
+  export function urlMatches(
+    baseURL: string | undefined,
+    url: string,
+    match: URLMatch | undefined
+  ): boolean;
+  /** Returns `url` itself when it does not resolve to a URL. */
+  export function constructURLBasedOnBaseURL(
+    baseURL: string | undefined,
+    url: string
+  ): string;
+  export function isURLPattern(
+    value: unknown
+  ): value is Exclude<URLMatch, string | RegExp | ((url: URL) => boolean)>;
+}
+
 declare module "virtual:playwright-lite-webmcp" {
   /** Pinned injected/webMCP.ts `WebMCPScript`. */
   export class WebMCPScript {
