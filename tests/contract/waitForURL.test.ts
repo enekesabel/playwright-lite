@@ -82,6 +82,20 @@ describe("Page.waitForURL", () => {
     await expect(page.waitForURL(url)).resolves.toBeUndefined();
   });
 
+  it.each([
+    ["a space", "**/*#my page"],
+    ["a letter outside ASCII", "**/*#termékek"],
+    ["the encoded form of one", "**/*#term%C3%A9kek"],
+  ])("matches a glob with %s in an encoded URL", async (_, glob) => {
+    originalURL = location.href;
+    const page = createPage();
+    history.pushState({}, "", glob.slice("**/*".length));
+
+    await expect(
+      page.waitForURL(glob, { timeout: 100 })
+    ).resolves.toBeUndefined();
+  });
+
   it("uses the navigation timeout and names the API", async () => {
     const page = createPage({ navigationTimeout: 15 });
     await expect(page.waitForURL("**/*#never")).rejects.toThrow(

@@ -25,6 +25,11 @@ const resolvedWebMCPId = `\0${webMCPId}`;
 const expectedWebMCPBytes = 3407;
 const expectedWebMCPSha256 =
   "7d56d7afdc2f064e38dca30c86f140ce7faef2faaa52678a1f068427a0ce3921";
+const urlMatchId = "virtual:playwright-lite-url-match";
+const resolvedURLMatchId = `\0${urlMatchId}`;
+const expectedURLMatchBytes = 7971;
+const expectedURLMatchSha256 =
+  "dbb63050a065ddbc1617897e3b05d3a08133cdd9be1ad391895574848c23a4ac";
 const globalsId = "virtual:playwright-lite-globals";
 const resolvedGlobalsId = `\0${globalsId}`;
 /** SnapDOM's module, as tsdown and Vite (which leaves it unoptimized) load it. */
@@ -60,6 +65,7 @@ export function playwrightInjectedPlugin() {
       if (id === mimeId) return resolvedMimeId;
       if (id === globalsId) return resolvedGlobalsId;
       if (id === webMCPId) return resolvedWebMCPId;
+      if (id === urlMatchId) return resolvedURLMatchId;
     },
     // The screenshot renderer reads builtins by bare name like the pinned
     // sources, so it gets the same values: a page that deletes or replaces
@@ -115,6 +121,15 @@ export function playwrightInjectedPlugin() {
           ),
           "const LiteWebMCPScript = module.exports.WebMCPScript();",
           "export { LiteWebMCPScript as WebMCPScript };",
+        ].join("\n");
+      if (id === resolvedURLMatchId)
+        return [
+          snapshotBindings,
+          readScriptSource(
+            "urlMatchSource.ts",
+            expectedURLMatchBytes,
+            expectedURLMatchSha256
+          ),
         ].join("\n");
       if (id !== resolvedInjectedId) return;
       const require = createRequire(import.meta.url);

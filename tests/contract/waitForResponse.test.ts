@@ -53,6 +53,22 @@ describe("Page.waitForResponse", () => {
     expect(response.request().url()).toBe(response.url());
   });
 
+  it("rejects when called without a URL, instead of matching every response", async () => {
+    const url = undefined as unknown as string;
+    const waiting = createPage().waitForResponse(url, { timeout: 1_000 });
+    void window.fetch(contractUrl("./any"));
+
+    await expect(waiting).rejects.toThrow(TypeError);
+  });
+
+  it("matches a glob with a space or a letter outside ASCII in an encoded URL", async () => {
+    const page = createPage();
+    const waiting = page.waitForResponse("**/új termék", { timeout: 1_000 });
+    void window.fetch(contractUrl("./új termék"));
+
+    expect((await waiting).url()).toBe(contractUrl("./új termék"));
+  });
+
   it("reports the status and the headers the browser exposed", async () => {
     const page = createPage();
     const waiting = page.waitForResponse("**/title.html*", { timeout: 5_000 });

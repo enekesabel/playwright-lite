@@ -85,6 +85,7 @@ import { LOCATOR_BRAND, LocatorImpl } from "./locator";
 import type { LocatorBrandPayload } from "./locator";
 import { LocatorHandlers, type LocatorHandler } from "./locatorHandlers";
 import { asLocator } from "virtual:playwright-lite-injected";
+import { isURLPattern, urlMatches } from "virtual:playwright-lite-url-match";
 import {
   getByAltTextSelector,
   getByLabelSelector,
@@ -2417,7 +2418,7 @@ export class PageImpl {
     rejectUnsupportedOptions("waitForRequest", options, ["signal", "timeout"]);
     return (await this.waitForPageEvent(
       "request",
-      { ...options, predicate: networkPredicate(urlOrPredicate, urlMatches) },
+      { ...options, predicate: networkPredicate(urlOrPredicate) },
       "page.waitForRequest",
       logLineFor("request", urlOrPredicate)
     )) as NetworkRequest;
@@ -2431,7 +2432,7 @@ export class PageImpl {
     rejectUnsupportedOptions("waitForResponse", options, ["signal", "timeout"]);
     return (await this.waitForPageEvent(
       "response",
-      { ...options, predicate: networkPredicate(urlOrPredicate, urlMatches) },
+      { ...options, predicate: networkPredicate(urlOrPredicate) },
       "page.waitForResponse",
       logLineFor("response", urlOrPredicate)
     )) as NetworkResponse;
@@ -3283,7 +3284,7 @@ export class PageImpl {
         const href = this.window.location.href;
         if (href === observedURL) return false;
         observedURL = href;
-        return url === undefined || urlMatches(href, url);
+        return urlMatches(undefined, href, url);
       },
       options
     );
@@ -3309,7 +3310,7 @@ export class PageImpl {
     await this.waitForCurrentDocument(
       "page.waitForURL",
       waitUntil,
-      () => urlMatches(this.window.location.href, url),
+      () => urlMatches(undefined, this.window.location.href, url),
       options
     );
   }
@@ -7101,7 +7102,6 @@ function verifyLoadState(name: string, waitUntil: string): string {
   return waitUntil;
 }
 
-/** Pinned URL matching for the forms usable without a configured baseURL. */
 function titleMatches(
   title: string,
   match: string | RegExp | URLMatch,
@@ -7153,33 +7153,7 @@ function expectedURLMatches(
   if (ignoreCase) url = url.toLocaleLowerCase();
   if (typeof match === "string")
     return url === (ignoreCase ? match.toLocaleLowerCase() : match);
-  return urlMatches(url, match);
-}
-
-function urlMatches(url: string, match: URLMatch): boolean {
-  if (match === "") return true;
-  if (typeof match === "string")
-    return new RegExp(resolveGlobToRegexPattern(undefined, match)).test(url);
-  if (isRegExp(match)) return regExpMatches(match, url);
-  if (isURLPattern(match)) return match.test(url);
-  if (typeof match === "function") return match(new URL(url));
-  throw new Error(
-    "url parameter should be string, RegExp, URLPattern or function"
-  );
-}
-
-type URLPatternMatch = Exclude<
-  URLMatch,
-  string | RegExp | ((url: URL) => boolean)
->;
-
-function isURLPattern(value: unknown): value is URLPatternMatch {
-  const constructor = (
-    globalThis as {
-      URLPattern?: new (...args: unknown[]) => object;
-    }
-  ).URLPattern;
-  return typeof constructor === "function" && value instanceof constructor;
+  return urlMatches(undefined, url, match);
 }
 
 function isRegExp(value: unknown): value is RegExp {
@@ -7187,159 +7161,6 @@ function isRegExp(value: unknown): value is RegExp {
     value instanceof RegExp ||
     Object.prototype.toString.call(value) === "[object RegExp]"
   );
-}
-
-/** Pinned packages/isomorphic/urlMatch.ts glob grammar. */
-function globToRegexPattern(glob: string): string {
-  const tokens = ["^"];
-  const escaped = new Set([
-    "$",
-    "^",
-    "+",
-    ".",
-    "*",
-    "(",
-    ")",
-    "|",
-    "\\",
-    "?",
-    "{",
-    "}",
-    "[",
-    "]",
-  ]);
-  let inGroup = false;
-
-  for (let index = 0; index < glob.length; ++index) {
-    const character = glob[index];
-    if (character === "\\" && index + 1 < glob.length) {
-      const next = glob[++index];
-      tokens.push(escaped.has(next) ? `\\${next}` : next);
-      continue;
-    }
-    if (character === "*") {
-      const before = glob[index - 1];
-      let count = 1;
-      while (glob[index + 1] === "*") {
-        count++;
-        index++;
-      }
-      if (count > 1) {
-        const after = glob[index + 1];
-        if (after === "/") {
-          tokens.push(before === "/" ? "((.+/)|)" : "(.*/)");
-          index++;
-        } else {
-          tokens.push("(.*)");
-        }
-      } else {
-        tokens.push("([^/]*)");
-      }
-      continue;
-    }
-    switch (character) {
-      case "{":
-        if (inGroup)
-          throw new Error(
-            `Invalid glob pattern ${JSON.stringify(glob)}: nested '{' is not supported`
-          );
-        inGroup = true;
-        tokens.push("(");
-        break;
-      case "}":
-        if (!inGroup)
-          throw new Error(
-            `Invalid glob pattern ${JSON.stringify(glob)}: unmatched '}'`
-          );
-        inGroup = false;
-        tokens.push(")");
-        break;
-      case ",":
-        tokens.push(inGroup ? "|" : "\\,");
-        break;
-      default:
-        tokens.push(escaped.has(character) ? `\\${character}` : character);
-    }
-  }
-  if (inGroup)
-    throw new Error(
-      `Invalid glob pattern ${JSON.stringify(glob)}: unmatched '{'`
-    );
-  tokens.push("$");
-  return tokens.join("");
-}
-
-function resolveGlobToRegexPattern(
-  baseURL: string | undefined,
-  glob: string
-): string {
-  return globToRegexPattern(resolveGlobBase(baseURL, glob));
-}
-
-/** Pinned absolute-URL normalization before glob compilation. */
-function resolveGlobBase(baseURL: string | undefined, match: string): string {
-  if (match.startsWith("*")) return match;
-
-  const tokenMap = new Map<string, string>();
-  const mapToken = (original: string, replacement: string) => {
-    if (original.length === 0) return "";
-    tokenMap.set(replacement, original);
-    return replacement;
-  };
-
-  match = match.replaceAll(/\\\\\?/g, "?");
-  if (
-    ["about:", "data:", "chrome:", "edge:", "file:"].some((scheme) =>
-      match.startsWith(scheme)
-    )
-  )
-    return match;
-
-  const relativePath = match
-    .split("/")
-    .map((token, index) => {
-      if (token === "." || token === ".." || token === "") return token;
-      if (index === 0 && token.endsWith(":")) {
-        if (token.includes("*") || token.includes("{"))
-          return mapToken(token, "http:");
-        return token;
-      }
-      if (!/[*?{}\\]/.test(token)) return token;
-      const questionIndex = token.indexOf("?");
-      if (questionIndex === -1) return mapToken(token, `$_${index}_$`);
-      const prefix = mapToken(
-        token.substring(0, questionIndex),
-        `$_${index}_$`
-      );
-      const suffix = mapToken(token.substring(questionIndex), `?$_${index}_$`);
-      return prefix + suffix;
-    })
-    .join("/");
-
-  const resolvedURL = resolveBaseURL(baseURL, relativePath);
-  let resolved = resolvedURL.resolved;
-  for (const [token, original] of tokenMap) {
-    const normalize = resolvedURL.caseInsensitivePart?.includes(token);
-    resolved = resolved.replace(token, () =>
-      normalize ? original.toLowerCase() : original
-    );
-  }
-  return resolved;
-}
-
-export function resolveBaseURL(
-  baseURL: string | undefined,
-  givenURL: string
-): {
-  resolved: string;
-  caseInsensitivePart?: string;
-} {
-  try {
-    const url = new URL(givenURL, baseURL);
-    return { resolved: url.toString(), caseInsensitivePart: url.origin };
-  } catch {
-    return { resolved: givenURL };
-  }
 }
 
 function isRetryableQueryError(error: unknown): boolean {

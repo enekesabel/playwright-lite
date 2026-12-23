@@ -74,6 +74,21 @@ try {
     "build/generated/protocolSerializerSource.ts",
     `export const source = ${JSON.stringify(protocol)};`
   );
+  const urlMatch = buildSync({
+    entryPoints: [resolve(checkout, "packages/isomorphic/urlMatch.ts")],
+    absWorkingDir: checkout,
+    bundle: true,
+    write: false,
+    // An ES module, so the package's own bundle drops the exports it leaves unused.
+    format: "esm",
+    platform: "browser",
+    target: "es2019",
+    legalComments: "inline",
+  }).outputFiles[0].text;
+  output(
+    "build/generated/urlMatchSource.ts",
+    `export const source = ${JSON.stringify(urlMatch)};`
+  );
   const modules = resolve(
     dirname(require.resolve("esbuild/package.json")),
     ".."

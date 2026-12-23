@@ -40,10 +40,10 @@ import {
 import type { Locator } from "@playwright/test";
 import { isPlaywrightLiteLocator, type LocatorImpl } from "./locator";
 import type { Page } from "@playwright/test";
+import { constructURLBasedOnBaseURL } from "virtual:playwright-lite-url-match";
 import {
   isPlaywrightLitePage,
   isURLPredicateExpectation,
-  resolveBaseURL,
   type LocatorExpectationOptions,
   type LocatorExpectationResult,
   type PageExpectationResult,
@@ -1474,7 +1474,7 @@ async function toHaveURL(
       })
     );
   if (typeof expected === "string")
-    expected = resolveBaseURL(undefined, expected).resolved;
+    expected = constructURLBasedOnBaseURL(undefined, expected);
   const timeout =
     options.timeout ?? (this as MatcherContext & { timeout: number }).timeout;
   const result = await page._expect("to.have.url", {
