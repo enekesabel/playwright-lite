@@ -53,10 +53,16 @@ export async function runConsumer() {
     toBeANicePage(page: Page) {
       return { pass: Boolean(page), message: () => "page is not nice" };
     },
+    toHaveTitle(page: Page, words: number) {
+      return { pass: Boolean(page) && words > 0, message: () => "no title" };
+    },
   });
   if (false) {
     receiverExpect(page.getByTestId("name")).toHaveAmount("3");
     receiverExpect(page).toBeANicePage();
+    // Under a built-in matcher's name, both signatures are accepted.
+    receiverExpect(page).toHaveTitle(2);
+    void receiverExpect(page).toHaveTitle("Profile");
     // @ts-expect-error Locator-only custom matcher.
     receiverExpect(page).toHaveAmount("3");
     // @ts-expect-error Page-only custom matcher.

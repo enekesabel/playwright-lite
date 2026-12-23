@@ -408,16 +408,6 @@ describe("expect(locator)", () => {
     await browserExpect(locator).toContainClass(["foo", "hello", "baz"]);
   });
 
-  it("allows an extended matcher to override a Locator matcher name", async () => {
-    const extended = browserExpect.extend({
-      toHaveText(_received: unknown, expected: string) {
-        return { pass: expected === "custom", message: () => "custom text" };
-      },
-    });
-
-    await extended(createPage().locator("#missing")).toHaveText("custom");
-  });
-
   it("keeps Page-named custom matchers on non-Page values", () => {
     let customCalls = 0;
     const isolatedExpect = browserExpect.extend({});
@@ -682,35 +672,34 @@ describe("public expect", () => {
     expect(calls).toEqual(["foo2", "bar"]);
   });
 
-  it("expect.extend should not override builtin matchers through legacy behavior", () => {
-    let customCalls = 0;
-    const legacyExpect = browserExpect.configure({});
-    legacyExpect.extend({
-      toBe() {
-        customCalls++;
-        return { pass: true, message: () => "" };
-      },
-    });
+  // Pinned Playwright: a built-in name is overridden on the returned expect
+  // only, whatever the value it is called with.
+  it.each([
+    ["toBe", () => 1],
+    ["toHaveTitle", () => createPage()],
+    ["toHaveText", () => createPage().locator("body")],
+  ])(
+    "expect.extend overrides %s on the returned expect only",
+    async (name, actual) => {
+      let customCalls = 0;
+      const original = browserExpect.configure({ timeout: 20 });
+      const returned = original.extend({
+        [name]() {
+          customCalls++;
+          return { pass: true, message: () => "" };
+        },
+      });
+      const run = (assert: unknown): unknown =>
+        (assert as any)(actual())[name]("other");
 
-    expect(() => legacyExpect(1).toBe(2)).toThrow(/Expected: 2/);
-    expect(customCalls).toBe(0);
-  });
+      run(returned);
+      run((returned as typeof browserExpect).extend({}));
+      expect(customCalls).toBe(2);
 
-  it("expect.extend should not override Page matchers through returned instances", async () => {
-    let customCalls = 0;
-    const isolatedExpect = browserExpect.extend({});
-    const extended = isolatedExpect.extend({
-      toHaveTitle() {
-        customCalls++;
-        return { pass: true, message: () => "custom matcher ran" };
-      },
-    });
-    const page = createPage();
-    document.title = "Reserved Page matcher";
-
-    await extended(page).toHaveTitle("Reserved Page matcher");
-    expect(customCalls).toBe(0);
-  });
+      await expect((async () => run(original))()).rejects.toThrow(/Expected/);
+      expect(customCalls).toBe(2);
+    }
+  );
 
   it("awaits thenable custom matcher results", async () => {
     const extended = browserExpect.extend({

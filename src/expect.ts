@@ -314,13 +314,7 @@ type Matchers<R, T, ExtendedMatchers> = {
   (T extends (...args: never[]) => unknown
     ? FunctionAssertions
     : Record<never, never>) &
-  UserMatchers<
-    T extends Page
-      ? Omit<ExtendedMatchers, keyof PageAssertions>
-      : ExtendedMatchers,
-    R,
-    T
-  >;
+  UserMatchers<ExtendedMatchers, R, T>;
 
 type PollMatchers<T, ExtendedMatchers> = {
   not: PollMatchers<T, ExtendedMatchers>;
@@ -1612,16 +1606,21 @@ function createExpect(info: ExpectMetaInfo): Expect<any> {
     );
   };
   expectFunction.extend = (matchers: MatchersObject) => {
-    const accepted: MatchersObject = {};
     for (const [name, matcher] of Object.entries(matchers)) {
       if (typeof matcher !== "function")
         throw new TypeError(
           `expect.extend: \`${name}\` is not a valid matcher. Must be a function, is "${typeof matcher}"`
         );
     }
+    // As pinned: this `expect` gets the new matchers too, but only the returned
+    // one overrides a built-in name.
+    const builtins = {
+      ...allBuiltinMatchers,
+      ...locatorMatchers,
+      ...pageMatchers,
+    };
     for (const [name, matcher] of Object.entries(matchers)) {
-      if (name in allBuiltinMatchers) continue;
-      accepted[name] = matcher;
+      if (name in builtins) continue;
       info.userMatchers[name] = matcher;
       const { positive, inverse } = buildCustomAsymmetricMatcher(name, matcher);
       Object.defineProperty(expectFunction, name, {
@@ -1632,7 +1631,7 @@ function createExpect(info: ExpectMetaInfo): Expect<any> {
     }
     return createExpect({
       ...info,
-      userMatchers: { ...info.userMatchers, ...accepted },
+      userMatchers: { ...info.userMatchers, ...matchers },
     });
   };
 
@@ -1660,13 +1659,9 @@ function createMatchers(
     : isLocatorExpectationReceiver(actual)
       ? { ...allBuiltinMatchers, ...locatorMatchers }
       : allBuiltinMatchers;
-  const matchers = {
+  for (const [name, matcher] of Object.entries({
     ...builtinMatchers,
     ...info.userMatchers,
-    ...(isPageExpectationTarget(actual) ? pageMatchers : {}),
-  };
-  for (const [name, matcher] of Object.entries({
-    ...matchers,
   })) {
     result[name] = createMatcher(name, info, actual, matcher);
     result.not[name] = createMatcher(name, notInfo, actual, matcher);
