@@ -1,6 +1,6 @@
 import type { WebMCP } from "@playwright/test";
 import { WebMCPScript } from "virtual:playwright-lite-webmcp";
-import { Date, Error, Object, Promise } from "virtual:playwright-lite-globals";
+import { Error, Object, Promise } from "virtual:playwright-lite-globals";
 
 import { deadlineDelay, deadlineExpiry, expiresAtOnce } from "./deadline";
 import { AdapterTimeoutError } from "./errors";
@@ -11,6 +11,7 @@ import {
 } from "./lifetime";
 import type { PageImpl } from "./page";
 import { validateString } from "./protocolValidation";
+import { now } from "./timers";
 
 type WebMCPTool = Awaited<ReturnType<WebMCP["tools"]>>[number];
 type WebMCPToolDescription = Awaited<ReturnType<WebMCPScript["tools"]>>[number];
@@ -137,7 +138,7 @@ export class PageWebMCP implements WebMCP {
         new AdapterTimeoutError(`Timeout ${timeout}ms exceeded.`);
       let expired: AdapterTimeoutError | undefined;
       const checkExpired = () => {
-        if (!expired && Date.now() >= expiresAt) expired = timedOut();
+        if (!expired && now() >= expiresAt) expired = timedOut();
         if (expired) throw expired;
       };
       const result = work(checkExpired);

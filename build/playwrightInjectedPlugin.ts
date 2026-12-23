@@ -30,6 +30,13 @@ const resolvedGlobalsId = `\0${globalsId}`;
 /** SnapDOM's module, as tsdown and Vite (which leaves it unoptimized) load it. */
 const snapdomModule =
   /[/\\]@zumer[/\\]snapdom[/\\]dist[/\\]snapdom\.mjs(?:\?|$)/;
+/** What else that module reads of the clock, which a page's fake one must not stop. */
+const rendererClock = [
+  "setTimeout",
+  "clearTimeout",
+  "requestAnimationFrame",
+  "performance",
+];
 const expectedSnapshotNamesSha256 =
   "c7886655860636f469af6e7a681cd049264e60819e4a56590f03025815353191";
 /**
@@ -67,7 +74,8 @@ export function playwrightInjectedPlugin() {
     // chunk the entry imports statically, so its module becomes a function
     // that takes them when the first capture loads it.
     transform(code: string, id: string) {
-      if (snapdomModule.test(id)) return rendererFactory(code, globals);
+      if (snapdomModule.test(id))
+        return rendererFactory(code, [...globals, ...rendererClock]);
     },
     load(id: string) {
       if (id === resolvedMimeId)

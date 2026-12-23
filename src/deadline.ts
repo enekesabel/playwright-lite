@@ -1,4 +1,4 @@
-import { Date } from "virtual:playwright-lite-globals";
+import { now } from "./timers";
 
 /** Node's largest timer delay; see `nodeTimerDelay`. */
 const TIMEOUT_MAX = 2 ** 31 - 1;
@@ -43,5 +43,5 @@ export function expiresAtOnce(timeout: number): boolean {
  */
 export function deadlineExpiry(timeout: number): number {
   if (!timeout) return Infinity;
-  return expiresAtOnce(timeout) ? Date.now() : Date.now() + timeout;
+  return expiresAtOnce(timeout) ? now() : now() + timeout;
 }

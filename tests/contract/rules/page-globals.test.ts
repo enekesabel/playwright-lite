@@ -1,12 +1,15 @@
 import { pageGlobalNames } from "virtual:playwright-lite-globals";
 import { afterEach, describe, expect, it } from "vitest";
 
-import type { createPage } from "../../../src/index";
+import type { createPage, expect as liteExpect } from "../../../src/index";
 import { signature } from "../image";
 
 type Page = ReturnType<typeof createPage>;
 type FrameWindow = Window &
-  typeof globalThis & { createPage?: typeof createPage };
+  typeof globalThis & {
+    createPage?: typeof createPage;
+    liteExpect?: typeof liteExpect;
+  };
 
 let frame: HTMLIFrameElement | undefined;
 
@@ -27,8 +30,8 @@ async function adapterFrame(body: string): Promise<FrameWindow> {
   frame.srcdoc = `${body}<script>
     window.__vitest_browser_runner__ = { wrapDynamicImport: (f) => f() };
   </script><script type="module">
-    import { createPage } from "/src/index.ts";
-    window.createPage = createPage;
+    import { createPage, expect } from "/src/index.ts";
+    Object.assign(window, { createPage, liteExpect: expect });
   </script>`;
   document.body.appendChild(frame);
   const frameWindow = frame.contentWindow as FrameWindow;
@@ -50,11 +53,30 @@ function changeGlobals(
   }
 }
 
+/**
+ * What a fake clock, such as Sinon's or Vitest's, does to `frameWindow` until
+ * the test moves it on: the time stands still and nothing scheduled runs.
+ */
+function stopClock(frameWindow: FrameWindow) {
+  const PageDate = frameWindow.Date;
+  const date = PageDate.now();
+  const time = frameWindow.performance.now();
+  frameWindow.Date = class extends PageDate {
+    static now = () => date;
+  } as DateConstructor;
+  frameWindow.performance.now = () => time;
+  for (const name of ["setTimeout", "setInterval", "requestAnimationFrame"])
+    Object.assign(frameWindow, { [name]: () => 1 });
+  for (const name of ["clearTimeout", "clearInterval", "cancelAnimationFrame"])
+    Object.assign(frameWindow, { [name]: () => {} });
+}
+
 const markup = `
   <button onclick="document.body.dataset.clicked = 'yes'">Go</button>
   <input>
   <select><option>first</option><option>second</option></select>
-  <ul><li>one</li><li>two</li></ul>`;
+  <ul><li>one</li><li>two</li></ul>
+  <canvas></canvas>`;
 
 /** Settled into this realm: the frame's values have the frame's prototypes. */
 function settle(result: Promise<unknown>) {
@@ -100,7 +122,7 @@ describe("page globals", () => {
     [
       "page.waitForSelector",
       async (page, frameWindow) => {
-        frameWindow.setTimeout(() => {
+        setTimeout(() => {
           frameWindow.document.body.insertAdjacentHTML(
             "beforeend",
             "<p class=late>late</p>"
@@ -160,4 +182,82 @@ describe("page globals", () => {
     const page = frameWindow.createPage!();
     expect(await settle(page.locator("li").count())).toEqual({ value: 2 });
   });
+
+  // Playwright keeps its timeouts in Node and its injected script's timers in
+  // `UtilityScript.builtins`, out of a fake clock's reach.
+  const expiring: [
+    string,
+    (page: Page, frameWindow: FrameWindow) => Promise<unknown>,
+  ][] = [
+    ["locator.click", (page) => page.locator("#none").click({ timeout: 50 })],
+    [
+      "locator.waitFor",
+      (page) => page.locator("#none").waitFor({ timeout: 50 }),
+    ],
+    [
+      "page.waitForFunction",
+      (page) => page.waitForFunction(() => false, undefined, { timeout: 50 }),
+    ],
+    [
+      "page.waitForEvent",
+      (page) => page.waitForEvent("dialog", { timeout: 50 }),
+    ],
+    ["page.waitForURL", (page) => page.waitForURL("**/none", { timeout: 50 })],
+    [
+      "expect(locator).toBeVisible",
+      (page, { liteExpect }) =>
+        liteExpect!(page.locator("#none")).toBeVisible({ timeout: 50 }),
+    ],
+    [
+      "expect.poll",
+      (_, { liteExpect }) =>
+        liteExpect!.poll(() => 1, { timeout: 50, intervals: [5] }).toBe(2),
+    ],
+    [
+      "expect(callback).toPass",
+      (_, { liteExpect }) =>
+        liteExpect!(() => Promise.reject(new Error("no"))).toPass({
+          timeout: 50,
+          intervals: [5],
+        }),
+    ],
+  ];
+
+  for (const when of ["before", "after"] as const) {
+    const stoppedPage = async () => {
+      const frameWindow = await adapterFrame(markup);
+      if (when === "before") stopClock(frameWindow);
+      const page = frameWindow.createPage!();
+      if (when === "after") stopClock(frameWindow);
+      return { page, frameWindow };
+    };
+
+    for (const [apiName, run, expected] of [
+      // The other two wait for nothing.
+      ...cases.filter(
+        ([apiName]) => !["locator.count", "page.evaluate"].includes(apiName)
+      ),
+      [
+        "page.waitForTimeout",
+        (page) => page.waitForTimeout(20),
+        undefined,
+      ] satisfies (typeof cases)[number],
+    ]) {
+      it(`${apiName} after the page stopped its clock ${when} createPage()`, async () => {
+        const { page, frameWindow } = await stoppedPage();
+        expect(await settle(run(page, frameWindow))).toEqual({
+          value: expected,
+        });
+      });
+    }
+
+    for (const [apiName, run] of expiring) {
+      it(`${apiName} times out after the page stopped its clock ${when} createPage()`, async () => {
+        const { page, frameWindow } = await stoppedPage();
+        expect(await settle(run(page, frameWindow))).toEqual({
+          error: expect.stringMatching(/timeout:? 50ms/i),
+        });
+      });
+    }
+  }
 });

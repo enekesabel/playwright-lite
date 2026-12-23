@@ -1,8 +1,9 @@
 import type { Locator } from "@playwright/test";
-import { Date, Map, Math, Promise } from "virtual:playwright-lite-globals";
+import { Map, Math, Promise } from "virtual:playwright-lite-globals";
 import { asLocator } from "virtual:playwright-lite-injected";
 
 import type { PageImpl } from "./page";
+import { now } from "./timers";
 
 /** The page members a checkpoint reads the document and waits through. */
 type LocatorHandlerPage = Pick<
@@ -201,7 +202,7 @@ export class LocatorHandlers {
       ? BACKOFF.filter((delay) => delay <= deadline.timeout / 5)
       : BACKOFF;
     for (let retry = 0; ; retry++) {
-      if (deadline.signal?.aborted || Date.now() >= deadline.expiresAt)
+      if (deadline.signal?.aborted || now() >= deadline.expiresAt)
         throw timeoutError();
       const elements = this.page.resolveAll(selector);
       const element = elements[0];
@@ -216,7 +217,7 @@ export class LocatorHandlers {
       if (!visible) return;
       const delay = Math.min(
         backoff[Math.min(retry, backoff.length - 1)] ?? 0,
-        Math.max(0, deadline.expiresAt - Date.now())
+        Math.max(0, deadline.expiresAt - now())
       );
       await new Promise<void>((resolve) =>
         this.page.timers.setTimeout(resolve, delay)
