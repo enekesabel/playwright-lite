@@ -4754,6 +4754,8 @@ export class PageImpl {
           (line) => handlerLog.push(line),
           timeoutError
         );
+      if (!root.isConnected)
+        throw new Error(`${apiName}: Element is not attached to the DOM`);
       const element =
         root instanceof Element
           ? this.resolveWithinElement(root, selector, options.strict === true)
