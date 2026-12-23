@@ -1449,20 +1449,20 @@ type ActiveDrag = {
 const UNCANCELABLE = /capture$|^pointercancel$|^dragleave$|^dragend$/;
 
 const CLICK_EVENTS = new Set(["mousedown", "mouseup", "click", "dblclick"]);
-const FORM_CONTROLS = new Set([
-  "button",
-  "fieldset",
-  "input",
-  "select",
-  "textarea",
-]);
+const FORM_CONTROLS = new Set(["button", "input", "select", "textarea"]);
 
+/**
+ * Not for what else a disabled fieldset holds, nor for what is inside a
+ * disabled form control of the page's own: Chromium sends those the events.
+ */
 function insideDisabledControl(node: Node): boolean {
-  for (
-    let element = node.nodeType === 1 ? (node as Element) : undefined;
-    element;
-    element = flatTreeParentElement(element)
-  )
+  let element = node.nodeType === 1 ? (node as Element) : undefined;
+  // Under slotted text WebKit reports the slot, Chromium the slot's host.
+  while (element?.localName === "slot")
+    element = flatTreeParentElement(element);
+  if (element?.matches(":disabled:not(fieldset, optgroup, option)"))
+    return true;
+  for (; element; element = flatTreeParentElement(element))
     if (FORM_CONTROLS.has(element.localName) && element.matches(":disabled"))
       return true;
   return false;
